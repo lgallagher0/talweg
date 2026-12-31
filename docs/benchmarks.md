@@ -26,7 +26,9 @@ These counts are from December 30 and 31, 2026, on a Mac with Apple silicon.
 The tuning problems were used to choose the presets. The held-back problems
 were run once, afterwards. Except for one small CUTEst problem, the held-back
 nonlinear and power flow problems had not been used before. Earlier versions
-of slop ran on the held-back control problems during development.
+of slop ran on the held-back control problems during development. The results
+of `FilterSqp`, `FunnelSqp` and `Ddp` are from before the changes to SQP
+restoration and to states with equal bounds in DDP.
 
 | Suite | slop InteriorPoint, tuning | IPOPT, tuning | slop InteriorPoint, held back | IPOPT, held back |
 | --- | ---: | ---: | ---: | ---: |

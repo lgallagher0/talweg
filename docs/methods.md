@@ -212,7 +212,9 @@ config.subproblem = slop::QpSolver{.backend = slop::QpBackendType::kPiqp};
 With `AugmentedLagrangian`, the penalty grows by the factor `growth` whenever
 the violation falls too slowly. If most iterations pass while it grows, set
 `initial_penalty` to 100 or 1000 before changing `growth`. A high initial
-penalty can lead to a different local solution.
+penalty can lead to a different local solution. If `ProximalAl` reaches its
+iteration limit on a swing-up, start from a guess at rest or raise
+`max_iterations`.
 
 Call [`CheckConfig`](../slop/solver/check_config.h) in C++ to list incompatible
 settings for a validated problem. `Solver::Create` checks both the model and

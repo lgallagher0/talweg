@@ -72,8 +72,9 @@ recover the state Jacobian. Start a new chart at the next step.
    [KKT system](../slop/linalg/kkt.h) or a
    [quadratic or linear program](../slop/qp/qp_backend.h).
 4. `StepApplier` constructs the trial point. For DDP it runs the nonlinear
-   dynamics forward with feedback. `StepAcceptance` evaluates progress in
-   cost and feasibility.
+   dynamics forward with feedback. The augmented Lagrangian of `Ddp` holds
+   later states with equal bounds, so only the first state is fixed.
+   `StepAcceptance` evaluates progress in cost and feasibility.
 5. `StepMechanism` controls retries, such as shortening the step or shrinking
    a trust region. If the main step cannot make progress, a configured
    restoration procedure can search for a point with lower constraint error.
