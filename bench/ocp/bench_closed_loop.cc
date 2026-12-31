@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "bench/ocp/closed_loop.h"
-#include "talweg/solver/presets.h"
+#include "slop/solver/presets.h"
 
 namespace {
 
@@ -36,7 +36,7 @@ int Run(int num_seeds) {
       for (int seed = 1; seed <= num_seeds; ++seed) {
         const auto samples =
             bench::RunClosedLoop({.sequence = sequence,
-                                  .config = talweg::presets::InteriorPoint(),
+                                  .config = slop::presets::InteriorPoint(),
                                   .seed = seed,
                                   .iterations = mode.iterations,
                                   .prepare = mode.prepare});
@@ -47,7 +47,7 @@ int Run(int num_seeds) {
         for (const bench::LoopSample& s : *samples) {
           cost += s.cost;
           clearance = std::min(clearance, s.clearance);
-          converged += s.status == talweg::SolveStatus::kConverged;
+          converged += s.status == slop::SolveStatus::kConverged;
           iterations += s.iterations;
           if (&s != &samples->front()) delays.push_back(1e3 * s.delay_seconds);
         }

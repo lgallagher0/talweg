@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds, tests, lands and measures talweg without overloading the machine.
+"""Builds, tests, lands and measures slop without overloading the machine.
 
   tw build [target...]        build targets (default: everything)
   tw test [pattern] [args]    build and run tests matching a regex; extra
@@ -46,7 +46,7 @@ from pathlib import Path
 import other_load
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = Path(os.environ.get("TALWEG_CACHE", Path.home() / ".cache/talweg"))
+CACHE = Path(os.environ.get("SLOP_CACHE", Path.home() / ".cache/slop"))
 POOL = CACHE / "pool"
 VENV_PYTHON = CACHE / "venv/bin/python"
 
@@ -59,8 +59,8 @@ TEST_JOBS = 4 if MACOS else CPUS  # Per test run, counting the free one.
 BENCH_JOBS = 4 if MACOS else CPUS  # Per benchmark run, counting the free one.
 MAX_ERRORS = 3
 UNDO_COMMITS = 30  # `tw land` looks this far back for changes a branch undoes.
-HANG_SECONDS = float(os.environ.get("TALWEG_HANG_SECONDS", 300))
-HOLDING = "TALWEG_HOLDING"  # Set for the children of `tw hold`.
+HANG_SECONDS = float(os.environ.get("SLOP_HANG_SECONDS", 300))
+HOLDING = "SLOP_HOLDING"  # Set for the children of `tw hold`.
 SOURCE_SUFFIXES = (".h", ".cc")
 
 # Samples the call stacks of a process. See sample().
@@ -147,7 +147,7 @@ def note(message):
 
 # ---------------------------------------------------------------- Job pool
 #
-# Three files in ~/.cache/talweg/pool:
+# Three files in ~/.cache/slop/pool:
 #   gate   Held while entering. A timing run holds it while it waits, so new
 #          builds queue behind it and it cannot starve.
 #   users  Held shared by builds and exclusively by timing runs.
@@ -368,7 +368,7 @@ def test_errors(lines):
         out += [f"-- {test} crashed", tidy(line)]
         # Sanitizer stack frames in our own files.
         out += [tidy(more) for more in lines[i + 1:i + 30]
-                if re.match(r"\s*#\d+ .*\.\./talweg/", more)][:3]
+                if re.match(r"\s*#\d+ .*\.\./slop/", more)][:3]
     elif line.endswith(": Failure"):
       expectations += 1
       if expectations <= MAX_ERRORS:
@@ -731,8 +731,8 @@ def suite_command(suite, slots):
 
 
 def suite_env(jobs, timing):
-  return {**os.environ, "TALWEG_BUILD_DIR": str(build_dir("release")),
-          "TALWEG_JOBS": str(jobs), "TALWEG_TIMING": str(int(timing)),
+  return {**os.environ, "SLOP_BUILD_DIR": str(build_dir("release")),
+          "SLOP_JOBS": str(jobs), "SLOP_TIMING": str(int(timing)),
           "VECLIB_MAXIMUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
           "OMP_NUM_THREADS": "1"}
 
@@ -795,7 +795,7 @@ def short_name(function):
   while before != name:
     before, name = name, re.sub(r"<[^<>]*>|\([^()]*\)", "", name)
   name = re.sub(r"( const| \[[^]]*\])+$", "", name).split(" ")[-1]
-  return name.replace(";", "").removeprefix("talweg::") or function
+  return name.replace(";", "").removeprefix("slop::") or function
 
 
 def cmd_profile(args):
@@ -808,7 +808,7 @@ def cmd_profile(args):
     name = "profile-" + (args.name or args.target)
     seconds, total = 4.0, 0
     while True:
-      env = {**suite_env(1, False), "TALWEG_REPEAT_SECONDS": str(seconds)}
+      env = {**suite_env(1, False), "SLOP_REPEAT_SECONDS": str(seconds)}
       stacks = [([short_name(f) for f in stack], count) for stack, count
                 in sample(command, env, slots.fds, raw / f"{name}.samples")]
       if args.below:  # From the outermost match in.

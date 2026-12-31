@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPOSITORY = 'https://github.com/lgallagher0/talweg'
 README_PAGES = {'': '/overview.md', '#license': '/about.md'}  # Others: overview.md.
 
-project = 'talweg'
+project = 'slop'
 author = 'Liam Gallagher'
 copyright = '2026, Liam Gallagher'  # pylint: disable=redefined-builtin
 extensions = ['myst_parser', 'sphinx_design']
@@ -28,7 +28,7 @@ myst_heading_anchors = 3
 highlight_language = 'none'
 
 html_theme = 'furo'
-html_title = 'talweg'
+html_title = 'slop'
 html_static_path = ['static']
 html_css_files = ['site.css']
 html_js_files = ['viewer.js']

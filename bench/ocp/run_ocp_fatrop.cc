@@ -522,7 +522,7 @@ bench::SolutionFile Solve(const bench::SolverArgs& args, bench::FlatOcp& flat,
                           const bench::SolutionFile* start_point) {
   FatropOcp problem(&flat, start_point);
   FatropOcpCInterface callbacks = problem.Interface();
-  // Includes setting up the solver, as for talweg and IPOPT.
+  // Includes setting up the solver, as for slop and IPOPT.
   const auto start = std::chrono::steady_clock::now();
   FatropOcpCSolver* solver = fatrop_ocp_c_create(
       &callbacks,

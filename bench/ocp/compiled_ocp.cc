@@ -19,9 +19,9 @@ T Symbol(void* library, const std::string& name) {
 }
 
 std::string CacheFolder() {
-  if (const char* folder = std::getenv("TALWEG_CACHE")) return folder;
+  if (const char* folder = std::getenv("SLOP_CACHE")) return folder;
   const char* home = std::getenv("HOME");
-  return std::string(home != nullptr ? home : ".") + "/.cache/talweg";
+  return std::string(home != nullptr ? home : ".") + "/.cache/slop";
 }
 
 // CasADi's encoding: rows, columns, then either a dense flag or the column
@@ -130,7 +130,7 @@ CompiledFunction& CompiledFunction::operator=(const CompiledFunction& other) {
 bool CompiledFunction::operator()(double k, const double* x, const double* u,
                                   const double* p, const double* weights,
                                   double* out0, double* out1) {
-  static const char* const first_points = std::getenv("TALWEG_FIRST_POINT");
+  static const char* const first_points = std::getenv("SLOP_FIRST_POINT");
   if (first_points != nullptr) {
     RecordFirst(first_points, k,
                 {{x, num_states_}, {u, num_controls_}, {p, num_parameters_}});

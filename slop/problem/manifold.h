@@ -1,0 +1,78 @@
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "slop/core/matrix_ref.h"
+#include "slop/core/types.h"
+
+namespace slop {
+
+// Adds steps to points that are not plain vectors, such as orientations. Must
+// be safe to call from several threads.
+class Manifold {
+ public:
+  virtual ~Manifold() = default;
+  virtual Index point_size() const = 0;
+  virtual Index tangent_size() const = 0;
+
+  // result = x (+) dx. `result` may be the same memory as `x`.
+  virtual void Integrate(const ConstVectorRef& x, const ConstVectorRef& dx,
+                         VectorRef result) const = 0;
+
+  // The dx for which from (+) dx = to.
+  virtual void Difference(const ConstVectorRef& from, const ConstVectorRef& to,
+                          VectorRef dx) const = 0;
+
+  // Derivatives of Difference with respect to steps at `from` and at `to`.
+  virtual void DifferenceJacobians(const ConstVectorRef& from,
+                                   const ConstVectorRef& to, MatrixRef d_from,
+                                   MatrixRef d_to) const = 0;
+
+  // Returns the step coordinate that moves only this point coordinate, one for
+  // one. Returns nullopt if there is none, so the coordinate has no bounds.
+  virtual std::optional<Index> FlatCoordinate(Index) const {
+    return std::nullopt;
+  }
+
+  // The next three relate steps to changes of the point's coordinates. Only
+  // terms differentiated by coordinate need them, such as Autodiff. The
+  // defaults use differences, which is slow and allocates.
+
+  // Derivative of x (+) dx with respect to dx at 0: point_size x tangent_size.
+  virtual void IntegrateJacobian(const ConstVectorRef& x,
+                                 MatrixRef jacobian) const;
+  // Derivative of Difference(x, y) with respect to the coordinates of y at x:
+  // tangent_size x point_size.
+  virtual void DifferenceJacobian(const ConstVectorRef& x,
+                                  MatrixRef jacobian) const;
+  // Adds the lower triangle of sum_i weights[i] * Hessian((x (+) dx)_i), with
+  // respect to dx at 0.
+  virtual void AddIntegrateHessian(const ConstVectorRef& x,
+                                   const ConstVectorRef& weights,
+                                   MatrixRef hessian) const;
+
+  // True only if (+) is ordinary addition. Lets the library skip the calls
+  // above.
+  virtual bool is_euclidean() const { return false; }
+};
+
+// Ordinary vectors.
+std::shared_ptr<const Manifold> Euclidean(Index size);
+
+// Points that cannot move: steps have size 0. For a block of variables that is
+// given, such as the first pose of a map, whatever its own manifold is.
+std::shared_ptr<const Manifold> Constant(Index size);
+
+// Orientations as unit quaternions, stored (x, y, z, w) as in Eigen's coeffs().
+// A step is a rotation vector in the body frame: q (+) d = q * exp(d). Use it
+// for SO(3).
+std::shared_ptr<const Manifold> UnitQuaternion();
+
+// Points and steps of the parts, one after the other. A floating-base robot is
+// Product({Euclidean(3), UnitQuaternion(), Euclidean(n)}).
+std::shared_ptr<const Manifold> Product(
+    std::vector<std::shared_ptr<const Manifold>> parts);
+
+}  // namespace slop

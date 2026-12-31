@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds acados 0.6.2 and its QP solver HPIPM for this processor, for the control
-# benchmark only. Nothing in talweg/ may link to them.
+# benchmark only. Nothing in slop/ may link to them.
 #
 #   tools/tw bench-deps --acados    build if missing (use this: it shares jobs)
 #   tools/acados_deps.sh --prefix   only print the install prefix
@@ -12,7 +12,7 @@
 # As in deps.sh, the directory is named after the hash of this script.
 set -euo pipefail
 
-root="${TALWEG_CACHE:-$HOME/.cache/talweg}/deps"
+root="${SLOP_CACHE:-$HOME/.cache/slop}/deps"
 if command -v shasum >/dev/null; then sha="shasum -a 256"; else sha=sha256sum; fi
 blasfeo=$("$(dirname "${BASH_SOURCE[0]}")/bench_deps.sh" --prefix)
 key=$(cat "${BASH_SOURCE[0]}" <(basename "$blasfeo") | $sha | cut -c1-12)
@@ -22,9 +22,9 @@ prefix="$root/acados-$key"
 [[ -f "$blasfeo/.complete" ]] || { echo "run tools/tw bench-deps first"; exit 1; }
 
 mkdir -p "$root"
-if [[ -z "${TALWEG_DEPS_LOCKED:-}" ]]; then
+if [[ -z "${SLOP_DEPS_LOCKED:-}" ]]; then
   if command -v lockf >/dev/null; then lock="lockf -k"; else lock=flock; fi
-  TALWEG_DEPS_LOCKED=1 exec $lock "$root/.acados-lock" "${BASH_SOURCE[0]}"
+  SLOP_DEPS_LOCKED=1 exec $lock "$root/.acados-lock" "${BASH_SOURCE[0]}"
 fi
 
 # HPIPM has special code for x86 only. On ARM it relies on BLASFEO's kernels.

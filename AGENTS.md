@@ -32,7 +32,7 @@ timing run or another landing, so give them a long timeout (10 minutes).
 
 | Command | Use |
 | --- | --- |
-| `tw build [target]` | Build one target, such as `talweg_riccati` |
+| `tw build [target]` | Build one target, such as `slop_riccati` |
 | `tw test <regex> [--gtest_filter=...]` | Build and run matching tests |
 | `tw run <target> [args]` | Build and run one executable, showing its output |
 | `tw check` | Format changed files, full build, all dev tests |
@@ -51,40 +51,40 @@ use several threads.
   top of `tools/tw`; other files never ask. `tools/linux_setup.sh` prepares an
   Ubuntu machine, where `tw` uses all processors. See `README.md`.
 - **On x86-64, objects compiled for different instruction sets cannot share Eigen
-  matrices.** Set `TALWEG_NATIVE` for a whole build, never flags for one target.
+  matrices.** Set `SLOP_NATIVE` for a whole build, never flags for one target.
 - **After changing CMake files or public headers**, run `tools/test_package.sh`
   on a release build. It is not part of `tw check`.
 - **CasADi in Python runs on one thread only.** It crashes in worker threads.
 - **After changing an interface that Python has**, run `tw test python -p python`.
   `tw check` does not build the bindings in `python/`. They need nanobind 3.1 in
-  `~/.cache/talweg/venv`. Settings of a config follow by themselves; list them in
+  `~/.cache/slop/venv`. Settings of a config follow by themselves; list them in
   `solver/config_visit.h`.
 - **Squash with `git reset --soft $(git merge-base HEAD main)`**, never with
   `git reset --soft main`: once main has moved, that commits your old tree on top
   and undoes what others landed. `tw land` stops if a file goes back to what it
   was before one of the last 30 commits. `tw land --revert` allows it.
-- **Files are found by glob.** Put sources in `talweg/<module>/`, tests beside
+- **Files are found by glob.** Put sources in `slop/<module>/`, tests beside
   them as `*_test.cc`, test helpers as `*_test_util.cc`. One test executable per
   file, named `<module>_<file>`, such as `core_version_test`.
 - **`*_test.cc` runs in every check** and must finish in seconds (limit 60).
   Longer tests are `*_slow_test.cc`; run them by name.
 - **Which module may link to which** is listed in `CMakeLists.txt`. Every module
-  can use every dependency; `talweg/core/dependencies_test.cc` shows how to
+  can use every dependency; `slop/core/dependencies_test.cc` shows how to
   include and call each one.
 - **A suite** is `bench/<suite>.py`, a target `bench_<suite>`, or both (the
-  target is built, then the script runs). It reads `TALWEG_BUILD_DIR`,
-  `TALWEG_JOBS` (processes it may run at once) and `TALWEG_TIMING` (0 or 1), and
+  target is built, then the script runs). It reads `SLOP_BUILD_DIR`,
+  `SLOP_JOBS` (processes it may run at once) and `SLOP_TIMING` (0 or 1), and
   writes raw output to `bench/raw/`, which is ignored by Git.
 - **Randomized tests** start from `SeededRandom(seed)` and draw with the classes in
   `core/random_test_util.h`, not `std::..._distribution`, which gives other
-  numbers on each platform. `TALWEG_TEST_SEED=k tw test <regex>` tries other
+  numbers on each platform. `SLOP_TEST_SEED=k tw test <regex>` tries other
   problems.
 - **Solvers started any other way go through `tw hold`**: programs straight from a
   build folder, scripts in a scratchpad, loops over either. Otherwise they spoil
   timing runs. Hold one batch at a time, not a whole session.
 - **`tw` stops a command that hangs**, naming the process, if nothing below it
   has used the processor for 5 minutes. A program that has to sleep longer needs
-  `TALWEG_HANG_SECONDS`.
+  `SLOP_HANG_SECONDS`.
 - **`tw time` watches for other programs** that use more than 30% of a core. It
   lists them, says that the run was NOT clean, and records that in
   `bench/raw/timing_runs.jsonl`. Quote times from clean runs only.

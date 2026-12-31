@@ -133,7 +133,7 @@ def main():
                       help="solves per fit; the fastest is reported")
   parser.add_argument("--verbose", action="store_true")
   args = parser.parse_args()
-  build = pathlib.Path(os.environ.get("TALWEG_BUILD_DIR",
+  build = pathlib.Path(os.environ.get("SLOP_BUILD_DIR",
                                       BENCH.parent / "build/release"))
   options = args.option
   if not any(option.startswith("preset=") for option in options):

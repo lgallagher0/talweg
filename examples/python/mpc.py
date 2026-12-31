@@ -6,7 +6,7 @@ the first control. A cart moves to 1 m.
 
 import casadi as ca
 import numpy as np
-import talweg as tw
+import slop
 
 SAMPLE = 0.1
 
@@ -18,23 +18,23 @@ def cart():
   error = ca.Function("error", [x], [ca.vertcat(x[0] - 1.0, 0.3 * x[1])])
   effort = ca.Function("effort", [x, u], [0.1 * u])
 
-  move = tw.StageBuilder(tw.Euclidean(2), num_controls=1)
-  move.SetDynamics(tw.Integrate(tw.Casadi(rate), SAMPLE))
-  move.AddResidual("error", tw.Casadi(error))
-  move.AddResidual("effort", tw.Casadi(effort))
-  move.SetControlBounds(tw.Bounds(-1.0, 1.0))
-  last = tw.StageBuilder(tw.Euclidean(2), num_controls=0)
-  last.AddResidual("error", tw.Casadi(error), tw.LeastSquares(weight=10.0))
+  move = slop.StageBuilder(slop.Euclidean(2), num_controls=1)
+  move.SetDynamics(slop.Integrate(slop.Casadi(rate), SAMPLE))
+  move.AddResidual("error", slop.Casadi(error))
+  move.AddResidual("effort", slop.Casadi(effort))
+  move.SetControlBounds(slop.Bounds(-1.0, 1.0))
+  last = slop.StageBuilder(slop.Euclidean(2), num_controls=0)
+  last.AddResidual("error", slop.Casadi(error), slop.LeastSquares(weight=10.0))
 
-  problem = tw.OcpProblem([0.0, 0.0])
+  problem = slop.OcpProblem([0.0, 0.0])
   problem.AddStages(move.Build(), 20)
   problem.AddStages(last.Build(), 1)
   return problem
 
 
-solver = tw.Solver.Create(cart(), tw.presets.InteriorPoint())
+solver = slop.Solver.Create(cart(), slop.presets.InteriorPoint())
 guess = solver.MakeTrajectory()
-printer = tw.ProgressPrinter()  # Prints the first solve only.
+printer = slop.ProgressPrinter()  # Prints the first solve only.
 solver.AddObserver(printer)
 
 state = np.zeros(2)  # Of the real cart.
@@ -43,7 +43,7 @@ for k in range(40):
   # The last plan, multipliers included, is the guess.
   plan = solver.Solve(guess)
   # A real controller would go on with the previous plan, or brake.
-  assert plan.status in (tw.SolveStatus.Converged, tw.SolveStatus.Acceptable)
+  assert plan.status in (slop.SolveStatus.Converged, slop.SolveStatus.Acceptable)
   if k == 0:
     solver.RemoveObserver(printer)
     print("\n  time  position   control  iterations")

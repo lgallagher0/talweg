@@ -8,10 +8,10 @@ import subprocess
 import sys
 import unittest
 
-import talweg as tw
+import slop
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-BUILD = pathlib.Path(os.environ["TALWEG_BUILD_DIR"])
+BUILD = pathlib.Path(os.environ["SLOP_BUILD_DIR"])
 EXAMPLES = sorted((ROOT / "examples/python").glob("*.py"))
 
 
@@ -45,12 +45,12 @@ class ExamplesTest(unittest.TestCase):
             self.assertLessEqual(abs(x - y), 1e-3 * abs(y) + 1e-8)
 
   def test_help(self):
-    text = pydoc.plain(pydoc.render_doc(tw.Solver))
+    text = pydoc.plain(pydoc.render_doc(slop.Solver))
     self.assertIn("Solver.Create(problem", text)
     self.assertIn("warm start", text)
 
   def test_type_hints(self):
-    stub = pathlib.Path(tw.__file__).with_name("_talweg") / "__init__.pyi"
+    stub = pathlib.Path(slop.__file__).with_name("_slop") / "__init__.pyi"
     text = stub.read_text()
     compile(text, stub, "exec")
     self.assertIn("def Solve(self, guess: Trajectory) -> SolveResult", text)

@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 BENCH = pathlib.Path(__file__).resolve().parents[1]
-VENV = pathlib.Path.home() / ".cache/talweg/venv/bin/python"
+VENV = pathlib.Path.home() / ".cache/slop/venv/bin/python"
 if sys.prefix == sys.base_prefix and VENV.exists():
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])
 sys.path[:0] = [str(BENCH), str(BENCH / "ocp")]
@@ -40,7 +40,7 @@ BUILD = nlp.DEFAULT_BUILD / "bench"
 OPTIONS = {
     "ipopt": ocp.CONFIGS["ipopt", "strict8"],
     "fatrop": ocp.CONFIGS["fatrop", "strict8"],
-    "talweg": [],
+    "slop": [],
 }
 SKIP = [("ipopt", "insurance")]  # Takes most of a minute.
 

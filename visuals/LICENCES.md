@@ -5,7 +5,7 @@ meshes, took from the package
 [example-robot-data 6.0.0](https://github.com/Gepetto/example-robot-data): it merged
 close vertices, computed new normals, left out textures and logos, and coloured
 the lettering on Go2 like its body. No maker of a robot has anything to do with
-talweg or endorses it. Checked on 2026-12-30.
+slop or endorses it. Checked on 2026-12-30.
 
 | File | Robot | Licence | Where the licence is stated |
 | --- | --- | --- | --- |

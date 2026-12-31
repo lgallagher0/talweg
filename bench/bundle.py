@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares talweg with Ceres on bundle adjustment and pose graphs.
+"""Compares slop with Ceres on bundle adjustment and pose graphs.
 
   tw bench bundle                          small and medium, without outliers
   tw bench bundle --kind robust            5% outliers, Huber and Cauchy
@@ -8,11 +8,11 @@
   tw bench bundle --size small,medium,large --seeds 3
   tw bench bundle --size 10 --threads 8    200 cameras on a street, 100 around
 
-Problems are synthetic, made in talweg/ceres/synthetic_test_util.cc, and both
+Problems are synthetic, made in slop/ceres/synthetic_test_util.cc, and both
 solvers run the same ceres::CostFunction objects, with the same number of
 threads. Columns:
 
-- cost: talweg's final cost relative to Ceres's, minus 1. Negative is better.
+- cost: slop's final cost relative to Ceres's, minus 1. Negative is better.
 - steps: tried until within 1e-6 of the best cost that either found. Fairer than
   the total, since the two stop on different tests. "-" if never.
 - tries: steps tried until the end.
@@ -49,17 +49,17 @@ def evaluation(run):
   return 1e3 * run["evaluation_seconds"] / max(1, run["attempts"])
 
 
-def compare(name, ceres, talweg):
-  best = min(ceres["cost"], talweg["cost"])
+def compare(name, ceres, slop):
+  best = min(ceres["cost"], slop["cost"])
   target = best + 1e-6 * abs(best)
   print(f"{name:32} {ceres['cost']:12.6g} "
-        f"{talweg['cost'] / ceres['cost'] - 1:9.1e} "
-        f"{steps_to(ceres, target):>6} {steps_to(talweg, target):>6} "
-        f"{ceres['attempts']:>6} {talweg['attempts']:>6} "
-        f"{ceres['seconds']:8.3f} {talweg['seconds']:8.3f} "
-        f"{per_step(ceres):8.2f} {per_step(talweg):8.2f} "
-        f"{evaluation(ceres):8.2f} {evaluation(talweg):8.2f} "
-        f"  {talweg['status']}")
+        f"{slop['cost'] / ceres['cost'] - 1:9.1e} "
+        f"{steps_to(ceres, target):>6} {steps_to(slop, target):>6} "
+        f"{ceres['attempts']:>6} {slop['attempts']:>6} "
+        f"{ceres['seconds']:8.3f} {slop['seconds']:8.3f} "
+        f"{per_step(ceres):8.2f} {per_step(slop):8.2f} "
+        f"{evaluation(ceres):8.2f} {evaluation(slop):8.2f} "
+        f"  {slop['status']}")
 
 
 def compare_constrained(name, relaxed, exact):
@@ -80,10 +80,10 @@ def main():
   parser.add_argument("--seeds", type=int, default=1)
   parser.add_argument("--threads", type=int, default=1)
   args = parser.parse_args()
-  program = pathlib.Path(os.environ["TALWEG_BUILD_DIR"]) / "bench/bench_bundle"
+  program = pathlib.Path(os.environ["SLOP_BUILD_DIR"]) / "bench/bench_bundle"
   if not program.exists():
     sys.exit("needs Ceres, which CMake did not find")
-  if os.environ.get("TALWEG_TIMING") != "1":
+  if os.environ.get("SLOP_TIMING") != "1":
     print("Times are indicative: other programs are running.")
   if args.kind in ("constrained", "bent"):
     print(f"{'':32} {'cost':>12} {'exact':>9} {'violation':>19} "

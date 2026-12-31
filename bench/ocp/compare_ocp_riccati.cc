@@ -7,7 +7,7 @@
 // fastest solve spent its time instead, in microseconds per iteration. Also
 // prints what creating a solver and its first solve take.
 //
-// Options are those of run_ocp_talweg. Prints one JSON object:
+// Options are those of run_ocp_slop. Prints one JSON object:
 //   iterations       of both solves
 //   same_iterates    how many iterates agree to 1e-6, from the first on.
 //                    Roundoff grows along a solve of a nonconvex problem, so
@@ -31,40 +31,40 @@
 #include <variant>
 #include <vector>
 
-#include "bench/common/talweg_config.h"
+#include "bench/common/slop_config.h"
 #include "bench/nlp/solver_args.h"
 #include "bench/ocp/compiled_stage.h"
-#include "talweg/linalg/backends.h"
-#include "talweg/riccati/riccati.h"
-#include "talweg/solver/solver.h"
+#include "slop/linalg/backends.h"
+#include "slop/riccati/riccati.h"
+#include "slop/solver/solver.h"
 
 namespace {
 
-using talweg::FactorStatus;
-using talweg::Interest;
+using slop::FactorStatus;
+using slop::Interest;
 
 double Difference(const Eigen::VectorXd& a, const Eigen::VectorXd& b) {
   return (a - b).lpNorm<Eigen::Infinity>() /
          (1.0 + a.lpNorm<Eigen::Infinity>());
 }
 
-struct Iterates final : talweg::Observer {
+struct Iterates final : slop::Observer {
   std::vector<Eigen::VectorXd> x;
-  talweg::Action OnIteration(const talweg::IterationView& view) override {
+  slop::Action OnIteration(const slop::IterationView& view) override {
     x.push_back(*view.x);
-    return talweg::Action::kContinue;
+    return slop::Action::kContinue;
   }
 };
 
-struct Systems final : talweg::Observer {
+struct Systems final : slop::Observer {
   Interest interest() const override { return Interest::kSubproblems; }
 
-  void OnSubproblem(const talweg::SubproblemView& view) override {
+  void OnSubproblem(const slop::SubproblemView& view) override {
     if (view.kkt == nullptr) return;
-    const talweg::KktSystem& system = *view.kkt;
+    const slop::KktSystem& system = *view.kkt;
     if (ldl == nullptr) {
-      ldl = *talweg::MakeLdl(talweg::LdlBackend::kMumps);
-      riccati = talweg::MakeRiccati();
+      ldl = *slop::MakeLdl(slop::LdlBackend::kMumps);
+      riccati = slop::MakeRiccati();
       if (!ldl->Analyze(system).ok() || !riccati->Analyze(system).ok()) {
         std::fprintf(stderr, "cannot analyze\n");
         std::exit(2);
@@ -82,7 +82,7 @@ struct Systems final : talweg::Observer {
     inaccurate_riccati += !good_a;
     inaccurate_ldl += !good_b;
     if (!good_a || !good_b) return;
-    const talweg::Index n = system.num_steps();
+    const slop::Index n = system.num_steps();
     const double difference =
         Difference(first.col(0).head(n), second.col(0).head(n));
     if (difference > worst) {
@@ -91,7 +91,7 @@ struct Systems final : talweg::Observer {
     }
   }
 
-  std::unique_ptr<talweg::KktSolver> riccati, ldl;
+  std::unique_ptr<slop::KktSolver> riccati, ldl;
   int count = 0;
   int status_differs = 0;
   int inaccurate_riccati = 0;
@@ -102,7 +102,7 @@ struct Systems final : talweg::Observer {
 
 int Time(const bench::SolverArgs& args, int repeat) {
   const auto ocp = bench::CompiledOcp::LoadById(args.problem);
-  const auto config = bench::MakeTalwegConfig(args);
+  const auto config = bench::MakeSlopConfig(args);
   if (!config.ok()) return 2;
   using Clock = std::chrono::steady_clock;
   const auto milliseconds = [](Clock::time_point since) {
@@ -110,30 +110,30 @@ int Time(const bench::SolverArgs& args, int repeat) {
         .count();
   };
   // The first solve touches all memory for the first time.
-  double create = talweg::kInfinity;
-  double first = talweg::kInfinity;
-  absl::StatusOr<talweg::Solver> solver = absl::UnknownError("");
-  talweg::Trajectory guess;
+  double create = slop::kInfinity;
+  double first = slop::kInfinity;
+  absl::StatusOr<slop::Solver> solver = absl::UnknownError("");
+  slop::Trajectory guess;
   for (int i = 0; i < std::min(repeat, 10); ++i) {
-    talweg::OcpProblem problem = bench::MakeOcpProblem(ocp);
+    slop::OcpProblem problem = bench::MakeOcpProblem(ocp);
     guess = bench::MakeGuess(*ocp, problem);
     solver = absl::UnknownError("");
     auto start = Clock::now();
-    solver = talweg::Solver::Create(std::move(problem), *config);
+    solver = slop::Solver::Create(std::move(problem), *config);
     create = std::min(create, milliseconds(start));
     if (!solver.ok()) return 2;
     start = Clock::now();
     solver->Solve(guess);
     first = std::min(first, milliseconds(start));
   }
-  talweg::SolveResult best;
+  slop::SolveResult best;
   for (int i = 0; i < repeat; ++i) {
-    talweg::SolveResult result = solver->Solve(guess);
+    slop::SolveResult result = solver->Solve(guess);
     if (i == 0 || result.stats.seconds.total() < best.stats.seconds.total()) {
       best = std::move(result);
     }
   }
-  const talweg::Timings& t = best.stats.seconds;
+  const slop::Timings& t = best.stats.seconds;
   const int iterations = std::max(1, best.stats.iterations);
   const double each = 1e6 / iterations;
   std::printf(
@@ -142,7 +142,7 @@ int Time(const bench::SolverArgs& args, int repeat) {
       "\"create_ms\": %.3f, \"first_solve_ms\": %.3f, \"total_ms\": %.3f, "
       "\"us_per_iteration\": {\"riccati\": %.1f, "
       "\"evaluation\": %.1f, \"other\": %.1f, \"setup\": %.1f}}\n",
-      args.problem.c_str(), std::string(talweg::ToString(best.status)).c_str(),
+      args.problem.c_str(), std::string(slop::ToString(best.status)).c_str(),
       iterations, best.stats.factorizations, best.stats.linear_solves, create,
       first, 1e3 * t.total(), each * t.linear_algebra, each * t.evaluation,
       each * t.other, each * t.setup);
@@ -151,25 +151,25 @@ int Time(const bench::SolverArgs& args, int repeat) {
 
 int Run(const bench::SolverArgs& args) {
   const auto ocp = bench::CompiledOcp::LoadById(args.problem);
-  auto config = bench::MakeTalwegConfig(args);
+  auto config = bench::MakeSlopConfig(args);
   if (!config.ok()) {
     std::fprintf(stderr, "%s\n", config.status().ToString().c_str());
     return 2;
   }
   Iterates iterates[2];
-  talweg::SolveResult results[2];
+  slop::SolveResult results[2];
   Systems systems;
   for (int i = 0; i < 2; ++i) {
     if (i == 0) {
-      if (!std::holds_alternative<talweg::Riccati>(config->subproblem)) {
-        config->subproblem = talweg::Riccati{};
+      if (!std::holds_alternative<slop::Riccati>(config->subproblem)) {
+        config->subproblem = slop::Riccati{};
       }
     } else {
-      config->subproblem = talweg::Ldl{talweg::LdlBackend::kMumps};
+      config->subproblem = slop::Ldl{slop::LdlBackend::kMumps};
     }
-    talweg::OcpProblem problem = bench::MakeOcpProblem(ocp);
-    const talweg::Trajectory guess = bench::MakeGuess(*ocp, problem);
-    auto solver = talweg::Solver::Create(std::move(problem), *config);
+    slop::OcpProblem problem = bench::MakeOcpProblem(ocp);
+    const slop::Trajectory guess = bench::MakeGuess(*ocp, problem);
+    auto solver = slop::Solver::Create(std::move(problem), *config);
     if (!solver.ok()) {
       std::fprintf(stderr, "%s\n", solver.status().ToString().c_str());
       return 2;
@@ -194,8 +194,8 @@ int Run(const bench::SolverArgs& args) {
       "%d, \"status_differs\": %d, \"worst_step\": %.1e, \"worst_iteration\": "
       "%d, \"inaccurate\": [%d, %d]}\n",
       args.problem.c_str(),
-      std::string(talweg::ToString(results[0].status)).c_str(),
-      std::string(talweg::ToString(results[1].status)).c_str(),
+      std::string(slop::ToString(results[0].status)).c_str(),
+      std::string(slop::ToString(results[1].status)).c_str(),
       results[0].stats.iterations, results[1].stats.iterations, same, largest,
       Difference(results[0].solution.x, results[1].solution.x),
       results[0].objective, results[1].objective, systems.count,

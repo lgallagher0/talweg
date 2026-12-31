@@ -1,7 +1,7 @@
 """Decodes and compiles the problems in problems.json and problems_large.json,
 once per machine.
 
-Each problem becomes ~/.cache/talweg/cutest/problems/<name>/ with OUTSDIF.d
+Each problem becomes ~/.cache/slop/cutest/problems/<name>/ with OUTSDIF.d
 (data) and problem.dylib or .so (code). Up-to-date problems are skipped, and each one
 is built in a temporary directory and then moved, so concurrent runs are safe.
 
@@ -27,8 +27,8 @@ import sif
 
 HERE = pathlib.Path(__file__).parent
 ROOT = pathlib.Path(
-    os.environ.get("TALWEG_CUTEST",
-                   os.path.expanduser("~/.cache/talweg/cutest"))) / "problems"
+    os.environ.get("SLOP_CUTEST",
+                   os.path.expanduser("~/.cache/slop/cutest"))) / "problems"
 MASTSIF = pathlib.Path(
     os.environ.get("MASTSIF", "/opt/homebrew/opt/mastsif/share/mastsif"))
 COMPILE = ["gfortran", "-O2", "-fPIC", "-w"]

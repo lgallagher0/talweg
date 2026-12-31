@@ -2,7 +2,7 @@
 """Checks problems/contact.py against other sources, at random points.
 
   Push Box, Push T, Cart Transport   The formulas of IMPACT's own Python tasks,
-      from a clone at the pinned commit in ~/.cache/talweg/impact/repo. Only the
+      from a clone at the pinned commit in ~/.cache/slop/impact/repo. Only the
       methods that hold formulas are read out of the files and run; nothing else
       of that repository is, and its solver is not needed.
   Cartpole, Hopper                   Lagrange's equations, from energies that are
@@ -14,7 +14,7 @@ import pathlib
 import subprocess
 import sys
 
-VENV = pathlib.Path.home() / '.cache/talweg/venv/bin/python'
+VENV = pathlib.Path.home() / '.cache/slop/venv/bin/python'
 if sys.prefix == sys.base_prefix and VENV.exists():
   import os
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])
@@ -28,7 +28,7 @@ import numpy as np
 import model  # pylint: disable=unused-import
 from problems import contact
 
-REPO = pathlib.Path.home() / '.cache/talweg/impact/repo'
+REPO = pathlib.Path.home() / '.cache/slop/impact/repo'
 COMMIT = 'a8333bea8d4e7d5c1960b3227edf0a294629b47e'
 FORMULAS = ('__init__', '_split', '_lam_mag', '_gap', '_friction_limit',
             'dynamics', 'G', 'H', 'eq', 'ineq')

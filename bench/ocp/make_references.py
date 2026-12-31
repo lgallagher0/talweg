@@ -1,6 +1,6 @@
 """Builds references.json from checked results of any solvers.
 
-  ~/.cache/talweg/venv/bin/python bench/ocp/make_references.py <results.jsonl>...
+  ~/.cache/slop/venv/bin/python bench/ocp/make_references.py <results.jsonl>...
 
 Problems without a solution in those files keep the reference they have.
 

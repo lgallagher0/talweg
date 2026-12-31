@@ -5,22 +5,22 @@
 #include <memory>
 #include <vector>
 
-#include "talweg/talweg.h"
+#include "slop/slop.h"
 
-class History final : public talweg::Observer {
+class History final : public slop::Observer {
  public:
   // Called when a solve starts, so that a second one starts over.
-  void OnStart(const talweg::StartView& /*view*/) override {
+  void OnStart(const slop::StartView& /*view*/) override {
     objective.clear();
     distance.clear();
   }
 
   // Called for the guess and after every iteration. The view is valid only
   // here, so copy what you want to keep. kStop would end the solve.
-  talweg::Action OnIteration(const talweg::IterationView& view) override {
+  slop::Action OnIteration(const slop::IterationView& view) override {
     objective.push_back(view.objective);
     distance.push_back((*view.x - Eigen::Vector2d(1.0, 1.0)).norm());
-    return talweg::Action::kContinue;
+    return slop::Action::kContinue;
   }
 
   std::vector<double> objective;
@@ -33,13 +33,13 @@ int main() {
     out[0] = 10.0 * (x[1] - x[0] * x[0]);
     out[1] = 1.0 - x[0];
   };
-  talweg::NlpBuilder builder;
-  const talweg::BlockId x = builder.AddVariables(2);
-  builder.AddResidual("valley", talweg::Autodiff(2, valley),
-                      talweg::LeastSquares{}, {x});
+  slop::NlpBuilder builder;
+  const slop::BlockId x = builder.AddVariables(2);
+  builder.AddResidual("valley", slop::Autodiff(2, valley), slop::LeastSquares{},
+                      {x});
 
-  auto solver = talweg::Solver::Create(builder.Build(),
-                                       talweg::presets::LevenbergMarquardt());
+  auto solver = slop::Solver::Create(builder.Build(),
+                                     slop::presets::LevenbergMarquardt());
   if (!solver.ok()) {
     std::fprintf(stderr, "%s\n", solver.status().ToString().c_str());
     return 1;
@@ -47,8 +47,8 @@ int main() {
   // A solver can have several observers.
   auto history = std::make_shared<History>();
   solver->AddObserver(history);
-  solver->AddObserver(std::make_shared<talweg::ProgressPrinter>());
-  const talweg::SolveResult result = solver->Solve(Eigen::Vector2d(-1.2, 1.0));
+  solver->AddObserver(std::make_shared<slop::ProgressPrinter>());
+  const slop::SolveResult result = solver->Solve(Eigen::Vector2d(-1.2, 1.0));
 
   // Columns for gnuplot, a spreadsheet or matplotlib.
   std::printf("\n# iteration objective distance\n");
@@ -56,5 +56,5 @@ int main() {
     std::printf("%zu %.6e %.6e\n", k, history->objective[k],
                 history->distance[k]);
   }
-  return result.status == talweg::SolveStatus::kConverged ? 0 : 1;
+  return result.status == slop::SolveStatus::kConverged ? 0 : 1;
 }

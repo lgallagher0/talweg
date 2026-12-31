@@ -2,54 +2,54 @@
 # use the variables and targets set here and never ask what the platform is.
 # tools/deps.sh has the same choices for the libraries it builds.
 
-# TALWEG_NATIVE_FLAG         optimizes for the processor of this machine
-# TALWEG_PACKAGE_ROOT        where the package manager installs, if not in the
+# SLOP_NATIVE_FLAG         optimizes for the processor of this machine
+# SLOP_PACKAGE_ROOT        where the package manager installs, if not in the
 #                            compiler's default folders
-# TALWEG_PCH_DEFAULT         whether cmake/pch.cmake supports this platform
-# TALWEG_PLATFORM_DEFINITIONS  for every source file
+# SLOP_PCH_DEFAULT         whether cmake/pch.cmake supports this platform
+# SLOP_PLATFORM_DEFINITIONS  for every source file
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-  set(TALWEG_NATIVE_FLAG -march=native)
+  set(SLOP_NATIVE_FLAG -march=native)
 else()
-  set(TALWEG_NATIVE_FLAG -mcpu=native)
+  set(SLOP_NATIVE_FLAG -mcpu=native)
 endif()
 
 if(APPLE)
-  set(TALWEG_PACKAGE_ROOT /opt/homebrew)
-  set(TALWEG_PCH_DEFAULT ON)
-  set(TALWEG_PLATFORM_DEFINITIONS -DACCELERATE_NEW_LAPACK)
-  list(APPEND CMAKE_PREFIX_PATH ${TALWEG_PACKAGE_ROOT}
-       ${TALWEG_PACKAGE_ROOT}/opt/metis)
+  set(SLOP_PACKAGE_ROOT /opt/homebrew)
+  set(SLOP_PCH_DEFAULT ON)
+  set(SLOP_PLATFORM_DEFINITIONS -DACCELERATE_NEW_LAPACK)
+  list(APPEND CMAKE_PREFIX_PATH ${SLOP_PACKAGE_ROOT}
+       ${SLOP_PACKAGE_ROOT}/opt/metis)
   # Homebrew keeps one folder per package, which find_library does not search.
-  list(APPEND CMAKE_LIBRARY_PATH ${TALWEG_PACKAGE_ROOT}/opt/gcc/lib/gcc/current)
+  list(APPEND CMAKE_LIBRARY_PATH ${SLOP_PACKAGE_ROOT}/opt/gcc/lib/gcc/current)
 else()
-  set(TALWEG_PACKAGE_ROOT "")
-  set(TALWEG_PCH_DEFAULT OFF)
-  set(TALWEG_PLATFORM_DEFINITIONS "")
+  set(SLOP_PACKAGE_ROOT "")
+  set(SLOP_PCH_DEFAULT OFF)
+  set(SLOP_PLATFORM_DEFINITIONS "")
 endif()
-option(TALWEG_PCH "Use the machine-wide precompiled headers"
-       ${TALWEG_PCH_DEFAULT})
+option(SLOP_PCH "Use the machine-wide precompiled headers"
+       ${SLOP_PCH_DEFAULT})
 
-# TALWEG_NATIVE_DEPS  whether tools/deps.sh builds for this processor too
+# SLOP_NATIVE_DEPS  whether tools/deps.sh builds for this processor too
 #
 # On x86, Eigen aligns memory by the widest vector it may use. Two objects
 # compiled for different instruction sets can then not free each other's
-# matrices, so the dependencies need the same flags as talweg. Elsewhere, one
+# matrices, so the dependencies need the same flags as slop. Elsewhere, one
 # copy of the dependencies does for all build types.
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   set(is_release ON)
 else()
   set(is_release OFF)
 endif()
-option(TALWEG_NATIVE
+option(SLOP_NATIVE
   "Use every instruction of this machine. Off for binaries that run elsewhere"
   ${is_release})
-if(TALWEG_NATIVE)
-  add_compile_options(${TALWEG_NATIVE_FLAG})
-  set(TALWEG_NATIVE_DEPS ON)
-elseif(TALWEG_NATIVE_FLAG STREQUAL "-march=native" OR is_release)
-  set(TALWEG_NATIVE_DEPS OFF)
+if(SLOP_NATIVE)
+  add_compile_options(${SLOP_NATIVE_FLAG})
+  set(SLOP_NATIVE_DEPS ON)
+elseif(SLOP_NATIVE_FLAG STREQUAL "-march=native" OR is_release)
+  set(SLOP_NATIVE_DEPS OFF)
 else()
-  set(TALWEG_NATIVE_DEPS ON)
+  set(SLOP_NATIVE_DEPS ON)
 endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -76,18 +76,18 @@ if(CMAKE_BUILD_TYPE STREQUAL "Asan" AND NOT APPLE)
 endif()
 
 # Dense BLAS and LAPACK 3.7 or later, with 32-bit integers. Only
-# talweg/core/lapack.cc calls it.
-add_library(talweg_lapack INTERFACE)
+# slop/core/lapack.cc calls it.
+add_library(slop_lapack INTERFACE)
 if(APPLE)
   # With the current, not the 1999, LAPACK interface.
-  target_link_libraries(talweg_lapack INTERFACE "-framework Accelerate")
+  target_link_libraries(slop_lapack INTERFACE "-framework Accelerate")
 else()
-  set(TALWEG_NEEDS_LAPACK ON)
-  set(TALWEG_LAPACK "" CACHE STRING
+  set(SLOP_NEEDS_LAPACK ON)
+  set(SLOP_LAPACK "" CACHE STRING
       "The LAPACK to use, as FindLAPACK's BLA_VENDOR names it. Empty: OpenBLAS, or any other")
   set(BLA_SIZEOF_INTEGER 4)
-  if(TALWEG_LAPACK)
-    set(BLA_VENDOR ${TALWEG_LAPACK})
+  if(SLOP_LAPACK)
+    set(BLA_VENDOR ${SLOP_LAPACK})
     find_package(LAPACK REQUIRED)
   else()
     set(BLA_VENDOR OpenBLAS)
@@ -97,18 +97,18 @@ else()
       find_package(LAPACK REQUIRED)
     endif()
   endif()
-  target_link_libraries(talweg_lapack INTERFACE LAPACK::LAPACK)
+  target_link_libraries(slop_lapack INTERFACE LAPACK::LAPACK)
 
   include(CheckFunctionExists)
   set(CMAKE_REQUIRED_LIBRARIES LAPACK::LAPACK)
-  check_function_exists(dsytrf_rk_ TALWEG_LAPACK_IS_RECENT)
-  check_function_exists(openblas_set_num_threads TALWEG_LAPACK_IS_OPENBLAS)
+  check_function_exists(dsytrf_rk_ SLOP_LAPACK_IS_RECENT)
+  check_function_exists(openblas_set_num_threads SLOP_LAPACK_IS_OPENBLAS)
   unset(CMAKE_REQUIRED_LIBRARIES)
-  if(NOT TALWEG_LAPACK_IS_RECENT)
+  if(NOT SLOP_LAPACK_IS_RECENT)
     message(FATAL_ERROR
-      "talweg needs LAPACK 3.7 or later, with dsytrf_rk: ${LAPACK_LIBRARIES}")
+      "slop needs LAPACK 3.7 or later, with dsytrf_rk: ${LAPACK_LIBRARIES}")
   endif()
-  if(TALWEG_LAPACK_IS_OPENBLAS)
-    target_compile_definitions(talweg_lapack INTERFACE TALWEG_OPENBLAS)
+  if(SLOP_LAPACK_IS_OPENBLAS)
+    target_compile_definitions(slop_lapack INTERFACE SLOP_OPENBLAS)
   endif()
 endif()

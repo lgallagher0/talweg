@@ -18,7 +18,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
   python3-venv
 [[ "${1:-}" == --bench ]] || exit 0
 
-cache=$HOME/.cache/talweg
+cache=$HOME/.cache/slop
 if [[ ! -e $cache/cutest/lib/libcutest_double.so ]]; then
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq meson
   work=$(mktemp -d)

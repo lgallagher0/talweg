@@ -12,7 +12,7 @@ Each program is complete, prints its result and is run by every `tools/tw check`
 | [mpc.cc](mpc.cc) | Model predictive control: measure, solve from the last plan, apply, shift |
 | [robust_fit.cc](robust_fit.cc) | Least squares with a robust loss and a constraint |
 | [observer.cc](observer.cc) | An observer of your own that collects data for a plot |
-| [find_package](find_package) | `pendulum.cc` as a project of its own that uses an installed talweg |
+| [find_package](find_package) | `pendulum.cc` as a project of its own that uses an installed slop |
 
 [python](python) has `pendulum`, `nlp`, `robust_fit`, `continuous_time` and `mpc` in Python.
 They print the same numbers, which `tools/tw test python -p python` checks.

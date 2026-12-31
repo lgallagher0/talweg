@@ -24,12 +24,12 @@ constexpr std::pair<int, int> kHessianPairs[] = {{0, 0}, {1, 1}, {0, 1}, {0, 2},
                                                  {3, 3}, {2, 3}};
 
 std::string CasePath(const std::string& name) {
-  const char* root = std::getenv("TALWEG_PGLIB");
+  const char* root = std::getenv("SLOP_PGLIB");
   const char* home = std::getenv("HOME");
-  std::string path = root != nullptr
-                         ? root
-                         : std::string(home != nullptr ? home : "") +
-                               "/.cache/talweg/pglib-opf";
+  std::string path =
+      root != nullptr
+          ? root
+          : std::string(home != nullptr ? home : "") + "/.cache/slop/pglib-opf";
   if (name.ends_with("__api")) path += "/api";
   if (name.ends_with("__sad")) path += "/sad";
   return path + "/pglib_" + name + ".m";

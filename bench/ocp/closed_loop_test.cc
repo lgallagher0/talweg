@@ -6,12 +6,12 @@
 
 #include "bench/ocp/compiled_ocp.h"
 #include "gtest/gtest.h"
-#include "talweg/solver/presets.h"
+#include "slop/solver/presets.h"
 
 namespace bench {
 namespace {
 
-using talweg::SolveStatus;
+using slop::SolveStatus;
 
 double TotalCost(const std::vector<LoopSample>& samples) {
   double cost = 0.0;
@@ -30,7 +30,7 @@ class ClosedLoopTest : public testing::TestWithParam<const char*> {
   }
   std::vector<LoopSample> Run(LoopOptions options) {
     options.sequence = GetParam();
-    options.config = talweg::presets::InteriorPoint();
+    options.config = slop::presets::InteriorPoint();
     auto samples = RunClosedLoop(options);
     EXPECT_TRUE(samples.ok()) << samples.status();
     return samples.ok() ? *samples : std::vector<LoopSample>(1);

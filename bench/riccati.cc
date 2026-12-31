@@ -4,7 +4,7 @@
 //   tw run bench_riccati -p release      indicative
 //   tw time riccati                      with the machine to itself
 
-#include "talweg/riccati/riccati.h"
+#include "slop/riccati/riccati.h"
 
 #include <algorithm>
 #include <chrono>
@@ -14,11 +14,11 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
-#include "talweg/linalg/backends.h"
-#include "talweg/linalg/kkt.h"
-#include "talweg/riccati/random_ocp_test_util.h"
+#include "slop/linalg/backends.h"
+#include "slop/linalg/kkt.h"
+#include "slop/riccati/random_ocp_test_util.h"
 
-namespace talweg {
+namespace slop {
 namespace {
 
 using riccati::RandomOcp;
@@ -111,9 +111,9 @@ void Main() {
 }
 
 }  // namespace
-}  // namespace talweg
+}  // namespace slop
 
 int main() {
-  talweg::Main();
+  slop::Main();
   return 0;
 }

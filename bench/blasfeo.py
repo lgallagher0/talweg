@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares talweg's dense kernels and Riccati recursion with BLASFEO, FATROP.
+"""Compares slop's dense kernels and Riccati recursion with BLASFEO, FATROP.
 
   tw bench-deps          once: builds BLASFEO and FATROP for this processor
   tw bench blasfeo       indicative times
@@ -16,7 +16,7 @@ import sys
 
 BENCH = pathlib.Path(__file__).resolve().parent
 BUILD = pathlib.Path(
-    os.environ.get("TALWEG_BUILD_DIR", BENCH.parent / "build/release"))
+    os.environ.get("SLOP_BUILD_DIR", BENCH.parent / "build/release"))
 SIZES = (4, 8, 12, 24, 36, 60)
 # Floating-point operations over n^3, to leading order.
 WORK = {"dgemm": 2, "dsyrk": 1, "dtrsm": 1, "dpotrf": 1 / 3, "panel": 4 / 3}
@@ -35,9 +35,9 @@ def measure(program):
 
 def main():
   libraries = [measure(f"kernels_{name}")
-               for name in ("talweg", "blasfeo", "generic")]
-  print("Kernels in Gflop/s. Ratio: time of talweg over time of BLASFEO.")
-  print(f"{'':8}{'n':>4}{'talweg':>9}{'blasfeo':>9}{'generic':>9}{'ratio':>8}")
+               for name in ("slop", "blasfeo", "generic")]
+  print("Kernels in Gflop/s. Ratio: time of slop over time of BLASFEO.")
+  print(f"{'':8}{'n':>4}{'slop':>9}{'blasfeo':>9}{'generic':>9}{'ratio':>8}")
   for kernel, work in WORK.items():
     for n in SIZES:
       times = [times[kernel, n] for times in libraries]
@@ -48,16 +48,16 @@ def main():
     return
   times = measure("riccati_fatrop")
   print("\nRiccati, 50 stages, n states, n / 2 controls, microseconds. Ratio: "
-        "time of talweg\nover time of FATROP, for factorization and solve.")
-  print(f"{'':4}{'talweg':>27}{'FATROP':>20}")
+        "time of slop\nover time of FATROP, for factorization and solve.")
+  print(f"{'':4}{'slop':>27}{'FATROP':>20}")
   print(f"{'n':>4}{'factor':>9}{'solve':>9}{'both':>9}{'solve':>10}{'both':>10}"
         f"{'ratio':>8}")
   for n in SIZES:
     get = lambda name: times[name, n] / 1e3  # pylint: disable=cell-var-from-loop
-    print(f"{n:4}{get('talweg_factor'):9.1f}{get('talweg_solve'):9.1f}"
-          f"{get('talweg_both'):9.1f}{get('fatrop_solve'):10.1f}"
+    print(f"{n:4}{get('slop_factor'):9.1f}{get('slop_solve'):9.1f}"
+          f"{get('slop_both'):9.1f}{get('fatrop_solve'):10.1f}"
           f"{get('fatrop_both'):10.1f}"
-          f"{get('talweg_both') / get('fatrop_both'):8.2f}")
+          f"{get('slop_both') / get('fatrop_both'):8.2f}")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds FATROP and BLASFEO for this processor, for the control benchmark only.
-# Nothing in talweg/ may link to them.
+# Nothing in slop/ may link to them.
 #
 #   tools/tw bench-deps            build if missing (use this: it shares jobs)
 #   tools/bench_deps.sh --prefix   only print the install prefix
@@ -15,7 +15,7 @@
 # As there, the directory is named after the hash of this script.
 set -euo pipefail
 
-root="${TALWEG_CACHE:-$HOME/.cache/talweg}/deps"
+root="${SLOP_CACHE:-$HOME/.cache/slop}/deps"
 if command -v shasum >/dev/null; then sha="shasum -a 256"; else sha=sha256sum; fi
 key=$($sha "${BASH_SOURCE[0]}" | cut -c1-12)
 prefix="$root/bench-$key"
@@ -23,9 +23,9 @@ prefix="$root/bench-$key"
 [[ -f "$prefix/.complete" ]] && { echo "$prefix"; exit 0; }
 
 mkdir -p "$root"
-if [[ -z "${TALWEG_DEPS_LOCKED:-}" ]]; then
+if [[ -z "${SLOP_DEPS_LOCKED:-}" ]]; then
   if command -v lockf >/dev/null; then lock="lockf -k"; else lock=flock; fi
-  TALWEG_DEPS_LOCKED=1 exec $lock "$root/.bench-lock" "${BASH_SOURCE[0]}"
+  SLOP_DEPS_LOCKED=1 exec $lock "$root/.bench-lock" "${BASH_SOURCE[0]}"
 fi
 
 # BLASFEO's name for this processor. On x86 its build picks one.

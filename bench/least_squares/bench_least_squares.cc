@@ -3,7 +3,7 @@
 //
 //   bench_least_squares <nist.txt> <repeats> [option=value ...]
 //
-// Options are those of bench/common/talweg_config.h.
+// Options are those of bench/common/slop_config.h.
 
 #include <algorithm>
 #include <cstdio>
@@ -14,9 +14,9 @@
 #include <utility>
 
 #include "absl/status/statusor.h"
-#include "bench/common/talweg_config.h"
+#include "bench/common/slop_config.h"
 #include "bench/least_squares/nist.h"
-#include "talweg/solver/solver.h"
+#include "slop/solver/solver.h"
 
 namespace {
 
@@ -38,8 +38,7 @@ int Run(int argc, char** argv) {
     args.options.emplace_back(option.substr(0, equals),
                               option.substr(equals + 1));
   }
-  const absl::StatusOr<talweg::SolverConfig> config =
-      bench::MakeTalwegConfig(args);
+  const absl::StatusOr<slop::SolverConfig> config = bench::MakeSlopConfig(args);
   if (!config.ok()) {
     std::fprintf(stderr, "%s\n",
                  std::string(config.status().message()).c_str());
@@ -47,15 +46,15 @@ int Run(int argc, char** argv) {
   }
   const int repeats = std::max(1, std::atoi(argv[2]));
   for (const bench::NistProblem& problem : bench::LoadNistProblems(argv[1])) {
-    absl::StatusOr<talweg::Solver> solver =
-        talweg::Solver::Create(bench::MakeNistNlp(problem), *config);
+    absl::StatusOr<slop::Solver> solver =
+        slop::Solver::Create(bench::MakeNistNlp(problem), *config);
     if (!solver.ok()) {
       std::fprintf(stderr, "%s\n",
                    std::string(solver.status().message()).c_str());
       return 2;
     }
     for (int start = 0; start < 2; ++start) {
-      talweg::SolveResult result = solver->Solve(problem.starts[start]);
+      slop::SolveResult result = solver->Solve(problem.starts[start]);
       double seconds = result.stats.seconds.total();
       for (int i = 1; i < repeats; ++i) {
         result = solver->Solve(problem.starts[start]);
@@ -65,10 +64,10 @@ int Run(int argc, char** argv) {
           "{\"problem\": \"%s\", \"start\": %d, \"claimed\": \"%s\", "
           "\"iterations\": %d, \"rejected\": %d, \"seconds\": %.3e, "
           "\"solution\": [",
-          problem.name.c_str(), start + 1, bench::TalwegClaim(result.status),
+          problem.name.c_str(), start + 1, bench::SlopClaim(result.status),
           result.stats.iterations, result.stats.rejected_steps, seconds);
       const Eigen::VectorXd& b = result.solution.x;
-      for (talweg::Index i = 0; i < b.size(); ++i) {
+      for (slop::Index i = 0; i < b.size(); ++i) {
         std::printf("%s%.17g", i == 0 ? "" : ", ", b[i]);
       }
       std::printf("]}\n");

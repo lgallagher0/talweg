@@ -1,4 +1,4 @@
-// Times one Riccati factorization and solve by talweg and by FATROP, on the
+// Times one Riccati factorization and solve by slop and by FATROP, on the
 // same random linear-quadratic problems: 50 stages, n states, n / 2 controls, a
 // fixed first state. Prints "<what> <n> <ns>"; bench/blasfeo.py makes the
 // table.
@@ -8,16 +8,16 @@
 // factors. FATROP gets a first stage without states, which is how its interface
 // expresses that they are fixed.
 
-#include "talweg/riccati/riccati.h"
+#include "slop/riccati/riccati.h"
 
 #include <cstdio>
 #include <memory>
 #include <vector>
 
 #include "bench/blasfeo/timing.h"
-#include "talweg/riccati/random_ocp_test_util.h"
+#include "slop/riccati/random_ocp_test_util.h"
 
-// After talweg's headers: BLASFEO defines short macros.
+// After slop's headers: BLASFEO defines short macros.
 #include <fatrop/fatrop.hpp>
 #include <fatrop/ocp/aug_system_solver.hpp>
 #include <fatrop/ocp/hessian.hpp>
@@ -35,7 +35,7 @@ void Report(const char* name, int n, double time) {
   std::fflush(stdout);
 }
 
-Eigen::VectorXd RightHandSide(const talweg::riccati::RandomOcp& ocp) {
+Eigen::VectorXd RightHandSide(const slop::riccati::RandomOcp& ocp) {
   Eigen::VectorXd rhs =
       Eigen::VectorXd::Ones(ocp.system.num_steps() + ocp.system.num_rows());
   // The first state stays where it is.
@@ -43,29 +43,29 @@ Eigen::VectorXd RightHandSide(const talweg::riccati::RandomOcp& ocp) {
   return rhs;
 }
 
-Eigen::VectorXd Talweg(const talweg::riccati::RandomOcp& ocp, int n) {
-  const std::unique_ptr<talweg::KktSolver> solver = talweg::MakeRiccati();
+Eigen::VectorXd Slop(const slop::riccati::RandomOcp& ocp, int n) {
+  const std::unique_ptr<slop::KktSolver> solver = slop::MakeRiccati();
   if (!solver->Analyze(ocp.system).ok()) std::abort();
   const Eigen::MatrixXd rhs = RightHandSide(ocp);
   Eigen::MatrixXd solution(rhs.rows(), 1);
-  talweg::FactorResult result;
-  Report("talweg_factor", n,
+  slop::FactorResult result;
+  Report("slop_factor", n,
          bench::ShortestTime([&] { result = solver->Factor(ocp.system); }));
-  if (result.status != talweg::FactorStatus::kOk) std::abort();
-  Report("talweg_solve", n,
+  if (result.status != slop::FactorStatus::kOk) std::abort();
+  Report("slop_solve", n,
          bench::ShortestTime([&] { solver->Solve(rhs, solution); }));
-  Report("talweg_both", n, bench::ShortestTime([&] {
+  Report("slop_both", n, bench::ShortestTime([&] {
            solver->Factor(ocp.system);
            solver->Solve(rhs, solution);
          }));
   return solution.col(0).head(ocp.system.num_steps());
 }
 
-Eigen::VectorXd Fatrop(const talweg::riccati::RandomOcp& ocp, int n) {
+Eigen::VectorXd Fatrop(const slop::riccati::RandomOcp& ocp, int n) {
   using fatrop::OcpType;
   const auto& stages = ocp.offsets->stages;
   std::vector<int> nu, nx, none(kStages, 0);
-  for (const talweg::StageOffsets& s : stages) {
+  for (const slop::StageOffsets& s : stages) {
     nu.push_back(static_cast<int>(s.nu));
     nx.push_back(nx.empty() ? 0 : static_cast<int>(s.nx));
   }
@@ -81,7 +81,7 @@ Eigen::VectorXd Fatrop(const talweg::riccati::RandomOcp& ocp, int n) {
   fatrop::VecRealAllocated x(info.number_of_tangent_variables);
   fatrop::VecRealAllocated multipliers(info.number_of_eq_constraints);
 
-  // [u, x] of FATROP's stage k in talweg's [x, u].
+  // [u, x] of FATROP's stage k in slop's [x, u].
   const auto column = [&](int k, int i) {
     const int shift = static_cast<int>(stages[k].nx);
     return i < nu[k] ? shift + i : i - nu[k];
@@ -92,7 +92,7 @@ Eigen::VectorXd Fatrop(const talweg::riccati::RandomOcp& ocp, int n) {
   };
   const Eigen::VectorXd rhs = RightHandSide(ocp);
   for (int k = 0; k < kStages; ++k) {
-    const talweg::StageOffsets& s = stages[k];
+    const slop::StageOffsets& s = stages[k];
     const auto h = ocp.hessian.stage(k);
     const auto j = ocp.jacobian.stage(k);
     for (int i = 0; i < nu[k] + nx[k]; ++i) {
@@ -137,13 +137,13 @@ Eigen::VectorXd Fatrop(const talweg::riccati::RandomOcp& ocp, int n) {
 
 int main() {
   for (int n : {4, 8, 12, 24, 36, 60}) {
-    talweg::riccati::RandomOcpOptions options;
+    slop::riccati::RandomOcpOptions options;
     options.uniform = true;
     options.num_stages = kStages;
     options.max_states = n;
     options.max_controls = n / 2;
-    const talweg::riccati::RandomOcp ocp(options, 1);
-    const Eigen::VectorXd ours = Talweg(ocp, n);
+    const slop::riccati::RandomOcp ocp(options, 1);
+    const Eigen::VectorXd ours = Slop(ocp, n);
     const Eigen::VectorXd theirs = Fatrop(ocp, n);
     error = std::max(error, (ours - theirs).lpNorm<Eigen::Infinity>() /
                                 ours.lpNorm<Eigen::Infinity>());

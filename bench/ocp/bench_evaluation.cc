@@ -15,16 +15,16 @@
 
 #include "bench/common/instructions.h"
 #include "bench/ocp/compiled_stage.h"
-#include "talweg/problem/evaluator.h"
-#include "talweg/solver/presets.h"
-#include "talweg/solver/solver.h"
+#include "slop/problem/evaluator.h"
+#include "slop/solver/presets.h"
+#include "slop/solver/solver.h"
 
 namespace {
 
-using talweg::ConstVectorRef;
-using talweg::Index;
-using talweg::MatrixRef;
-using talweg::VectorRef;
+using slop::ConstVectorRef;
+using slop::Index;
+using slop::MatrixRef;
+using slop::VectorRef;
 
 constexpr int kRepeats = 20;
 
@@ -34,7 +34,7 @@ struct Cost {
   double derivatives = 0.0;
   double hessian = 0.0;
 
-  double Total(const talweg::EvaluationCounts& counts) const {
+  double Total(const slop::EvaluationCounts& counts) const {
     return values * counts.objective + derivatives * counts.gradient +
            hessian * counts.hessian;
   }
@@ -61,7 +61,7 @@ Cost Measure(const Values& values, const Derivatives& derivatives,
 }
 
 // Calls the stages as the evaluator has to, and does nothing else.
-Cost MeasureStages(talweg::OcpProblem& problem, const Eigen::VectorXd points[2],
+Cost MeasureStages(slop::OcpProblem& problem, const Eigen::VectorXd points[2],
                    const Eigen::VectorXd& weights) {
   struct Memory {
     Eigen::VectorXd residuals, next, constraints, gradient;
@@ -73,7 +73,7 @@ Cost MeasureStages(talweg::OcpProblem& problem, const Eigen::VectorXd points[2],
   Index row = static_cast<Index>(problem.initial_fixed().size());
   const Index np = problem.stage(0).structure().num_parameters;
   for (Index k = 0; k < problem.num_stages(); ++k) {
-    const talweg::StageStructure& s = problem.stage(k).structure();
+    const slop::StageStructure& s = problem.stage(k).structure();
     const Index n = s.state->tangent_size() + s.num_controls + np;
     const Index nr = s.residuals.empty() ? 0 : s.residuals[0].size;
     const Index nc = s.constraints.empty() ? 0 : s.constraints[0].lower.size();
@@ -90,48 +90,50 @@ Cost MeasureStages(talweg::OcpProblem& problem, const Eigen::VectorXd points[2],
   const auto for_each = [&](int which, const auto& f) {
     const Eigen::VectorXd& z = points[which];
     for (Index k = 0; k < problem.num_stages(); ++k) {
-      const talweg::StageStructure& s = problem.stage(k).structure();
+      const slop::StageStructure& s = problem.stage(k).structure();
       const Index nx = s.state->point_size();
       f(problem.stage(k), memory[k],
-        talweg::StagePoint{k, z.segment(memory[k].x, nx),
-                           z.segment(memory[k].x + nx, s.num_controls),
-                           z.tail(np)});
+        slop::StagePoint{k, z.segment(memory[k].x, nx),
+                         z.segment(memory[k].x + nx, s.num_controls),
+                         z.tail(np)});
     }
   };
   return Measure(
       [&](int which) {
-        for_each(which, [](talweg::Stage& stage, Memory& m,
-                           const talweg::StagePoint& at) {
-          stage.NewPoint(at);
-          stage.Cost(at, nullptr);
-          if (m.residuals.size() > 0) stage.Residuals(at, m.residuals, nullptr);
-          if (m.next.size() > 0) stage.Dynamics(at, m.next, nullptr);
-          if (m.constraints.size() > 0) {
-            stage.Constraints(at, m.constraints, nullptr);
-          }
-        });
+        for_each(which,
+                 [](slop::Stage& stage, Memory& m, const slop::StagePoint& at) {
+                   stage.NewPoint(at);
+                   stage.Cost(at, nullptr);
+                   if (m.residuals.size() > 0)
+                     stage.Residuals(at, m.residuals, nullptr);
+                   if (m.next.size() > 0) stage.Dynamics(at, m.next, nullptr);
+                   if (m.constraints.size() > 0) {
+                     stage.Constraints(at, m.constraints, nullptr);
+                   }
+                 });
       },
       [&](int which) {
-        for_each(which, [](talweg::Stage& stage, Memory& m,
-                           const talweg::StagePoint& at) {
-          VectorRef gradient = m.gradient;
-          stage.Cost(at, &gradient);
-          MatrixRef residuals = m.residual_jacobian;
-          if (m.residuals.size() > 0) {
-            stage.Residuals(at, m.residuals, &residuals);
-          }
-          const Index nc = m.constraints.size();
-          const Index nd = m.rows.rows() - nc;
-          const MatrixRef rows = m.rows;
-          MatrixRef dynamics = rows.Block(0, 0, nd, rows.cols());
-          MatrixRef constraints = rows.Block(nd, 0, nc, rows.cols());
-          if (nd > 0) stage.Dynamics(at, m.next, &dynamics);
-          if (nc > 0) stage.Constraints(at, m.constraints, &constraints);
-        });
+        for_each(which,
+                 [](slop::Stage& stage, Memory& m, const slop::StagePoint& at) {
+                   VectorRef gradient = m.gradient;
+                   stage.Cost(at, &gradient);
+                   MatrixRef residuals = m.residual_jacobian;
+                   if (m.residuals.size() > 0) {
+                     stage.Residuals(at, m.residuals, &residuals);
+                   }
+                   const Index nc = m.constraints.size();
+                   const Index nd = m.rows.rows() - nc;
+                   const MatrixRef rows = m.rows;
+                   MatrixRef dynamics = rows.Block(0, 0, nd, rows.cols());
+                   MatrixRef constraints = rows.Block(nd, 0, nc, rows.cols());
+                   if (nd > 0) stage.Dynamics(at, m.next, &dynamics);
+                   if (nc > 0)
+                     stage.Constraints(at, m.constraints, &constraints);
+                 });
       },
       [&](int which) {
-        for_each(which, [&](talweg::Stage& stage, Memory& m,
-                            const talweg::StagePoint& at) {
+        for_each(which, [&](slop::Stage& stage, Memory& m,
+                            const slop::StagePoint& at) {
           const Index nc = m.constraints.size();
           const Index nd = m.rows.rows() - nc;
           stage.LagrangianHessian(at,
@@ -145,10 +147,10 @@ Cost MeasureStages(talweg::OcpProblem& problem, const Eigen::VectorXd points[2],
       });
 }
 
-Cost MeasureEvaluator(talweg::Evaluator& evaluator,
+Cost MeasureEvaluator(slop::Evaluator& evaluator,
                       const Eigen::VectorXd points[2],
                       const Eigen::VectorXd& weights) {
-  talweg::Values values;
+  slop::Values values;
   bool good = true;
   evaluator.StartSolve();
   const Cost cost = Measure(
@@ -172,10 +174,10 @@ int Run(const std::vector<std::string>& names) {
               "evaluator", "rest", "per stage");
   for (const std::string& name : names) {
     const auto ocp = bench::CompiledOcp::LoadById(name);
-    talweg::OcpProblem problem = bench::MakeOcpProblem(ocp);
-    const talweg::Trajectory guess = bench::MakeGuess(*ocp, problem);
-    auto solver = talweg::Solver::Create(bench::MakeOcpProblem(ocp),
-                                         talweg::presets::InteriorPoint());
+    slop::OcpProblem problem = bench::MakeOcpProblem(ocp);
+    const slop::Trajectory guess = bench::MakeGuess(*ocp, problem);
+    auto solver = slop::Solver::Create(bench::MakeOcpProblem(ocp),
+                                       slop::presets::InteriorPoint());
     if (!solver.ok()) {
       std::fprintf(stderr, "%s\n", solver.status().ToString().c_str());
       return 1;
@@ -184,9 +186,9 @@ int Run(const std::vector<std::string>& names) {
     solver->Solve(guess);
     solver->SetLimits(500).IgnoreError();
     const int64_t start = bench::Instructions();
-    const talweg::SolveResult result = solver->Solve(guess);
+    const slop::SolveResult result = solver->Solve(guess);
     const auto total = static_cast<double>(bench::Instructions() - start);
-    const talweg::EvaluationCounts& counts = result.stats.evaluations;
+    const slop::EvaluationCounts& counts = result.stats.evaluations;
 
     // Two points, so that nothing is cached: the solution and one beside it.
     const Eigen::VectorXd points[2] = {result.solution.x,
@@ -194,7 +196,7 @@ int Run(const std::vector<std::string>& names) {
     const Eigen::VectorXd& weights = result.solution.lambda;
     const auto n = static_cast<double>(problem.num_stages());
     const Cost inner = MeasureStages(problem, points, weights);
-    auto evaluator = talweg::MakeEvaluator(std::move(problem), {});
+    auto evaluator = slop::MakeEvaluator(std::move(problem), {});
     if (!evaluator.ok()) return 1;
     const Cost outer = MeasureEvaluator(**evaluator, points, weights);
     const double functions = inner.Total(counts);

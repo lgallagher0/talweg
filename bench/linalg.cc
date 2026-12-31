@@ -15,11 +15,11 @@
 #include <utility>
 #include <vector>
 
-#include "talweg/linalg/backends.h"
-#include "talweg/linalg/kkt_test_util.h"
-#include "talweg/solver/subproblem_io.h"
+#include "slop/linalg/backends.h"
+#include "slop/linalg/kkt_test_util.h"
+#include "slop/solver/subproblem_io.h"
 
-namespace talweg {
+namespace slop {
 namespace {
 
 double Microseconds(auto&& run) {
@@ -197,11 +197,11 @@ bool Replay(const std::string& path) {
 }
 
 }  // namespace
-}  // namespace talweg
+}  // namespace slop
 
 int main(int argc, char** argv) {
-  if (argc == 1) talweg::Run();
+  if (argc == 1) slop::Run();
   bool ok = true;
-  for (int i = 1; i < argc; ++i) ok = talweg::Replay(argv[i]) && ok;
+  for (int i = 1; i < argc; ++i) ok = slop::Replay(argv[i]) && ok;
   return ok ? 0 : 1;
 }

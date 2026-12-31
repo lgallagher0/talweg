@@ -1,9 +1,9 @@
 """Confirms that our classics are the published problems.
 
 Solves each one on the published trapezoidal grid, with CasADi's own IPOPT, and
-compares objectives. Uses only `Problem`: no exported C and no talweg.
+compares objectives. Uses only `Problem`: no exported C and no slop.
 
-  ~/.cache/talweg/venv/bin/python bench/ocp/check_definitions.py [name...]
+  ~/.cache/slop/venv/bin/python bench/ocp/check_definitions.py [name...]
 """
 
 import sys

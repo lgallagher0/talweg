@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs a build of talweg into a temporary folder, moves that, and builds and
+# Installs a build of slop into a temporary folder, moves that, and builds and
 # runs examples/find_package against it as a project of its own.
 #
 #   tools/test_package.sh [build folder, already built]    default: build/release

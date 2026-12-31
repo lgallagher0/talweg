@@ -8,7 +8,7 @@ import unittest
 
 import casadi as ca
 import numpy as np
-import talweg as tw
+import slop
 
 
 def valley(n=2, config=None):
@@ -16,18 +16,18 @@ def valley(n=2, config=None):
   large n and L-BFGS."""
   x = ca.SX.sym("x", n)
   f = ca.sumsqr(10 * (x[1:] - x[:-1]**2)) + ca.sumsqr(1 - x[:-1])
-  builder = tw.NlpBuilder()
-  builder.AddObjective("valley", tw.Casadi(ca.Function("valley", [x], [f])),
+  builder = slop.NlpBuilder()
+  builder.AddObjective("valley", slop.Casadi(ca.Function("valley", [x], [f])),
                        [builder.AddVariables(n)])
-  return tw.Solver.Create(builder.Build(), config or tw.presets.Newton())
+  return slop.Solver.Create(builder.Build(), config or slop.presets.Newton())
 
 
 def endless():
-  config = tw.presets.Newton()
-  config.curvature = tw.LBfgs(memory=1)
+  config = slop.presets.Newton()
+  config.curvature = slop.LBfgs(memory=1)
   config.max_iterations = 10**9
   config.max_seconds = 30.0
-  config.tolerances = tw.Tolerances(1e-300, 1e-300, 1e-300)
+  config.tolerances = slop.Tolerances(1e-300, 1e-300, 1e-300)
   return valley(2000, config), -np.ones(2000)
 
 
@@ -35,14 +35,14 @@ def cart(num_steps=10):
   x, u = ca.SX.sym("x", 2), ca.SX.sym("u")
   step = ca.Function("step", [x, u], [ca.vertcat(x[0] + 0.1 * x[1],
                                                  x[1] + 0.1 * u)])
-  stage = tw.StageBuilder(tw.Euclidean(2), 1)
-  stage.SetDynamics(tw.Casadi(step))
-  stage.AddResidual("x", tw.Casadi(ca.Function("x", [x], [x])))
-  stage.AddResidual("u", tw.Casadi(ca.Function("u", [x, u], [0.1 * u])))
-  stage.SetControlBounds(tw.Bounds(-5.0, 5.0))
-  last = tw.StageBuilder(tw.Euclidean(2), 0)
-  last.AddResidual("x", tw.Casadi(ca.Function("x", [x], [10 * x])))
-  problem = tw.OcpProblem([1.0, 0.0])
+  stage = slop.StageBuilder(slop.Euclidean(2), 1)
+  stage.SetDynamics(slop.Casadi(step))
+  stage.AddResidual("x", slop.Casadi(ca.Function("x", [x], [x])))
+  stage.AddResidual("u", slop.Casadi(ca.Function("u", [x, u], [0.1 * u])))
+  stage.SetControlBounds(slop.Bounds(-5.0, 5.0))
+  last = slop.StageBuilder(slop.Euclidean(2), 0)
+  last.AddResidual("x", slop.Casadi(ca.Function("x", [x], [10 * x])))
+  problem = slop.OcpProblem([1.0, 0.0])
   problem.AddStages(stage.Build(), num_steps)
   problem.AddStage(last.Build())
   return problem
@@ -51,9 +51,9 @@ def cart(num_steps=10):
 class ResultTest(unittest.TestCase):
 
   def test_reads_everything(self):
-    solver = tw.Solver.Create(cart(), tw.presets.InteriorPoint())
+    solver = slop.Solver.Create(cart(), slop.presets.InteriorPoint())
     result = solver.Solve(solver.MakeTrajectory())
-    self.assertEqual(result.status, tw.SolveStatus.Converged)
+    self.assertEqual(result.status, slop.SolveStatus.Converged)
     solution = result.solution
     self.assertEqual(solution.num_stages(), 11)
     for k in range(10):
@@ -65,7 +65,7 @@ class ResultTest(unittest.TestCase):
       self.assertEqual(solution.dynamics_multipliers(k).shape, (2,))
     self.assertEqual(solution.control(10).shape, (0,))
     self.assertEqual(solution.lambda_.shape, (22,))
-    self.assertIsInstance(result.config.subproblem, tw.Riccati)
+    self.assertIsInstance(result.config.subproblem, slop.Riccati)
     self.assertLess(result.residuals.primal, 1e-6)
     self.assertGreater(result.stats.evaluations.jacobian, 0)
     self.assertGreater(result.stats.seconds.total(), 0.0)
@@ -74,7 +74,7 @@ class ResultTest(unittest.TestCase):
       solution.state(11)
 
   def test_views_outlive_everything(self):
-    solver = tw.Solver.Create(cart(), tw.presets.InteriorPoint())
+    solver = slop.Solver.Create(cart(), slop.presets.InteriorPoint())
     result = solver.Solve(solver.MakeTrajectory())
     state = result.solution.state(3)
     before = state.copy()
@@ -99,11 +99,11 @@ class ResultTest(unittest.TestCase):
       guess.dynamics_multipliers(0)
 
   def test_control_loop(self):
-    solver = tw.Solver.Create(cart(), tw.presets.InteriorPoint())
+    solver = slop.Solver.Create(cart(), slop.presets.InteriorPoint())
     cold = solver.Solve(solver.MakeTrajectory())
     solver.SetInitialState([1.01, 0.0])
     warm = solver.Solve(cold.solution)
-    self.assertEqual(warm.status, tw.SolveStatus.Converged)
+    self.assertEqual(warm.status, slop.SolveStatus.Converged)
     self.assertLess(warm.stats.iterations, cold.stats.iterations)
     # To first order, the gains know the answer.
     before = cold.solution.x.copy()
@@ -114,31 +114,31 @@ class ResultTest(unittest.TestCase):
       solver.Feedback(cold, 11, [0, 0])
     guess = warm.solution
     solver.ShiftHorizon(guess=guess)
-    self.assertEqual(solver.Solve(guess).status, tw.SolveStatus.Converged)
+    self.assertEqual(solver.Solve(guess).status, slop.SolveStatus.Converged)
 
   def test_one_problem_for_several_methods(self):
     problem = cart()
     objectives = [
-        tw.Solver.Create(problem, preset()).Solve(problem.MakeTrajectory())
-        .objective for preset in (tw.presets.InteriorPoint,
-                                  tw.presets.ProximalAl, tw.presets.FilterSqp)
+        slop.Solver.Create(problem, preset()).Solve(problem.MakeTrajectory())
+        .objective for preset in (slop.presets.InteriorPoint,
+                                  slop.presets.ProximalAl, slop.presets.FilterSqp)
     ]
     np.testing.assert_allclose(objectives, objectives[0], rtol=1e-5)
 
   def test_refuses(self):
-    config = tw.presets.InteriorPoint()
+    config = slop.presets.InteriorPoint()
     config.threads = 4
     with self.assertRaisesRegex(ValueError, "threads: .*Set threads = 1"):
-      tw.Solver.Create(cart(), config)
-    self.assertEqual([i.field for i in tw.CheckConfig(cart(), config)],
+      slop.Solver.Create(cart(), config)
+    self.assertEqual([i.field for i in slop.CheckConfig(cart(), config)],
                      ["threads"])
     with self.assertRaisesRegex(ValueError, "Riccati|OcpProblem"):
-      valley(config=tw.presets.Ddp())
+      valley(config=slop.presets.Ddp())
     with self.assertRaisesRegex(ValueError, "size 2, not 3"):
-      tw.Solver.Create(cart(), tw.presets.InteriorPoint()).SetInitialState(
+      slop.Solver.Create(cart(), slop.presets.InteriorPoint()).SetInitialState(
           [1, 2, 3])
     result = valley().Solve([1.0])
-    self.assertEqual(result.status, tw.SolveStatus.NumericalFailure)
+    self.assertEqual(result.status, slop.SolveStatus.NumericalFailure)
     self.assertNotEqual(result.message, "")
 
 
@@ -146,10 +146,10 @@ class ObserverTest(unittest.TestCase):
 
   def test_history(self):
 
-    class History(tw.Observer):
+    class History(slop.Observer):
 
       def interest(self):
-        return tw.Interest.Iterations | tw.Interest.Trials
+        return slop.Interest.Iterations | slop.Interest.Trials
 
       def OnStart(self, view):
         self.size, self.views, self.trials = view.num_variables, [], 0
@@ -160,17 +160,17 @@ class ObserverTest(unittest.TestCase):
       def OnIteration(self, view):
         self.views.append(view)
         if len(self.views) == 4:
-          return tw.Action.Stop
+          return slop.Action.Stop
 
       def OnFinish(self, result):
         self.result = result
 
-    history, trace = History(), tw.TraceRecorder()
+    history, trace = History(), slop.TraceRecorder()
     solver = valley()
     solver.AddObserver(history)
     solver.AddObserver(trace)
     result = solver.Solve([-1.2, 1.0])
-    self.assertEqual(result.status, tw.SolveStatus.Stopped)
+    self.assertEqual(result.status, slop.SolveStatus.Stopped)
     self.assertEqual(history.result.status, result.status)
     self.assertEqual(history.size, 2)
     self.assertGreaterEqual(history.trials, 3)
@@ -181,11 +181,11 @@ class ObserverTest(unittest.TestCase):
                      [v.objective for v in history.views])
     self.assertEqual(len(trace.ToCsv().splitlines()), 5)
     solver.RemoveObserver(history)
-    self.assertEqual(solver.Solve([-1.2, 1.0]).status, tw.SolveStatus.Converged)
+    self.assertEqual(solver.Solve([-1.2, 1.0]).status, slop.SolveStatus.Converged)
 
   def test_exceptions(self):
 
-    class Broken(tw.Observer):
+    class Broken(slop.Observer):
 
       def OnIteration(self, view):
         if view.iteration == 2:
@@ -196,12 +196,12 @@ class ObserverTest(unittest.TestCase):
     with self.assertRaisesRegex(KeyError, "here"):
       solver.Solve([-1.2, 1.0])
     solver.RemoveObserver(observer)
-    self.assertEqual(solver.Solve([-1.2, 1.0]).status, tw.SolveStatus.Converged)
+    self.assertEqual(solver.Solve([-1.2, 1.0]).status, slop.SolveStatus.Converged)
 
   def test_printer(self):
     lines = []
     solver = valley()
-    solver.AddObserver(tw.ProgressPrinter(lines.append, every=1000))
+    solver.AddObserver(slop.ProgressPrinter(lines.append, every=1000))
     solver.Solve([-1.2, 1.0])
     self.assertIn("converged", "\n".join(lines))
 
@@ -241,12 +241,12 @@ class LockTest(unittest.TestCase):
     self.assertRegex(seen[0], "this solver is running")
 
   def test_functions_cannot_use_the_solver(self):
-    builder = tw.NlpBuilder()
+    builder = slop.NlpBuilder()
     solvers = []
     builder.AddObjective(
-        "f", tw.Function(1, lambda x: solvers[0].Solve(x).objective),
+        "f", slop.Function(1, lambda x: solvers[0].Solve(x).objective),
         [builder.AddVariables(1)])
-    solvers.append(tw.Solver.Create(builder.Build(), tw.presets.Newton()))
+    solvers.append(slop.Solver.Create(builder.Build(), slop.presets.Newton()))
     with self.assertRaisesRegex(RuntimeError, "this solver is running"):
       solvers[0].Solve([1.0])
 

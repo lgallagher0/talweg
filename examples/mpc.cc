@@ -5,11 +5,11 @@
 #include <cstdio>
 #include <memory>
 
-#include "talweg/talweg.h"
+#include "slop/slop.h"
 
 constexpr double kSample = 0.1;
 
-talweg::OcpProblem Cart() {
+slop::OcpProblem Cart() {
   auto cart = [](auto&& x, auto&& u, auto&& rate) {
     rate[0] = x[1];
     rate[1] = u[0] - 0.2 * x[1] * x[1];
@@ -20,32 +20,31 @@ talweg::OcpProblem Cart() {
   };
   auto effort = [](auto&& /*x*/, auto&& u, auto&& out) { out[0] = 0.1 * u[0]; };
 
-  talweg::StageBuilder move(talweg::Euclidean(2), /*num_controls=*/1);
-  move.SetDynamics(talweg::Integrate(talweg::Autodiff(2, cart), kSample));
-  move.AddResidual("error", talweg::Autodiff(2, error));
-  move.AddResidual("effort", talweg::Autodiff(1, effort));
+  slop::StageBuilder move(slop::Euclidean(2), /*num_controls=*/1);
+  move.SetDynamics(slop::Integrate(slop::Autodiff(2, cart), kSample));
+  move.AddResidual("error", slop::Autodiff(2, error));
+  move.AddResidual("effort", slop::Autodiff(1, effort));
   move.SetControlBounds({.lower = -1.0, .upper = 1.0});
-  talweg::StageBuilder last(talweg::Euclidean(2), /*num_controls=*/0);
-  last.AddResidual("error", talweg::Autodiff(2, error),
-                   talweg::LeastSquares{.weight = 10.0});
+  slop::StageBuilder last(slop::Euclidean(2), /*num_controls=*/0);
+  last.AddResidual("error", slop::Autodiff(2, error),
+                   slop::LeastSquares{.weight = 10.0});
 
-  talweg::OcpProblem problem(Eigen::Vector2d(0.0, 0.0));
+  slop::OcpProblem problem(Eigen::Vector2d(0.0, 0.0));
   problem.AddStages(*move.Build(), 20);
   problem.AddStages(*last.Build(), 1);
   return problem;
 }
 
 int main() {
-  auto solver =
-      talweg::Solver::Create(Cart(), talweg::presets::InteriorPoint());
+  auto solver = slop::Solver::Create(Cart(), slop::presets::InteriorPoint());
   if (!solver.ok()) {
     std::fprintf(stderr, "%s\n", solver.status().ToString().c_str());
     return 1;
   }
-  talweg::SolveResult plan;
+  slop::SolveResult plan;
   plan.solution = solver->MakeTrajectory();
   // Prints the first solve only.
-  const auto printer = std::make_shared<talweg::ProgressPrinter>();
+  const auto printer = std::make_shared<slop::ProgressPrinter>();
   solver->AddObserver(printer);
 
   Eigen::Vector2d state(0.0, 0.0);  // Of the real cart.
@@ -57,10 +56,10 @@ int main() {
     }
     // The last plan, multipliers included, is the guess. Its memory is reused.
     solver->Solve(plan.solution, &plan);
-    if (plan.status != talweg::SolveStatus::kConverged &&
-        plan.status != talweg::SolveStatus::kAcceptable) {
+    if (plan.status != slop::SolveStatus::kConverged &&
+        plan.status != slop::SolveStatus::kAcceptable) {
       // A real controller would go on with the previous plan, or brake.
-      std::fprintf(stderr, "%s\n", talweg::ToString(plan.status));
+      std::fprintf(stderr, "%s\n", slop::ToString(plan.status));
       return 1;
     }
     if (k == 0) {

@@ -15,8 +15,8 @@ namespace bench {
 // CUTEst keeps global state: a process can open one problem in its lifetime.
 class CutestProblem final : public NlpProblem {
  public:
-  // Opens ~/.cache/talweg/cutest/problems/<name>, or the same directory under
-  // $TALWEG_CUTEST. Returns null and sets `error` on failure.
+  // Opens ~/.cache/slop/cutest/problems/<name>, or the same directory under
+  // $SLOP_CUTEST. Returns null and sets `error` on failure.
   static std::unique_ptr<CutestProblem> Open(const std::string& name,
                                              std::string* error);
 

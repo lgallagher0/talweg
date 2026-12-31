@@ -16,7 +16,7 @@ sticks out by more than 1e-6 m.
 import pathlib
 import sys
 
-VENV = pathlib.Path.home() / '.cache/talweg/venv/bin/python'
+VENV = pathlib.Path.home() / '.cache/slop/venv/bin/python'
 if sys.prefix == sys.base_prefix and VENV.exists():
   import os
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])

@@ -34,7 +34,7 @@ void PerturbFlat(const SolverArgs& args, FlatOcp* problem);
 
 // A solution of member i as a guess for member i + 1: every stage moves one
 // step earlier, the last running stage is repeated and the final one stays, as
-// in talweg::Trajectory::ShiftHorizon. Multipliers whose number changes are
+// in slop::Trajectory::ShiftHorizon. Multipliers whose number changes are
 // zero.
 SolutionFile ShiftFlat(const FlatOcp& from, const FlatOcp& to,
                        const SolutionFile& solution);

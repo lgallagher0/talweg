@@ -23,21 +23,21 @@
       "name": "asan",
       "inherits": "base",
       "description": "Checkpoints: address and undefined-behavior sanitizers, no precompiled header",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Asan", "TALWEG_PCH": "OFF" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Asan", "SLOP_PCH": "OFF" }
     },
     {
       "name": "tsan",
       "inherits": "base",
       "description": "Tests that use several threads: thread sanitizer, no precompiled header",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Tsan", "TALWEG_PCH": "OFF" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Tsan", "SLOP_PCH": "OFF" }
     },
     {
       "name": "python",
       "inherits": "release",
       "description": "The Python package and its tests, with the environment that tools/tw uses",
       "cacheVariables": {
-        "TALWEG_PYTHON": "ON",
-        "Python_EXECUTABLE": "$env{HOME}/.cache/talweg/venv/bin/python"
+        "SLOP_PYTHON": "ON",
+        "Python_EXECUTABLE": "$env{HOME}/.cache/slop/venv/bin/python"
       }
     }
   ]

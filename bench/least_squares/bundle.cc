@@ -1,7 +1,7 @@
-// Solves bundle adjustments and pose graphs with Ceres and talweg, from the
+// Solves bundle adjustments and pose graphs with Ceres and slop, from the
 // same cost functions, and writes one JSON line per solve. Run by
 // ../bundle.py: bench_bundle <small|medium|large|scale> <seeds>
-// <plain|robust|constrained|bent> <threads> [text]. With a text, only talweg
+// <plain|robust|constrained|bent> <threads> [text]. With a text, only slop
 // runs, on problems with that in their name. The scale is a number of cameras,
 // in 20s on a street and in 10s on a ring: 1, 5 and 25 for the names.
 
@@ -18,14 +18,14 @@
 #include "bench/common/instructions.h"
 #include "bench/common/repeat.h"
 #include "ceres/solver.h"
-#include "talweg/ceres/ceres.h"
-#include "talweg/ceres/synthetic_test_util.h"
-#include "talweg/solver/presets.h"
-#include "talweg/solver/solver.h"
+#include "slop/ceres/ceres.h"
+#include "slop/ceres/synthetic_test_util.h"
+#include "slop/solver/presets.h"
+#include "slop/solver/solver.h"
 
 namespace {
 
-using namespace talweg;  // NOLINT
+using namespace slop;  // NOLINT
 
 constexpr int kMaxIterations = 300;
 int num_threads = 1;
@@ -117,10 +117,10 @@ class Trace : public Observer {
   int attempts_ = 0;
 };
 
-void RunTalweg(const SyntheticProblem& problem, const char* name,
-               SolverConfig config,
-               const std::function<void(const CeresImport&, NlpBuilder*)>&
-                   add_constraints) {
+void RunSlop(const SyntheticProblem& problem, const char* name,
+             SolverConfig config,
+             const std::function<void(const CeresImport&, NlpBuilder*)>&
+                 add_constraints) {
   if (problem.name.find(only) == std::string::npos) return;
   NlpBuilder builder;
   auto import = CeresImport::Add(*problem.problem, &builder);
@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
         if (!constrained) {
           RunCeres(s, scale == 1 || !street ? ceres::DENSE_SCHUR
                                             : ceres::SPARSE_SCHUR);
-          RunTalweg(s, "talweg", presets::LevenbergMarquardt(), nullptr);
+          RunSlop(s, "slop", presets::LevenbergMarquardt(), nullptr);
           continue;
         }
         const auto add = [&](const CeresImport& import, NlpBuilder* builder) {
@@ -207,9 +207,9 @@ int main(int argc, char** argv) {
                                builder);
         };
         SolverConfig config = presets::LevenbergMarquardt();
-        RunTalweg(s, "talweg", config, add);
+        RunSlop(s, "slop", config, add);
         config.equalities = Exact{};
-        RunTalweg(s, "talweg-exact", config, add);
+        RunSlop(s, "slop-exact", config, add);
       }
       for (const bool three_d : {false, true}) {
         SyntheticProblem s =
@@ -221,16 +221,16 @@ int main(int argc, char** argv) {
                   suffix, seed);
         if (!constrained) {
           RunCeres(s, ceres::SPARSE_NORMAL_CHOLESKY);
-          RunTalweg(s, "talweg", presets::LevenbergMarquardt(), nullptr);
+          RunSlop(s, "slop", presets::LevenbergMarquardt(), nullptr);
           continue;
         }
         const auto add = [&](const CeresImport& import, NlpBuilder* builder) {
           AddPoseGraphConstraints(s, import, constraints, builder);
         };
         SolverConfig config = presets::LevenbergMarquardt();
-        RunTalweg(s, "talweg", config, add);
+        RunSlop(s, "slop", config, add);
         config.equalities = Exact{};
-        RunTalweg(s, "talweg-exact", config, add);
+        RunSlop(s, "slop-exact", config, add);
       }
     }
   }

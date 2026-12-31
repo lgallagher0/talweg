@@ -2,7 +2,7 @@
 
 Every step turns a quaternion by the exponential of a rotation vector, which
 keeps its length, so solvers that know nothing of rotations treat it as four
-ordinary states. talweg can also take it as a rotation (`manifold=1`), which is
+ordinary states. slop can also take it as a rotation (`manifold=1`), which is
 the same problem with steps of size three.
 
 Legged robots use inverse dynamics. Controls are accelerations and contact

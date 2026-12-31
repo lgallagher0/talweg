@@ -7,15 +7,15 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "talweg/core/random_test_util.h"
-#include "talweg/problem/check_derivatives.h"
+#include "slop/core/random_test_util.h"
+#include "slop/problem/check_derivatives.h"
 
 namespace bench {
 namespace {
 
-using talweg::MatrixRef;
+using slop::MatrixRef;
 
-// Adds up everything talweg's stages report and compares with FlatOcp, whose
+// Adds up everything slop's stages report and compares with FlatOcp, whose
 // derivatives check_ocp_solution --derivatives compares with differences.
 class CompiledStageTest : public testing::TestWithParam<std::string> {};
 
@@ -27,14 +27,14 @@ TEST_P(CompiledStageTest, MatchesFlatProblem) {
     GTEST_SKIP() << "run bench/ocp/export.py first";
   }
   FlatOcp flat(ocp);
-  const talweg::OcpProblem problem = MakeOcpProblem(ocp);
+  const slop::OcpProblem problem = MakeOcpProblem(ocp);
   ASSERT_TRUE(problem.Validate().ok()) << problem.Validate();
-  talweg::Trajectory at = MakeGuess(*ocp, problem);
+  slop::Trajectory at = MakeGuess(*ocp, problem);
   ASSERT_EQ(at.x.size(), flat.num_variables());
   EXPECT_EQ(std::vector<double>(at.x.begin(), at.x.end()), flat.x_start());
 
-  std::mt19937 random = talweg::SeededRandom(1);
-  talweg::Normal normal(0.0, 0.1);
+  std::mt19937 random = slop::SeededRandom(1);
+  slop::Normal normal(0.0, 0.1);
   for (double& value : at.x) value += normal(random);
   const int n = flat.num_variables(), m = flat.num_constraints();
   std::vector<double> lambda(m);
@@ -45,10 +45,10 @@ TEST_P(CompiledStageTest, MatchesFlatProblem) {
   Eigen::MatrixXd jacobian = Eigen::MatrixXd::Zero(m, n);
   Eigen::MatrixXd hessian = Eigen::MatrixXd::Zero(n, n);
   for (int k = 0; k <= ocp->horizon(); ++k) {
-    const std::unique_ptr<talweg::Stage> stage = problem.stage(k).Clone();
+    const std::unique_ptr<slop::Stage> stage = problem.stage(k).Clone();
     const StageFunctions& f = ocp->stage(k);
-    const talweg::StagePoint point{k, at.state(k), at.control(k),
-                                   at.parameters()};
+    const slop::StagePoint point{k, at.state(k), at.control(k),
+                                 at.parameters()};
     const int size = f.num_variables();
     std::vector<int> columns;
     for (int i = 0; i < size; ++i) {
@@ -61,7 +61,7 @@ TEST_P(CompiledStageTest, MatchesFlatProblem) {
         Eigen::MatrixXd::Zero(f.num_residuals, size);
     MatrixRef residual_view(residual_jacobian);
     stage_gradient.setZero();
-    talweg::VectorRef gradient_view(stage_gradient);
+    slop::VectorRef gradient_view(stage_gradient);
     stage->Residuals(point, residuals, &residual_view);
     objective += stage->Cost(point, &gradient_view);
     objective += residuals.squaredNorm() / 2;
@@ -160,22 +160,22 @@ TEST(ManifoldStageTest, DerivativesByStep) {
     GTEST_SKIP() << "run bench/ocp/export.py first";
   }
   ASSERT_EQ(ocp->quaternions(), std::vector<int>{3});
-  talweg::OcpProblem problem = MakeOcpProblem(ocp, nullptr, true);
+  slop::OcpProblem problem = MakeOcpProblem(ocp, nullptr, true);
   ASSERT_TRUE(problem.Validate().ok()) << problem.Validate();
   EXPECT_EQ(problem.stage(0).structure().state->tangent_size(), 12);
-  talweg::Trajectory at = MakeGuess(*ocp, problem);
-  std::mt19937 random = talweg::SeededRandom(1);
-  talweg::Normal normal(0.0, 0.3);
+  slop::Trajectory at = MakeGuess(*ocp, problem);
+  std::mt19937 random = slop::SeededRandom(1);
+  slop::Normal normal(0.0, 0.3);
   for (int k = 0; k <= ocp->horizon(); ++k) {
-    const talweg::Manifold& state = *problem.stage(k).structure().state;
+    const slop::Manifold& state = *problem.stage(k).structure().state;
     Eigen::VectorXd step(state.tangent_size());
     for (double& value : step) value = normal(random);
     state.Integrate(at.state(k), step, at.state(k));
     for (double& value : at.control(k)) value += normal(random);
   }
-  const auto errors = talweg::CheckDerivatives(problem, at);
+  const auto errors = slop::CheckDerivatives(problem, at);
   ASSERT_TRUE(errors.ok()) << errors.status();
-  EXPECT_TRUE(errors->empty()) << talweg::ToString(*errors);
+  EXPECT_TRUE(errors->empty()) << slop::ToString(*errors);
 }
 
 }  // namespace

@@ -24,7 +24,7 @@ import sif
 
 SIF_DIR = "/opt/homebrew/opt/mastsif/share/mastsif"
 PUBLISHED = os.path.expanduser(
-    "~/.cache/talweg/published/nonlinear_optimization_solver_benchmark/CUTE")
+    "~/.cache/slop/published/nonlinear_optimization_solver_benchmark/CUTE")
 MAX_COMBINATIONS = 700
 # Values the published sizes imply but the SIF comments do not list.
 EXTRA_VALUES = {"catena": {"N+1": ["11"]}, "vanderm4": {"N": ["9"]},

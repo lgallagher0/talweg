@@ -64,7 +64,7 @@ What the program says:
 ## The output
 
 ```text
-talweg: interior point, 51 stages
+slop: interior point, 51 stages
   152 variables (52 bounded), 102 equalities, 0 inequalities
 iter      objective   primal     dual    compl       mu    shift     step tries
    0   0.000000e+00  3.1e+00  0.0e+00  0.0e+00  1.0e-01        -        -     -

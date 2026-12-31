@@ -5,7 +5,7 @@
 // Giving the lock up around each call instead would let a busy thread keep it
 // for 5 ms every time.
 
-#include "talweg/solver/solver.h"
+#include "slop/solver/solver.h"
 
 #include <functional>
 #include <memory>
@@ -20,11 +20,11 @@
 #include "python/src/common.h"
 #include "python/src/config.h"
 #include "python/src/trajectory.h"
-#include "talweg/solver/check_config.h"
-#include "talweg/solver/progress_printer.h"
-#include "talweg/solver/trace_recorder.h"
+#include "slop/solver/check_config.h"
+#include "slop/solver/progress_printer.h"
+#include "slop/solver/trace_recorder.h"
 
-namespace talweg::python {
+namespace slop::python {
 namespace {
 
 // ---- Results ----
@@ -103,7 +103,7 @@ class Result {
 };
 
 void BindResultClasses(nb::module_& m) {
-  nb::enum_<SolveStatus>(m, "SolveStatus", "See talweg/solver/results.h.")
+  nb::enum_<SolveStatus>(m, "SolveStatus", "See slop/solver/results.h.")
       .value("Converged", SolveStatus::kConverged)
       .value("Acceptable", SolveStatus::kAcceptable)
       .value("LocallyInfeasible", SolveStatus::kLocallyInfeasible)
@@ -114,13 +114,13 @@ void BindResultClasses(nb::module_& m) {
       .value("NumericalFailure", SolveStatus::kNumericalFailure);
   BindResults<KktResiduals>(m, "KktResiduals", kResiduals,
                             "How well the conditions of a solution hold. See "
-                            "talweg/solver/results.h.");
+                            "slop/solver/results.h.");
   BindResults<EvaluationCounts>(m, "EvaluationCounts", kEvaluations,
                                 "How often functions were called.");
   BindResults<Timings>(m, "Timings", kTimings, "Seconds.")
       .def("total", &Timings::total);
   BindResults<SolveStats>(m, "SolveStats", kStats,
-                          "See talweg/solver/results.h.");
+                          "See slop/solver/results.h.");
   nb::class_<Result>(m, "SolveResult",
                      "What Solve returns. Later solves do not change it.")
       .def_prop_ro("status", [](const Result& r) { return r.rest().status; })
@@ -278,7 +278,7 @@ void BindObservers(nb::module_& m) {
       .value("InsufficientDecrease", RejectReason::kInsufficientDecrease)
       .value("Filter", RejectReason::kFilter);
 
-  const char* see = "See talweg/solver/observer.h.";
+  const char* see = "See slop/solver/observer.h.";
   BindResults<Iteration>(m, "IterationView", kIteration, see)
       .def_prop_ro(
           "x",
@@ -298,7 +298,7 @@ void BindObservers(nb::module_& m) {
       m, "Observer",
       "Watches a solve without changing it. Derive from it, and define the "
       "methods you need:\n\n"
-      "    class History(talweg.Observer):\n"
+      "    class History(slop.Observer):\n"
       "      def OnStart(self, view): self.rows = []\n"
       "      def OnIteration(self, view):\n"
       "        self.rows.append((view.objective, view.residuals.primal))\n\n"
@@ -349,7 +349,7 @@ void BindObservers(nb::module_& m) {
   nb::class_<TraceRecorder, Observer>(
       m, "TraceRecorder",
       "Records one row per iteration, for convergence plots:\n\n"
-      "    trace = talweg.TraceRecorder()\n"
+      "    trace = slop.TraceRecorder()\n"
       "    solver.AddObserver(trace)\n"
       "    solver.Solve(guess)\n"
       "    primal = [row.view.residuals.primal for row in trace.rows()]\n\n"
@@ -455,12 +455,12 @@ void BindSolvers(nb::module_& m) {
   nb::class_<GuardedSolver>(
       m, "Solver",
       "Owns a problem and the memory to solve it.\n\n"
-      "    solver = talweg.Solver.Create(problem, "
-      "talweg.presets.InteriorPoint())\n"
-      "    solver.AddObserver(talweg.ProgressPrinter())\n"
+      "    solver = slop.Solver.Create(problem, "
+      "slop.presets.InteriorPoint())\n"
+      "    solver.AddObserver(slop.ProgressPrinter())\n"
       "    result = solver.Solve(solver.MakeTrajectory())\n\n"
       "The problem comes from an NlpBuilder or is an OcpProblem. Names and "
-      "rules are those of C++: see talweg/solver/solver.h. One solver is used "
+      "rules are those of C++: see slop/solver/solver.h. One solver is used "
       "by one thread at a time, and other Python threads get a turn after each "
       "iteration.")
       .def_static("Create", &Create<Nlp>, "problem"_a, "config"_a, create)
@@ -575,4 +575,4 @@ void BindSolver(nb::module_& m) {
   BindSolvers(m);
 }
 
-}  // namespace talweg::python
+}  // namespace slop::python

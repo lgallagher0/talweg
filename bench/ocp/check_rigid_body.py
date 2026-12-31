@@ -3,13 +3,13 @@
 Pinocchio at random states. Prints the largest relative errors and fails above
 1e-9.
 
-  ~/.cache/talweg/venv/bin/python bench/ocp/check_rigid_body.py
+  ~/.cache/slop/venv/bin/python bench/ocp/check_rigid_body.py
 """
 
 import pathlib
 import sys
 
-VENV = pathlib.Path.home() / '.cache/talweg/venv/bin/python'
+VENV = pathlib.Path.home() / '.cache/slop/venv/bin/python'
 if sys.prefix == sys.base_prefix and VENV.exists():
   import os
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])

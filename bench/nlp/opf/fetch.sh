@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fetches the optimal power flow cases of PGLib-OPF, for benchmarks only, into
-# ~/.cache/talweg/pglib-opf (or $TALWEG_PGLIB). About 90 MB.
+# ~/.cache/slop/pglib-opf (or $SLOP_PGLIB). About 90 MB.
 #
 #   bench/nlp/opf/fetch.sh
 #
@@ -13,7 +13,7 @@ url=https://github.com/power-grid-lib/pglib-opf
 tag=v23.07
 commit=dc6be4b2f85ca0e776952ec22cbd4c22396ea5a3
 
-target="${TALWEG_PGLIB:-$HOME/.cache/talweg/pglib-opf}"
+target="${SLOP_PGLIB:-$HOME/.cache/slop/pglib-opf}"
 [[ -f "$target/.commit" && "$(cat "$target/.commit")" == "$commit" ]] && {
   echo "$target"; exit 0; }
 

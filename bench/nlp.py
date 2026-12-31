@@ -2,10 +2,10 @@
 """Runs a solver on a set of problems and has every answer checked.
 
   tw bench nlp --solver ipopt --config strict --suite dev
-  tw bench nlp --solver talweg --suite tune --option a=b
-  tw bench nlp --solver talweg --problems hs071,rosenbr
-  tw time nlp --solver talweg --suite small --repeats 3
-  tw bench nlp --solver talweg --suite tune --starts 8
+  tw bench nlp --solver slop --suite tune --option a=b
+  tw bench nlp --solver slop --problems hs071,rosenbr
+  tw time nlp --solver slop --suite small --repeats 3
+  tw bench nlp --solver slop --suite tune --starts 8
 
 Suites: dev (40 quick problems), small (all 429), tune and holdout (halves of
 small). Problems with 100 to 15000 variables: large-dev (quick), large-tune and
@@ -23,7 +23,7 @@ Prints every failure, and writes one JSON line per problem (format in
 common/results.py). Compare such files with bench/nlp/summary.py.
 
 Runs of IPOPT and Uno are cached by version, problem, options and time limit
-under ~/.cache/talweg/results. Programs without `--version` always run. Checks
+under ~/.cache/slop/results. Programs without `--version` always run. Checks
 always run again.
 """
 
@@ -46,12 +46,12 @@ import cases  # pylint: disable=wrong-import-position
 from common import results  # pylint: disable=wrong-import-position
 
 BENCH = pathlib.Path(__file__).parent
-CACHE = pathlib.Path(os.path.expanduser("~/.cache/talweg"))
+CACHE = pathlib.Path(os.path.expanduser("~/.cache/slop"))
 PROBLEM_ROOT = pathlib.Path(
-    os.environ.get("TALWEG_CUTEST", CACHE / "cutest")) / "problems"
+    os.environ.get("SLOP_CUTEST", CACHE / "cutest")) / "problems"
 DEFAULT_BUILD = pathlib.Path(
-    os.environ.get("TALWEG_BUILD_DIR", BENCH.parent / "build/release"))
-TIMING = os.environ.get("TALWEG_TIMING") == "1"
+    os.environ.get("SLOP_BUILD_DIR", BENCH.parent / "build/release"))
+TIMING = os.environ.get("SLOP_TIMING") == "1"
 # Named option sets for solvers that are not ours.
 CONFIGS = {
     # IPOPT's own tests are looser than our checker: it relaxes every bound by
@@ -62,7 +62,7 @@ CONFIGS = {
         "bound_relax_factor=0", "dual_inf_tol=1e-6", "compl_inf_tol=1e-6",
         "constr_viol_tol=1e-6", "tol=1e-6"
     ],
-    # For the 1e-8 column. talweg then needs its tolerances at 1e-8 too.
+    # For the 1e-8 column. slop then needs its tolerances at 1e-8 too.
     ("ipopt", "strict8"): [
         "bound_relax_factor=0", "dual_inf_tol=1e-8", "compl_inf_tol=1e-8",
         "constr_viol_tol=1e-8", "tol=1e-8"
@@ -229,7 +229,7 @@ def run_problem(args, references, problem, extra_check=None):
 def add_starts_argument(parser):
   parser.add_argument(
       "--starts", type=int, default=1,
-      help="talweg only: also solve from starts moved by about 1e-10, this\n"
+      help="slop only: also solve from starts moved by about 1e-10, this\n"
       "many in all, and count those that pass. A problem that passes only\n"
       "sometimes is decided by roundoff")
 
@@ -305,7 +305,7 @@ def print_summary(records, references, seconds):
 def parse_args():
   parser = argparse.ArgumentParser(
       description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-  parser.add_argument("--solver", required=True, help="ipopt, uno or talweg")
+  parser.add_argument("--solver", required=True, help="ipopt, uno or slop")
   parser.add_argument("--program", help="default: run_<solver>, as built")
   parser.add_argument("--config", help="a named option set, e.g. strict")
   parser.add_argument("--build", default=DEFAULT_BUILD, type=pathlib.Path)
@@ -315,7 +315,7 @@ def parse_args():
                                "large-tune", "large-holdout", "opf-tune",
                                "opf-holdout"])
   parser.add_argument("--final", action="store_true",
-                      help="allow talweg on the large and opf hold-out halves:\n"
+                      help="allow slop on the large and opf hold-out halves:\n"
                       "once, at a release")
   parser.add_argument("--problems", help="comma-separated names")
   parser.add_argument("--option", action="append", default=[],
@@ -324,7 +324,7 @@ def parse_args():
                       help="seconds; default 20, or 60 for large problems, or\n"
                       "for opf, see OPF_TIME_LIMIT")
   parser.add_argument("--jobs", type=int,
-                      default=int(os.environ.get("TALWEG_JOBS", "4")))
+                      default=int(os.environ.get("SLOP_JOBS", "4")))
   parser.add_argument("--repeats", type=int, default=1,
                       help="report the best time of this many runs")
   add_starts_argument(parser)
@@ -332,8 +332,8 @@ def parse_args():
                       help="default: bench/raw/nlp-<label>-<suite>.jsonl")
   parser.add_argument("--no-cache", dest="cache", action="store_false")
   args = parser.parse_args()
-  if args.starts > 1 and args.solver != "talweg":
-    parser.error("--starts is only for talweg")
+  if args.starts > 1 and args.solver != "slop":
+    parser.error("--starts is only for slop")
   is_large = args.suite.startswith("large") or "large_" in (args.problems or "")
   is_opf = args.suite.startswith("opf") or "opf_" in (args.problems or "")
   args.time_limit = args.time_limit or (
@@ -367,7 +367,7 @@ def main():
       args.suite)
   problems = load_problems()
   hidden = [n for n in names if n in problems and is_hidden(problems[n])]
-  if hidden and args.solver == "talweg" and not args.final:
+  if hidden and args.solver == "slop" and not args.final:
     sys.exit("The hold-out half is saved for one run at a release (--final).")
   unknown = [n for n in names if problem_stamp(n) is None]
   if unknown:

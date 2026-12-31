@@ -1,6 +1,6 @@
 // Control problems exported from CasADi by export.py, loaded at run time.
 //
-// Conventions are those of talweg: x_next = f(x, u), so a dynamics gap is
+// Conventions are those of slop: x_next = f(x, u), so a dynamics gap is
 // f(x, u) - x_next; Jacobian columns are state, control, parameters; Hessians
 // are lower triangles in the same order; the objective is the sum over stages
 // of 1/2 |residuals|^2 + cost. Nothing here links to it.
@@ -44,7 +44,7 @@ class CompiledFunction {
   // Evaluates at (k, x, u, p, weights). Unwanted outputs may be null. Returns
   // false if CasADi reports a failure.
   //
-  // If the environment variable TALWEG_FIRST_POINT holds a path, the first
+  // If the environment variable SLOP_FIRST_POINT holds a path, the first
   // point of every stage is added to that file, as a line "k x... u... p...".
   // So a test can see where a solver really starts.
   bool operator()(double k, const double* x, const double* u, const double* p,
@@ -97,7 +97,7 @@ class CompiledOcp {
 
   // Loads by id, such as "pendulum", "pendulum-euler" or "mpc_arm6@12", from
   // the cache folder
-  // ($TALWEG_CACHE, or ~/.cache/talweg). Run export.py first.
+  // ($SLOP_CACHE, or ~/.cache/slop). Run export.py first.
   static std::shared_ptr<const CompiledOcp> LoadById(const std::string& id);
 
   ~CompiledOcp();

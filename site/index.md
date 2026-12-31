@@ -1,7 +1,7 @@
-# talweg
+# slop
 
 ```{include} ../README.md
-:start-after: "# talweg"
+:start-after: "# slop"
 :end-before: "Documentation:"
 ```
 
@@ -9,7 +9,7 @@
 <a class="viewer" data-auto href="visuals/index.html#go2_jump"><img src="_static/posters/go2_jump.jpg" width="1280" height="720" alt="A robot with four legs in the middle of a jump"></a>
 ```
 
-A jump of 25 cm by a quadruped, planned by talweg with whole-body dynamics and limited
+A jump of 25 cm by a quadruped, planned by slop with whole-body dynamics and limited
 torques. The arrows are the forces of the ground. Six more motions are in the
 [gallery](gallery.md). The robot is a Unitree Go2; its model has a
 [license of its own](gallery.md#models-and-licenses).
@@ -31,7 +31,7 @@ explains its output.
 ## Contents
 
 - [Getting started](getting_started.md): build, install, a first program.
-- [Overview](overview.md): the problems that talweg solves, as formulas with the calls
+- [Overview](overview.md): the problems that slop solves, as formulas with the calls
   that state them, and which method to start with.
 - [Stating problems](guide/problems.md): functions, derivatives, structure, guesses.
 - [Methods](guide/methods.md): how to change one, warm starts, when a solve ends, what to

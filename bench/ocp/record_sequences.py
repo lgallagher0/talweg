@@ -13,7 +13,7 @@ import os
 import pathlib
 import sys
 
-VENV = pathlib.Path.home() / '.cache/talweg/venv/bin/python'
+VENV = pathlib.Path.home() / '.cache/slop/venv/bin/python'
 if sys.prefix == sys.base_prefix and VENV.exists():
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])
 

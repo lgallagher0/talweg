@@ -1,13 +1,13 @@
 # Control problems. `tw bench ocp` builds the target bench_ocp and runs
 # bench/ocp.py, which exports the problems first.
 
-# The exported problems. Must never link talweg: the checker uses this.
+# The exported problems. Must never link slop: the checker uses this.
 add_library(bench_compiled_ocp STATIC compiled_ocp.cc flat_ocp.cc
                                       sequence.cc)
 target_include_directories(bench_compiled_ocp PUBLIC ${CMAKE_SOURCE_DIR})
 target_compile_definitions(bench_compiled_ocp PRIVATE ${BENCH_SUFFIX})
 target_link_libraries(bench_compiled_ocp PUBLIC ${CMAKE_DL_LIBS}
-                                         PRIVATE talweg_options bench_checker)
+                                         PRIVATE slop_options bench_checker)
 
 add_custom_target(bench_ocp)
 add_custom_target(bench_ocp_times DEPENDS bench_ocp)
@@ -21,7 +21,7 @@ function(bench_ocp_program name)
   endif()
   add_executable(${name} ${PROGRAM_SOURCE})
   target_link_libraries(${name} PRIVATE bench_compiled_ocp bench_checker
-                                        talweg_options ${ARGN})
+                                        slop_options ${ARGN})
   # Beside the other solver programs.
   set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY
                                            ${CMAKE_BINARY_DIR}/bench)
@@ -40,7 +40,7 @@ endif()
 
 # FATROP comes with CasADi's Python package.
 file(GLOB CASADI_DIR
-     "$ENV{HOME}/.cache/talweg/venv/lib/python*/site-packages/casadi")
+     "$ENV{HOME}/.cache/slop/venv/lib/python*/site-packages/casadi")
 if(CASADI_DIR AND EXISTS "${CASADI_DIR}/libfatrop${CMAKE_SHARED_LIBRARY_SUFFIX}")
   bench_ocp_program(run_ocp_fatrop
                     ${CASADI_DIR}/libfatrop${CMAKE_SHARED_LIBRARY_SUFFIX}
@@ -77,42 +77,42 @@ if(aligator_FOUND)
   bench_ocp_program(run_ocp_aligator aligator::aligator)
 endif()
 
-# The problems as talweg's OcpProblem.
+# The problems as slop's OcpProblem.
 add_library(bench_compiled_stage STATIC compiled_stage.cc)
 target_link_libraries(bench_compiled_stage
-                      PUBLIC bench_compiled_ocp talweg_problem
-                      PRIVATE talweg_options)
-talweg_test(bench_compiled_stage_test
+                      PUBLIC bench_compiled_ocp slop_problem
+                      PRIVATE slop_options)
+slop_test(bench_compiled_stage_test
             "${CMAKE_CURRENT_SOURCE_DIR}/compiled_stage_test.cc"
             bench_compiled_stage)
-if(TALWEG_SOLVER)
-  bench_ocp_program(run_ocp_talweg bench_compiled_stage bench_talweg_config)
-  bench_ocp_program(run_mpc_talweg bench_compiled_stage bench_talweg_config)
+if(SLOP_SOLVER)
+  bench_ocp_program(run_ocp_slop bench_compiled_stage bench_slop_config)
+  bench_ocp_program(run_mpc_slop bench_compiled_stage bench_slop_config)
   add_library(bench_loop STATIC closed_loop.cc)
-  target_link_libraries(bench_loop PUBLIC bench_compiled_stage talweg
-                                   PRIVATE talweg_options)
-  talweg_test(bench_closed_loop_test
+  target_link_libraries(bench_loop PUBLIC bench_compiled_stage slop
+                                   PRIVATE slop_options)
+  slop_test(bench_closed_loop_test
               "${CMAKE_CURRENT_SOURCE_DIR}/closed_loop_test.cc" bench_loop)
   # `tw run bench_closed_loop -p release`
-  bench_ocp_program(bench_closed_loop bench_loop bench_talweg_config)
+  bench_ocp_program(bench_closed_loop bench_loop bench_slop_config)
   # `tw run bench_evaluation -p release`
-  bench_ocp_program(bench_evaluation bench_compiled_stage talweg)
-  bench_ocp_program(compare_ocp_riccati bench_compiled_stage bench_talweg_config)
-  talweg_test(bench_check_ocp_test
+  bench_ocp_program(bench_evaluation bench_compiled_stage slop)
+  bench_ocp_program(compare_ocp_riccati bench_compiled_stage bench_slop_config)
+  slop_test(bench_check_ocp_test
               "${CMAKE_CURRENT_SOURCE_DIR}/check_ocp_test.cc"
-              bench_compiled_stage bench_checker talweg)
+              bench_compiled_stage bench_checker slop)
 endif()
 
 # All runners that this machine has.
 set(RUNNERS "")
-foreach(solver talweg ipopt fatrop fatrop_native acados aligator)
+foreach(solver slop ipopt fatrop fatrop_native acados aligator)
   if(TARGET run_ocp_${solver})
     list(APPEND RUNNERS "$<TARGET_FILE:run_ocp_${solver}>")
   endif()
 endforeach()
 if(RUNNERS)
   list(JOIN RUNNERS "," RUNNERS)
-  talweg_test(bench_starts_test "${CMAKE_CURRENT_SOURCE_DIR}/starts_test.cc"
+  slop_test(bench_starts_test "${CMAKE_CURRENT_SOURCE_DIR}/starts_test.cc"
               bench_compiled_ocp)
   target_compile_definitions(bench_starts_test PRIVATE RUNNERS="${RUNNERS}")
   add_dependencies(bench_starts_test bench_ocp)

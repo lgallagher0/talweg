@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "bench/ocp/compiled_stage.h"
-#include "talweg/solver/solver.h"
+#include "slop/solver/solver.h"
 
 namespace bench {
 namespace {
@@ -63,12 +63,12 @@ absl::StatusOr<std::vector<LoopSample>> RunClosedLoop(
   const int nu = stage.num_controls;
   const OcpProblemData& data = ocp->data();
 
-  talweg::OcpProblem problem = MakeOcpProblem(ocp, nullptr, false);
+  slop::OcpProblem problem = MakeOcpProblem(ocp, nullptr, false);
   Eigen::VectorXd state = problem.initial_state();
-  talweg::SolveResult result;
+  slop::SolveResult result;
   result.solution = MakeGuess(*ocp, problem);
-  absl::StatusOr<talweg::Solver> solver =
-      talweg::Solver::Create(std::move(problem), options.config);
+  absl::StatusOr<slop::Solver> solver =
+      slop::Solver::Create(std::move(problem), options.config);
   if (!solver.ok()) return solver.status();
   const double max_seconds = options.config.max_seconds;
 

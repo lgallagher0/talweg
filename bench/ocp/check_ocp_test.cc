@@ -7,8 +7,8 @@
 #include "bench/common/kkt_checker.h"
 #include "bench/ocp/compiled_stage.h"
 #include "gtest/gtest.h"
-#include "talweg/solver/presets.h"
-#include "talweg/solver/solver.h"
+#include "slop/solver/presets.h"
+#include "slop/solver/solver.h"
 
 namespace bench {
 namespace {
@@ -48,13 +48,13 @@ TEST(CheckOcpManifoldTest, AcceptsConvertedRotations) {
     GTEST_SKIP() << "run bench/ocp/export.py first";
   }
   FlatOcp flat(ocp);
-  const talweg::OcpProblem shape = MakeOcpProblem(ocp, nullptr, true);
-  talweg::OcpProblem problem = MakeOcpProblem(ocp, nullptr, true);
-  const talweg::Trajectory guess = MakeGuess(*ocp, problem);
-  absl::StatusOr<talweg::Solver> solver = talweg::Solver::Create(
-      std::move(problem), talweg::presets::InteriorPoint());
+  const slop::OcpProblem shape = MakeOcpProblem(ocp, nullptr, true);
+  slop::OcpProblem problem = MakeOcpProblem(ocp, nullptr, true);
+  const slop::Trajectory guess = MakeGuess(*ocp, problem);
+  absl::StatusOr<slop::Solver> solver =
+      slop::Solver::Create(std::move(problem), slop::presets::InteriorPoint());
   ASSERT_TRUE(solver.ok()) << solver.status();
-  talweg::SolveResult result = solver->Solve(guess);
+  slop::SolveResult result = solver->Solve(guess);
   const auto passes = [&] {
     std::vector<double> x, lambda, z;
     ToFlat(flat, shape, result.solution, &x, &lambda, &z);
@@ -62,8 +62,8 @@ TEST(CheckOcpManifoldTest, AcceptsConvertedRotations) {
   };
   EXPECT_TRUE(passes());
   // Any wrong multiplier of a position, velocity or terminal row shows up.
-  const talweg::Index middle = 12 + 20 * 12;
-  for (const talweg::Index row :
+  const slop::Index middle = 12 + 20 * 12;
+  for (const slop::Index row :
        {middle, middle + 8, middle + 10, result.solution.lambda.size() - 1}) {
     result.solution.lambda[row] += 1e-2;
     EXPECT_FALSE(passes()) << row;
@@ -73,7 +73,7 @@ TEST(CheckOcpManifoldTest, AcceptsConvertedRotations) {
   EXPECT_FALSE(passes());
 }
 
-// talweg's answer passes once converted, and stops passing when any one number
+// slop's answer passes once converted, and stops passing when any one number
 // in it changes.
 TEST_P(CheckOcpTest, RejectsEveryDamagedAnswer) {
   std::shared_ptr<const CompiledOcp> ocp;
@@ -83,13 +83,13 @@ TEST_P(CheckOcpTest, RejectsEveryDamagedAnswer) {
     GTEST_SKIP() << "run bench/ocp/export.py first";
   }
   FlatOcp flat(ocp);
-  const talweg::OcpProblem shape = MakeOcpProblem(ocp);
-  talweg::OcpProblem problem = MakeOcpProblem(ocp);
-  const talweg::Trajectory guess = MakeGuess(*ocp, problem);
-  absl::StatusOr<talweg::Solver> solver = talweg::Solver::Create(
-      std::move(problem), talweg::presets::InteriorPoint());
+  const slop::OcpProblem shape = MakeOcpProblem(ocp);
+  slop::OcpProblem problem = MakeOcpProblem(ocp);
+  const slop::Trajectory guess = MakeGuess(*ocp, problem);
+  absl::StatusOr<slop::Solver> solver =
+      slop::Solver::Create(std::move(problem), slop::presets::InteriorPoint());
   ASSERT_TRUE(solver.ok()) << solver.status();
-  const talweg::SolveResult result = solver->Solve(guess);
+  const slop::SolveResult result = solver->Solve(guess);
   std::vector<double> x, lambda, z;
   ToFlat(flat, shape, result.solution, &x, &lambda, &z);
   const KktPoint good = Evaluate(&flat, x, lambda, z);
@@ -101,7 +101,7 @@ TEST_P(CheckOcpTest, RejectsEveryDamagedAnswer) {
     slope[good.jacobian_cols[e]] +=
         good.jacobian_values[e] * lambda[good.jacobian_rows[e]];
   }
-  for (talweg::Index i : shape.initial_fixed()) {
+  for (slop::Index i : shape.initial_fixed()) {
     EXPECT_NEAR(slope[i] + z[i], 0.0, 1e-4) << "initial state " << i;
   }
 

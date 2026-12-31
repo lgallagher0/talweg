@@ -23,7 +23,7 @@ std::set<std::string> FirstPoints(const std::string& runner,
                                   const std::string& options) {
   const std::string path = testing::TempDir() + "starts_test_points";
   std::filesystem::remove(path);
-  const std::string command = "TALWEG_FIRST_POINT='" + path + "' '" + runner +
+  const std::string command = "SLOP_FIRST_POINT='" + path + "' '" + runner +
                               "' " + problem + " '" + testing::TempDir() +
                               "starts_test_solution' 10 " + options +
                               " > /dev/null";

@@ -24,7 +24,7 @@ struct EvaluationCounts {
 //
 // with the Lagrangian L = f + lambda' c + z' x. A multiplier is positive when
 // its upper bound is active. Infinite bounds are +-infinity. Has no dependency
-// on talweg.
+// on slop.
 //
 // Implementations fill the protected data and the five Eval functions. Counting
 // and timing happen here, the same for all of them.

@@ -4,7 +4,7 @@ independent, and whether the motion makes sense.
 
   bench/ocp/check_whole_body.py bench/raw/ocp-ipopt-strict-robots.jsonl [id...]
 
-Needs the solutions that nlp.py keeps in ~/.cache/talweg/results, so give it
+Needs the solutions that nlp.py keeps in ~/.cache/slop/results, so give it
 results of a solver that is cached. Prints, per problem:
 
   sizes     variables, equalities, inequalities
@@ -21,7 +21,7 @@ results of a solver that is cached. Prints, per problem:
 import pathlib
 import sys
 
-VENV = pathlib.Path.home() / '.cache/talweg/venv/bin/python'
+VENV = pathlib.Path.home() / '.cache/slop/venv/bin/python'
 if sys.prefix == sys.base_prefix and VENV.exists():
   import os
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])

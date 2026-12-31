@@ -29,9 +29,9 @@
 #include "nanobind/stl/unique_ptr.h"
 #include "nanobind/stl/variant.h"
 #include "nanobind/stl/vector.h"
-#include "talweg/core/types.h"
+#include "slop/core/types.h"
 
-namespace talweg::python {
+namespace slop::python {
 
 namespace nb = nanobind;
 using namespace nb::literals;  // NOLINT: for "name"_a.
@@ -209,7 +209,7 @@ std::string ConstructorSignature(Visit visit) {
     using T = std::decay_t<decltype(field)>;
     if constexpr (std::is_enum_v<T>) {
       // With its module, or the type hints would import the enumeration.
-      text += "talweg._talweg." + Repr(ToPython(field));
+      text += "slop._slop." + Repr(ToPython(field));
     } else {
       text += std::is_arithmetic_v<T> ? Repr(ToPython(field)) : "...";
     }
@@ -280,19 +280,19 @@ nb::class_<S> BindResults(nb::module_& m, const char* name, Visit visit,
   return c;
 }
 
-}  // namespace talweg::python
+}  // namespace slop::python
 
 namespace nanobind::detail {
 
 template <>
-struct type_caster<talweg::python::Vector> {
-  NB_TYPE_CASTER(talweg::python::Vector, const_name("numpy.typing.ArrayLike"))
+struct type_caster<slop::python::Vector> {
+  NB_TYPE_CASTER(slop::python::Vector, const_name("numpy.typing.ArrayLike"))
 
   bool from_python(handle source, uint32_t, cleanup_list*) noexcept {
     // numpy would make NaN of None and a number of "1".
     if (source.is_none() || isinstance<str>(source)) return false;
     try {
-      const auto array = talweg::python::AsArray(source);
+      const auto array = slop::python::AsArray(source);
       size_t longest = 1;
       for (size_t i = 0; i < array.ndim(); ++i) {
         longest = std::max(longest, array.shape(i));

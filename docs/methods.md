@@ -7,7 +7,7 @@ and when a solve ends.
 ## A method from parts
 
 `SolverConfig` has one field per choice, and each choice has settings of its own.
-[config.h](../talweg/solver/config.h) documents all of them.
+[config.h](../slop/solver/config.h) documents all of them.
 
 | Field | Question | Choices |
 | --- | --- | --- |
@@ -25,14 +25,14 @@ and when a solve ends.
 A preset returns a config, which can be edited before `Solver::Create`:
 
 ```cpp
-auto config = talweg::presets::InteriorPoint();
-config.inequalities = talweg::Barrier{.mu0 = 0.1};
+auto config = slop::presets::InteriorPoint();
+config.inequalities = slop::Barrier{.mu0 = 0.1};
 config.tolerances.primal = 1e-8;
 ```
 
 Assigning a part sets its other settings to the defaults in config.h. Those are the
 values of `InteriorPoint`, also where another preset has its own: to change one setting of
-the filter of `FilterSqp`, use `std::get<talweg::Filter>(config.acceptance)`.
+the filter of `FilterSqp`, use `std::get<slop::Filter>(config.acceptance)`.
 
 In the same way `Ddp` becomes iLQR with `config.curvature = GaussNewton{}`, FDDP with
 `config.step = NonlinearRollout{.close_gaps_gradually = true}`, and interior-point DDP
@@ -124,7 +124,7 @@ their own, update them too:
 solver.SetInitialState(measured_state).IgnoreError();
 solver.stage<ArmStage>(k).set_target(Eigen::Vector2d::Zero());
 solver.ShiftHorizon().IgnoreError();
-talweg::Solver::ShiftHorizon(&previous.solution);
+slop::Solver::ShiftHorizon(&previous.solution);
 return solver.Solve(previous.solution);
 ```
 
@@ -182,12 +182,12 @@ factorizations and splits the time between your functions and the solver.
 numbers to a CSV file. An observer of your own sees every iterate:
 
 ```cpp
-class LargestVariable : public talweg::Observer {
+class LargestVariable : public slop::Observer {
  public:
-  talweg::Action OnIteration(const talweg::IterationView& view) override {
+  slop::Action OnIteration(const slop::IterationView& view) override {
     std::printf("%4d  %10.3e\n", view.iteration,
                 view.x->lpNorm<Eigen::Infinity>());
-    return talweg::Action::kContinue;
+    return slop::Action::kContinue;
   }
 };
 ```

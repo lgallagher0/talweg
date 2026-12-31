@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares solvers on the NLP problems: solve rates, losses and profiles.
 
-  ~/.cache/talweg/venv/bin/python bench/nlp/summary.py ours.jsonl other.jsonl
+  ~/.cache/slop/venv/bin/python bench/nlp/summary.py ours.jsonl other.jsonl
       [--published Uno-filtersqp filterSQP] [--plot profile.png]
 
 The first file is "ours": losses and pairs are told from its side. Files come

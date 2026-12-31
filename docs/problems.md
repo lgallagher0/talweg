@@ -2,7 +2,7 @@
 
 The three problem types are stated [as formulas](../README.md#problems) elsewhere. This
 page says how to write their functions, derivatives and structure. The headers in
-`talweg/problem/` are the reference.
+`slop/problem/` are the reference.
 
 ## Functions and derivatives
 
@@ -29,11 +29,11 @@ compile, because Ceres's `Jet` cannot be assigned a plain number.
 functions of all of `x` in `NlpBuilder` take it. A stage's function gets the whole point:
 
 ```cpp
-auto pendulum = [](const talweg::StagePoint& at, talweg::VectorRef next) {
+auto pendulum = [](const slop::StagePoint& at, slop::VectorRef next) {
   next[0] = at.x[0] + 0.05 * at.x[1];
   next[1] = at.x[1] + 0.05 * (at.u[0] - 9.81 * std::sin(at.x[0]));
 };
-swing.SetDynamics(/*size=*/2, pendulum, talweg::FiniteDifference{});
+swing.SetDynamics(/*size=*/2, pendulum, slop::FiniteDifference{});
 ```
 
 `AddResidual`, `AddConstraint` and `AddCost` are alike, the last without a size. For a
@@ -73,7 +73,7 @@ A constraint with a penalty may be violated at that price:
 
 ```cpp
 stage.AddConstraint("clearance", hand, {.lower = 0.02},
-                    talweg::L1Penalty{.weight = 100.0});
+                    slop::L1Penalty{.weight = 100.0});
 ```
 
 With `v` the distance to the allowed range and `w` the weight, `L1Penalty` adds `w |v|` to
@@ -99,24 +99,24 @@ auto sphere = [](auto&& x, auto&& out) { out[0] = x.squaredNorm(); };
 
 // Terms name the blocks of variables that they depend on. Here there is one.
 // The first argument of Autodiff is the number of outputs.
-talweg::NlpBuilder builder;
-const talweg::BlockId x =
+slop::NlpBuilder builder;
+const slop::BlockId x =
     builder.AddVariables(4, {.lower = 1.0, .upper = 5.0});
-builder.AddObjective("cost", talweg::Autodiff(1, cost), {x});
-builder.AddConstraint("product", talweg::Autodiff(1, product),
+builder.AddObjective("cost", slop::Autodiff(1, cost), {x});
+builder.AddConstraint("product", slop::Autodiff(1, product),
                       {.lower = 25.0}, {x});
-builder.AddConstraint("sphere", talweg::Autodiff(1, sphere),
-                      talweg::Equal(40.0), {x});
+builder.AddConstraint("sphere", slop::Autodiff(1, sphere),
+                      slop::Equal(40.0), {x});
 
 // Mistakes in the problem or the config are reported here.
 auto solver =
-    talweg::Solver::Create(builder.Build(), talweg::presets::InteriorPoint());
+    slop::Solver::Create(builder.Build(), slop::presets::InteriorPoint());
 if (!solver.ok()) {
   std::fprintf(stderr, "%s\n", solver.status().ToString().c_str());
   return 1;
 }
-solver->AddObserver(std::make_shared<talweg::ProgressPrinter>());
-const talweg::SolveResult result =
+solver->AddObserver(std::make_shared<slop::ProgressPrinter>());
+const slop::SolveResult result =
     solver->Solve(Eigen::Vector4d(1.0, 5.0, 5.0, 1.0));
 ```
 
@@ -124,12 +124,12 @@ const talweg::SolveResult result =
 several blocks, each term lists the ones it uses:
 
 ```cpp
-talweg::NlpBuilder builder;
-const talweg::BlockId pose = builder.AddVariables(talweg::Euclidean(6));
-const talweg::BlockId point = builder.AddVariables(3);
-builder.AddResidual("distance", talweg::Autodiff(1, distance),
-                    talweg::Huber{.delta = 1.0}, {pose, point});
-builder.AddConstraint("clearance", talweg::Autodiff(1, height),
+slop::NlpBuilder builder;
+const slop::BlockId pose = builder.AddVariables(slop::Euclidean(6));
+const slop::BlockId point = builder.AddVariables(3);
+builder.AddResidual("distance", slop::Autodiff(1, distance),
+                    slop::Huber{.delta = 1.0}, {pose, point});
+builder.AddConstraint("clearance", slop::Autodiff(1, height),
                       {.lower = 0.02}, {pose});
 return builder.Build();
 ```
@@ -138,21 +138,21 @@ return builder.Build();
 functions can also take the whole of `x`:
 
 ```cpp
-talweg::NlpBuilder builder(/*num_variables=*/4);
+slop::NlpBuilder builder(/*num_variables=*/4);
 builder.SetBounds(lower, upper);
 builder.SetObjective(f, gradient);  // Analytic.
-builder.AddConstraint("product", 1, product, talweg::FiniteDifference{},
+builder.AddConstraint("product", 1, product, slop::FiniteDifference{},
                       {.lower = 25.0});
 builder.AddConstraint("sphere", 1, sphere, sphere_jacobian,
-                      talweg::Equal(40.0));
-builder.SetHessian(talweg::FiniteDifference{});  // Or a function, or neither.
+                      slop::Equal(40.0));
+builder.SetHessian(slop::FiniteDifference{});  // Or a function, or neither.
 return builder.Build();
 ```
 
 Without `SetHessian`, choose `QuasiNewton`, `LBfgs` or `GaussNewton` as the curvature.
 
 To share work between functions, or to fill a sparse matrix yourself, derive from
-[`Nlp`](../talweg/problem/nlp.h). It has one method per function, each with a derivative
+[`Nlp`](../slop/problem/nlp.h). It has one method per function, each with a derivative
 that is null when it is not needed, and `NewPoint`, which is called before the first
 evaluation at each new `x` and is the place to compute what several functions use. For a
 large problem, set the layout of its structure to `SparseLayout` with the pattern of each
@@ -169,7 +169,7 @@ plain cost. Gauss-Newton and Levenberg-Marquardt methods need them.
 Existing `ceres::CostFunction`, `ceres::LossFunction` and `ceres::Manifold` objects
 become terms with `FromCeres`. `CeresImport::Add` takes a whole `ceres::Problem`, with
 its bounds and constant blocks, and constraints can be added afterwards. Both are in
-[talweg/ceres/ceres.h](../talweg/ceres/ceres.h), which also says how the two libraries
+[slop/ceres/ceres.h](../slop/ceres/ceres.h), which also says how the two libraries
 store quaternions. Imported terms have no second derivatives.
 
 ## Control problems in continuous time
@@ -178,18 +178,18 @@ store quaternions. Imported terms have no second derivatives.
 a pole swings up in 2 seconds; its state is the position, the angle and their rates:
 
 ```cpp
-talweg::Phase swing(talweg::Euclidean(4), /*num_controls=*/1);
-swing.SetAcceleration(talweg::Autodiff(2, acceleration));
-swing.AddResidual("effort", talweg::Autodiff(1, effort));
-swing.AddCost("away", talweg::Autodiff(1, away));
-const Eigen::Vector4d limit(talweg::kInfinity, talweg::kInfinity,
-                            talweg::kInfinity, 6.0);  // Of the turning rate.
+slop::Phase swing(slop::Euclidean(4), /*num_controls=*/1);
+swing.SetAcceleration(slop::Autodiff(2, acceleration));
+swing.AddResidual("effort", slop::Autodiff(1, effort));
+swing.AddCost("away", slop::Autodiff(1, away));
+const Eigen::Vector4d limit(slop::kInfinity, slop::kInfinity,
+                            slop::kInfinity, 6.0);  // Of the turning rate.
 swing.SetStateBounds({.lower = -limit, .upper = limit});
 swing.SetControlBounds({.lower = -20.0, .upper = 20.0});
 ```
 
 ```cpp
-talweg::OcpProblem problem(Eigen::Vector4d::Zero());
+slop::OcpProblem problem(Eigen::Vector4d::Zero());
 swing.AddStages({.intervals = 20, .duration = 2.0, .steps = 5}, &problem);
 problem.AddStage(goal.Build());
 ```
@@ -224,12 +224,12 @@ and a guess:
 
 ```cpp
 move.AddStages({.intervals = 10,
-                .duration = talweg::StepLength::Parameter(0),
+                .duration = slop::StepLength::Parameter(0),
                 .steps = 2},
                &problem);
 problem.AddStage(goal.Build());
 problem.SetParameterBounds({.lower = 0.1});
-talweg::Trajectory guess = problem.MakeTrajectory();
+slop::Trajectory guess = problem.MakeTrajectory();
 guess.parameters()[0] = 1.0;
 ```
 
@@ -262,11 +262,11 @@ duration. The guess does not have to obey the dynamics.
 `RunningCost` multiplies a cost per second by the length of the interval.
 
 ```cpp
-const auto h = talweg::StepLength::Parameter(0, 1.0 / 40);
-talweg::StageBuilder move(talweg::Euclidean(2), /*num_controls=*/1,
+const auto h = slop::StepLength::Parameter(0, 1.0 / 40);
+slop::StageBuilder move(slop::Euclidean(2), /*num_controls=*/1,
                           /*num_parameters=*/1);
-move.SetDynamics(talweg::Integrate(talweg::Autodiff(2, cart), h));
-move.AddCost("effort", talweg::RunningCost(talweg::Autodiff(1, effort), h));
+move.SetDynamics(slop::Integrate(slop::Autodiff(2, cart), h));
+move.AddCost("effort", slop::RunningCost(slop::Autodiff(1, effort), h));
 move.SetControlBounds({.lower = -1.0, .upper = 1.0});
 ```
 
@@ -294,7 +294,7 @@ These need a change of the problem:
 
 ```cpp
 struct ForwardKinematics {
-  void Compute(const talweg::StagePoint& at) { hand = at.x.head(2); }
+  void Compute(const slop::StagePoint& at) { hand = at.x.head(2); }
   Eigen::Vector2d hand;
 };
 ```
@@ -303,14 +303,14 @@ struct ForwardKinematics {
 auto kinematics = stage.Share(ForwardKinematics());
 const auto hand =
     std::make_shared<HandError>(kinematics, Eigen::Vector2d(1.0, 0.0));
-stage.AddResidual("hand", hand, talweg::LeastSquares{.weight = 10.0});
+stage.AddResidual("hand", hand, slop::LeastSquares{.weight = 10.0});
 ```
 
 `HandError` is a `StageTerm` that keeps the handle and reads `kinematics_(shared).hand`.
 In a stage with `Integrate`, only a single Euler step can read shared values; in a
 `Phase` every scheme can.
 
-For full control, derive from [`Stage`](../talweg/problem/stage.h), which has the same
+For full control, derive from [`Stage`](../slop/problem/stage.h), which has the same
 methods as `Nlp` for one stage.
 
 ## States on manifolds

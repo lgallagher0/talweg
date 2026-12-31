@@ -1,11 +1,11 @@
 # Third-party notices
 
-talweg is under the [MIT licence](LICENSE). This file lists what in this repository
+slop is under the [MIT licence](LICENSE). This file lists what in this repository
 comes from others, or was made from something that does. Robot models and three.js
 have their notices beside them, in [visuals/LICENCES.md](visuals/LICENCES.md), so
 that the folder can be served on its own.
 
-The libraries that talweg links are not part of this repository. `tools/deps.sh`
+The libraries that slop links are not part of this repository. `tools/deps.sh`
 downloads some of them, and `cmake --install` copies those into the package. Whoever
 passes on a package or a binary also has to keep to their licences, which the
 [README](README.md#license) names.
@@ -26,7 +26,7 @@ These use others' work without containing it:
 
 - `bench/nlp/cutest/` names problems of the [CUTEst](https://github.com/ralna/CUTEst)
   collection, with their sizes, parameters and known objectives. The problem files
-  themselves are not here. The four in `sif_files/` were written for talweg.
+  themselves are not here. The four in `sif_files/` were written for slop.
 - `bench/ocp/capsules.json` holds capsules fitted to the meshes of Panda, UR5, Go2 and
   G1 in [example-robot-data](https://github.com/Gepetto/example-robot-data).
 - `bench/ocp/problems/proxddp.py` follows the descriptions of problems in

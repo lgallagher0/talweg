@@ -6,10 +6,10 @@ foreach(file ${files})
   string(REGEX REPLACE "\\.cc$" "" name "${name}")
   string(PREPEND name "example_")
   add_executable(${name} "${file}")
-  target_link_libraries(${name} PRIVATE talweg talweg_options)
+  target_link_libraries(${name} PRIVATE slop slop_options)
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES LABELS dev TIMEOUT 60)
-  set_property(GLOBAL APPEND PROPERTY TALWEG_TESTS "${name} dev")
+  set_property(GLOBAL APPEND PROPERTY SLOP_TESTS "${name} dev")
 endforeach()
 # The README's program is kept short, so it does not check the result itself.
 set_tests_properties(example_pendulum PROPERTIES
@@ -20,4 +20,4 @@ add_custom_target(example_readme)  # For `tools/tw test`, which builds first.
 add_test(NAME example_readme
          COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_readme.cmake")
 set_tests_properties(example_readme PROPERTIES LABELS dev TIMEOUT 60)
-set_property(GLOBAL APPEND PROPERTY TALWEG_TESTS "example_readme dev")
+set_property(GLOBAL APPEND PROPERTY SLOP_TESTS "example_readme dev")

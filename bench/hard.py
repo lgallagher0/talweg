@@ -47,7 +47,7 @@ import tempfile
 import threading
 
 BENCH = pathlib.Path(__file__).resolve().parent
-VENV = pathlib.Path.home() / ".cache/talweg/venv/bin/python"
+VENV = pathlib.Path.home() / ".cache/slop/venv/bin/python"
 if sys.prefix == sys.base_prefix and VENV.exists():
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])
 
@@ -82,7 +82,7 @@ CACHE = nlp.CACHE / "results/hard"
 def command_of(args, solver, sequence):
   """The program and the options of a solver."""
   if solver in PRESETS:
-    name = "run_mpc_talweg" if sequence else "run_ocp_talweg"
+    name = "run_mpc_slop" if sequence else "run_ocp_slop"
     return args.build / "bench" / name, [f"preset={solver}"]
   name = {"IPOPT": "ipopt", "FATROP": "fatrop_native"}[solver]
   return (args.build / f"bench/run_ocp_{name}",
@@ -290,7 +290,7 @@ def main():
   parser.add_argument("--build", default=nlp.DEFAULT_BUILD, type=pathlib.Path)
   parser.add_argument("--no-cache", dest="cache", action="store_false")
   parser.add_argument("--jobs", type=int,
-                      default=int(os.environ.get("TALWEG_JOBS", "4")))
+                      default=int(os.environ.get("SLOP_JOBS", "4")))
   parser.add_argument("-v", "--verbose", action="store_true")
   parser.add_argument("--show", nargs="+", type=pathlib.Path,
                       help="only print the table of these results")

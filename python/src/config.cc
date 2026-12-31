@@ -9,10 +9,10 @@
 #include <utility>
 #include <variant>
 
-#include "talweg/solver/config_visit.h"
-#include "talweg/solver/presets.h"
+#include "slop/solver/config_visit.h"
+#include "slop/solver/presets.h"
 
-namespace talweg::python {
+namespace slop::python {
 namespace {
 
 constexpr auto kVisit = [](auto& s, auto&& v) { config_internal::Visit(s, v); };
@@ -63,7 +63,7 @@ void BindOption(nb::module_& m, const char* name, const char* doc) {
 template <typename... Ts>
 void BindOptions(nb::module_& m, const std::variant<Ts...>&) {
   (BindOption<Ts>(m, config_internal::Name<Ts>::kValue,
-                  "An option of SolverConfig. See talweg/solver/config.h."),
+                  "An option of SolverConfig. See slop/solver/config.h."),
    ...);
 }
 
@@ -91,13 +91,13 @@ namespace {
 void BindSolverConfig(nb::module_& m) {
   nb::class_<Config> c(
       m, "SolverConfig",
-      "Every algorithm choice. Start from one of talweg.presets, and change "
+      "Every algorithm choice. Start from one of slop.presets, and change "
       "parts:\n\n"
-      "    config = talweg.presets.InteriorPoint()\n"
+      "    config = slop.presets.InteriorPoint()\n"
       "    config.tolerances.primal = 1e-8\n"
-      "    config.inequalities = talweg.Barrier(mu0=0.01)\n\n"
+      "    config.inequalities = slop.Barrier(mu0=0.01)\n\n"
       "print(config) shows all settings, as text that ConfigFromText reads. "
-      "talweg/solver/config.h explains each.");
+      "slop/solver/config.h explains each.");
   c.def(
       "__init__",
       [](Config* self, nb::args args, nb::kwargs kwargs) {
@@ -152,7 +152,7 @@ void BindPresets(nb::module_& m) {
   nb::module_ presets =
       m.def_submodule("presets",
                       "Combinations that are benchmarked and recommended. "
-                      "talweg/solver/presets.h says more.");
+                      "slop/solver/presets.h says more.");
   const auto add = [&](const char* name, SolverConfig (*preset)(),
                        const char* doc) {
     presets.def(name, [preset] { return Config(preset()); }, doc);
@@ -180,12 +180,11 @@ void BindConfig(nb::module_& m) {
     if constexpr (IsVariant<T>::value) {
       BindOptions(m, field);
     } else if constexpr (std::is_same_v<T, Tolerances>) {
-      BindOption<T>(m, "Tolerances",
-                    "When to stop. See talweg/solver/config.h.");
+      BindOption<T>(m, "Tolerances", "When to stop. See slop/solver/config.h.");
     }
   });
   BindSolverConfig(m);
   BindPresets(m);
 }
 
-}  // namespace talweg::python
+}  // namespace slop::python

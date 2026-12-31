@@ -4,9 +4,9 @@
 #include <string>
 
 #include "python/src/common.h"
-#include "talweg/problem/terms.h"
+#include "slop/problem/terms.h"
 
-namespace talweg::python {
+namespace slop::python {
 
 class Function;
 
@@ -29,4 +29,4 @@ class Term {
   std::shared_ptr<const StageTerm> stage_;
 };
 
-}  // namespace talweg::python
+}  // namespace slop::python

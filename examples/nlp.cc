@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <memory>
 
-#include "talweg/talweg.h"
+#include "slop/slop.h"
 
 int main() {
   // Functions are templates, so that Autodiff can differentiate them. The last
@@ -23,28 +23,27 @@ int main() {
 
   // Terms name the blocks of variables that they depend on. Here there is one.
   // The first argument of Autodiff is the number of outputs.
-  talweg::NlpBuilder builder;
-  const talweg::BlockId x =
-      builder.AddVariables(4, {.lower = 1.0, .upper = 5.0});
-  builder.AddObjective("cost", talweg::Autodiff(1, cost), {x});
-  builder.AddConstraint("product", talweg::Autodiff(1, product),
-                        {.lower = 25.0}, {x});
-  builder.AddConstraint("sphere", talweg::Autodiff(1, sphere),
-                        talweg::Equal(40.0), {x});
+  slop::NlpBuilder builder;
+  const slop::BlockId x = builder.AddVariables(4, {.lower = 1.0, .upper = 5.0});
+  builder.AddObjective("cost", slop::Autodiff(1, cost), {x});
+  builder.AddConstraint("product", slop::Autodiff(1, product), {.lower = 25.0},
+                        {x});
+  builder.AddConstraint("sphere", slop::Autodiff(1, sphere), slop::Equal(40.0),
+                        {x});
 
   // Mistakes in the problem or the config are reported here.
   auto solver =
-      talweg::Solver::Create(builder.Build(), talweg::presets::InteriorPoint());
+      slop::Solver::Create(builder.Build(), slop::presets::InteriorPoint());
   if (!solver.ok()) {
     std::fprintf(stderr, "%s\n", solver.status().ToString().c_str());
     return 1;
   }
-  solver->AddObserver(std::make_shared<talweg::ProgressPrinter>());
-  const talweg::SolveResult result =
+  solver->AddObserver(std::make_shared<slop::ProgressPrinter>());
+  const slop::SolveResult result =
       solver->Solve(Eigen::Vector4d(1.0, 5.0, 5.0, 1.0));
 
   const Eigen::VectorXd& solution = result.solution.x;
   std::printf("x = (%.4f, %.4f, %.4f, %.4f)\n", solution[0], solution[1],
               solution[2], solution[3]);
-  return result.status == talweg::SolveStatus::kConverged ? 0 : 1;
+  return result.status == slop::SolveStatus::kConverged ? 0 : 1;
 }

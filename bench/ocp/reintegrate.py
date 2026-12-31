@@ -2,7 +2,7 @@
 
 Integrates the original differential equation with the solution's controls, held
 constant over each step, on a grid 20 times finer. Uses only the CasADi
-definition: neither the exported C code nor talweg takes part.
+definition: neither the exported C code nor slop takes part.
 """
 
 import casadi as ca

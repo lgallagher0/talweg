@@ -9,7 +9,7 @@ Without names it makes all of SCENES. Steps, all by default:
   solve    motions/<name>.json: the motion, forces and iterates of a fresh answer
   models   models/<robot>.json: the robots' meshes, reduced
   record   pictures/<name>.gif, with headless Chrome and ffmpeg. --video also
-           writes ~/.cache/talweg/visuals/<name>.mp4, for a website
+           writes ~/.cache/slop/visuals/<name>.mp4, for a website
 
 Before the first solve: tools/tw build bench_ocp -p release. To look at the page,
 run `python3 -m http.server -d visuals` and open http://localhost:8000.
@@ -17,7 +17,7 @@ run `python3 -m http.server -d visuals` and open http://localhost:8000.
 An answer that the independent checker does not accept at 1e-6, or where a robot
 touches something between two nodes, ends the program.
 
-Needs CasADi and Pinocchio, so it restarts itself in ~/.cache/talweg/venv.
+Needs CasADi and Pinocchio, so it restarts itself in ~/.cache/slop/venv.
 """
 
 import argparse
@@ -36,7 +36,7 @@ import xml.etree.ElementTree as ET
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
-CACHE = pathlib.Path.home() / '.cache/talweg'
+CACHE = pathlib.Path.home() / '.cache/slop'
 VENV = CACHE / 'venv/bin/python'
 if sys.prefix == sys.base_prefix and VENV.exists():
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])
@@ -392,13 +392,13 @@ def solve(scene, scratch):
   """A checked answer, and the iterates on the way to it."""
   export.compile_c(scene.entry.library, export.generate(scene.entry))
   answer, iterates = scratch / 'answer', scratch / 'iterates'
-  command = [PROGRAMS / 'run_ocp_talweg', scene.problem, answer, '120',
+  command = [PROGRAMS / 'run_ocp_slop', scene.problem, answer, '120',
              *scene.options, f'iterates={iterates}']
   sequence = scene.entry.library.endswith('_relaxed')
   if sequence:  # The last of a few solves, each from the answer before.
     count = len(contact.LEVELS)
     first = int(scene.problem.partition('@')[2]) - count + 1
-    command = [PROGRAMS / 'run_mpc_talweg', scene.entry.library, answer, '30',
+    command = [PROGRAMS / 'run_mpc_slop', scene.entry.library, answer, '30',
                *scene.options, f'first={first}', f'count={count}', 'shift=0']
     answer = scratch / f'answer.{count - 1}'
   subprocess.run([ROOT / 'tools/tw', 'hold', *command], check=True)

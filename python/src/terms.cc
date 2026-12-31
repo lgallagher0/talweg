@@ -12,9 +12,9 @@
 
 #include "absl/strings/str_cat.h"
 #include "absl/types/span.h"
-#include "talweg/problem/integrate.h"
+#include "slop/problem/integrate.h"
 
-namespace talweg::python {
+namespace slop::python {
 
 using Inputs = absl::Span<const ConstVectorRef>;
 
@@ -44,7 +44,7 @@ namespace {
 // ---- CasADi ----
 
 // Compiled functions of all inputs in one vector z, with the arrays that they
-// read and write. python/talweg/_functions.py makes them.
+// read and write. python/slop/_functions.py makes them.
 class CasadiFunction final : public Function {
  public:
   using Array = nb::ndarray<double, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
@@ -400,7 +400,7 @@ void BindTerms(nb::module_& m) {
       "size"_a, "num_inputs"_a, "function"_a, "jacobian"_a.none(),
       "hessian"_a.none());
 
-  nb::enum_<Scheme>(m, "Scheme", "See talweg/problem/integrate.h.")
+  nb::enum_<Scheme>(m, "Scheme", "See slop/problem/integrate.h.")
       .value("Euler", Scheme::kEuler)
       .value("SemiImplicitEuler", Scheme::kSemiImplicitEuler)
       .value("Rk4", Scheme::kRk4)
@@ -447,4 +447,4 @@ void BindTerms(nb::module_& m) {
       "weight.");
 }
 
-}  // namespace talweg::python
+}  // namespace slop::python

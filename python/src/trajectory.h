@@ -4,9 +4,9 @@
 #include <utility>
 
 #include "python/src/common.h"
-#include "talweg/problem/trajectory.h"
+#include "slop/problem/trajectory.h"
 
-namespace talweg::python {
+namespace slop::python {
 
 // A Trajectory whose arrays in Python are views that stay valid. They share
 // ownership of the memory, and whatever might reallocate it works on a copy.
@@ -32,4 +32,4 @@ class SharedTrajectory {
   std::shared_ptr<Trajectory> value_;
 };
 
-}  // namespace talweg::python
+}  // namespace slop::python

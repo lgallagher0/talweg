@@ -33,7 +33,7 @@ namespace bench {
 class OpfProblem final : public NlpProblem {
  public:
   // Opens case <name> of PGLib-OPF, such as opf_case118_ieee__api, from
-  // ~/.cache/talweg/pglib-opf or $TALWEG_PGLIB. Returns null and sets `error`
+  // ~/.cache/slop/pglib-opf or $SLOP_PGLIB. Returns null and sets `error`
   // on failure.
   static std::unique_ptr<OpfProblem> Open(const std::string& name,
                                           std::string* error);

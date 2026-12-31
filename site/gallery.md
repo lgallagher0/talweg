@@ -1,6 +1,6 @@
 # Gallery
 
-Seven motions planned by talweg, all with the preset `InteriorPoint`. A click on a picture
+Seven motions planned by slop, all with the preset `InteriorPoint`. A click on a picture
 opens it in 3D, which loads up to 3 MB. Drag, or press the arrow keys, to turn the view.
 
 | Motion | Iterations | Time |
@@ -15,7 +15,7 @@ Each answer passes a separate check of the optimality conditions at 1e-6. The ti
 from one run on an Apple M4 that was also doing other work. `visuals/make.py` in the
 [repository](https://github.com/lgallagher0/talweg/blob/main/visuals/make.py) solves the
 problems again. *Reaching between bars* and *Two arms swap sides* were solved with an
-earlier version of talweg, so they have no numbers here.
+earlier version of slop, so they have no numbers here.
 
 ## Reaching between bars
 
@@ -78,7 +78,7 @@ is a straight line through the spheres. The ground is decoration.
 ```
 
 Nobody tells this robot when to touch the ground. That a force acts only where the foot
-touches is a constraint too, a product that has to be zero, and talweg has no special
+touches is a constraint too, a product that has to be zero, and slop has no special
 treatment for it. The product is allowed to be large at first and then less
 and less, in eight solves that each start from the answer before. The first two stopped
 without converging; the last one did converge.

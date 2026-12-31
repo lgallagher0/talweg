@@ -4,7 +4,7 @@ A capsule is every point within `radius` of a segment; a sphere is a capsule
 whose segment is a point. capsules.json holds those of every robot, fitted to
 its meshes, and the pairs of them that can touch, made by
 
-  ~/.cache/talweg/venv/bin/python bench/ocp/capsules.py [--pairs] [robot...]
+  ~/.cache/slop/venv/bin/python bench/ocp/capsules.py [--pairs] [robot...]
 
 which with --pairs only chooses the pairs again (see choose_pairs).
 check_capsules.py confirms with Coal that they enclose the meshes, and that the

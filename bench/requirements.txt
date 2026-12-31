@@ -1,8 +1,8 @@
 # For bench/ocp.py: the versions in the shared environment on the Mac, for
 # machines that have none. Install with
 #
-#   python3 -m venv ~/.cache/talweg/venv
-#   ~/.cache/talweg/venv/bin/pip install --only-binary=:all: --no-deps \
+#   python3 -m venv ~/.cache/slop/venv
+#   ~/.cache/slop/venv/bin/pip install --only-binary=:all: --no-deps \
 #     --require-hashes -r bench/requirements.txt
 #
 # Hashes of PyPI's wheels for CPython 3.12 to 3.14, on Linux with glibc on x86-64

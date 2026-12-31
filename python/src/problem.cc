@@ -12,26 +12,26 @@
 #include "python/src/common.h"
 #include "python/src/terms.h"
 #include "python/src/trajectory.h"
-#include "talweg/problem/bounds.h"
-#include "talweg/problem/check_derivatives.h"
-#include "talweg/problem/loss.h"
-#include "talweg/problem/manifold.h"
-#include "talweg/problem/nlp_builder.h"
-#include "talweg/problem/ocp_problem.h"
-#include "talweg/problem/phase.h"
-#include "talweg/problem/stage_builder.h"
+#include "slop/problem/bounds.h"
+#include "slop/problem/check_derivatives.h"
+#include "slop/problem/loss.h"
+#include "slop/problem/manifold.h"
+#include "slop/problem/nlp_builder.h"
+#include "slop/problem/ocp_problem.h"
+#include "slop/problem/phase.h"
+#include "slop/problem/stage_builder.h"
 
 // These hold vectors of unique_ptr, which claim that they can be copied.
 namespace nanobind::detail {
 template <>
-struct is_copy_constructible<talweg::StageBuilder> : std::false_type {};
+struct is_copy_constructible<slop::StageBuilder> : std::false_type {};
 template <>
-struct is_copy_constructible<talweg::Phase> : std::false_type {};
+struct is_copy_constructible<slop::Phase> : std::false_type {};
 template <>
-struct is_copy_constructible<talweg::OcpProblem> : std::false_type {};
+struct is_copy_constructible<slop::OcpProblem> : std::false_type {};
 }  // namespace nanobind::detail
 
-namespace talweg::python {
+namespace slop::python {
 namespace {
 
 using ManifoldPtr = std::shared_ptr<const Manifold>;
@@ -84,7 +84,7 @@ void BindBounds(nb::module_& m) {
     auto& [weight] = s;
     v("weight", weight);
   };
-  // As in talweg/problem/loss.h.
+  // As in slop/problem/loss.h.
   BindSettings<LeastSquares>(m, "LeastSquares", with_weight,
                              "A loss: rho(s) = s, where s = |r|^2.");
   BindSettings<Huber>(
@@ -282,7 +282,7 @@ void BindControlProblems(nb::module_& m) {
       "A motion described in continuous time, cut into stages. Costs count per "
       "unit of time. The end of the phase belongs to the stage after it, and "
       "nothing is checked there unless that stage says so. "
-      "talweg/problem/phase.h says more.");
+      "slop/problem/phase.h says more.");
   BindStageTerms(phase);
 
   BindSettings<Grid>(
@@ -296,7 +296,7 @@ void BindControlProblems(nb::module_& m) {
         v("steps", steps);
         v("points", points);
       },
-      "How a Phase is cut into stages. See talweg/problem/phase.h.");
+      "How a Phase is cut into stages. See slop/problem/phase.h.");
 
   phase
       .def(
@@ -367,7 +367,7 @@ void BindControlProblems(nb::module_& m) {
       "AsNlp", [](const OcpProblem& problem) { return AsNlp(problem.Clone()); },
       "problem"_a,
       "Presents a control problem as an Nlp, for comparison with other "
-      "solvers. talweg does not need it.");
+      "solvers. slop does not need it.");
 }
 
 // ---- Trajectories ----
@@ -576,4 +576,4 @@ void BindProblems(nb::module_& m) {
   BindCheckDerivatives(m);
 }
 
-}  // namespace talweg::python
+}  // namespace slop::python

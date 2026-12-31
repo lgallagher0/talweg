@@ -18,7 +18,7 @@ Fields of one record:
   evaluations       {objective, gradient, constraints, jacobian, hessian}
   time              Seconds in the solver, without opening the problem.
   evaluation_time   Part of it spent in the problem's functions, or null.
-  details           Numbers that only some solvers report: for talweg, seconds in
+  details           Numbers that only some solvers report: for slop, seconds in
                     setup, evaluation, linear algebra (with QPs) and the rest,
                     and factorizations. Solver::Create is in `time` only.
   memory_mb         Peak memory of the solver's process, with the problem. Missing

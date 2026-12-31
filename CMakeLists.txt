@@ -24,10 +24,10 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "")
 endif()
 
-project(talweg VERSION 0.1.0 LANGUAGES C CXX)
+project(slop VERSION 0.1.0 DESCRIPTION "Shared Library for Optimization Problems" LANGUAGES C CXX)
 
-option(TALWEG_HIGHS "Use HiGHS, which SLP and SLQP need, if it is found" ON)
-option(TALWEG_WERROR "Treat warnings as errors" ON)
+option(SLOP_HIGHS "Use HiGHS, which SLP and SLQP need, if it is found" ON)
+option(SLOP_WERROR "Treat warnings as errors" ON)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,21 +48,21 @@ enable_testing()
 # Modules and what each may link to. Sources and tests are found by glob, so
 # adding a file never edits this list. solver and algorithms need each other,
 # which static libraries allow.
-talweg_module(core)
-talweg_module(problem DEPS core)
-talweg_module(linalg DEPS problem)
-talweg_module(riccati DEPS linalg)
-talweg_module(qp DEPS linalg)
-talweg_module(solver DEPS riccati qp algorithms)
-talweg_module(algorithms DEPS riccati qp solver)
+slop_module(core)
+slop_module(problem DEPS core)
+slop_module(linalg DEPS problem)
+slop_module(riccati DEPS linalg)
+slop_module(qp DEPS linalg)
+slop_module(solver DEPS riccati qp algorithms)
+slop_module(algorithms DEPS riccati qp solver)
 if(Ceres_FOUND)
-  talweg_module(ceres DEPS solver LIBS Ceres::ceres)
+  slop_module(ceres DEPS solver LIBS Ceres::ceres)
 endif()
 
 # The whole library, for benchmarks, examples and users.
-add_library(talweg INTERFACE)
-target_link_libraries(talweg INTERFACE talweg_solver talweg_algorithms)
-add_library(talweg::talweg ALIAS talweg)
+add_library(slop INTERFACE)
+target_link_libraries(slop INTERFACE slop_solver slop_algorithms)
+add_library(slop::slop ALIAS slop)
 
 include(cmake/install.cmake)
 
@@ -70,4 +70,4 @@ add_subdirectory(examples)
 add_subdirectory(bench)
 add_subdirectory(python)
 
-talweg_write_test_list()
+slop_write_test_list()

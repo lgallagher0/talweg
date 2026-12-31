@@ -8,7 +8,7 @@ and checked.
 
 import casadi as ca
 import numpy as np
-import talweg as tw
+import slop
 
 # The state is x = (angle, speed), the control u = (torque).
 x = ca.SX.sym("x", 2)
@@ -17,34 +17,34 @@ pendulum = ca.Function("pendulum", [x, u],
                        [ca.vertcat(x[1], u - 9.81 * ca.sin(x[0]))])
 torque = ca.Function("torque", [x, u], [u])
 
-swing = tw.Phase(tw.Euclidean(2), num_controls=1)
-swing.SetRate(tw.Casadi(pendulum))
-swing.AddResidual("effort", tw.Casadi(torque))
-swing.SetStateBounds(tw.Bounds([-np.inf, -5.0], [np.inf, 5.0]))  # The speed.
-swing.SetControlBounds(tw.Bounds(-5.0, 5.0))
+swing = slop.Phase(slop.Euclidean(2), num_controls=1)
+swing.SetRate(slop.Casadi(pendulum))
+swing.AddResidual("effort", slop.Casadi(torque))
+swing.SetStateBounds(slop.Bounds([-np.inf, -5.0], [np.inf, 5.0]))  # The speed.
+swing.SetControlBounds(slop.Bounds(-5.0, 5.0))
 
 # The last state is upright and at rest.
-goal = tw.StageBuilder(tw.Euclidean(2), num_controls=0)
-goal.SetStateBounds(tw.Equal([np.pi, 0.0]))
+goal = slop.StageBuilder(slop.Euclidean(2), num_controls=0)
+goal.SetStateBounds(slop.Equal([np.pi, 0.0]))
 
 
 def solve(name, grid):
-  problem = tw.OcpProblem(initial_state=[0.0, 0.0])
+  problem = slop.OcpProblem(initial_state=[0.0, 0.0])
   swing.AddStages(grid, problem)
   problem.AddStage(goal.Build())
-  solver = tw.Solver.Create(problem, tw.presets.InteriorPoint())
+  solver = slop.Solver.Create(problem, slop.presets.InteriorPoint())
   result = solver.Solve(solver.MakeTrajectory())
   status = result.status.name.lower()
   print(f"{name:<34} {status}, {result.stats.iterations:3} iterations, "
         f"objective {result.objective:.4f}")
-  assert result.status == tw.SolveStatus.Converged
+  assert result.status == slop.SolveStatus.Converged
   return result
 
 
-solve("80 torques, 1 step each", tw.Grid(intervals=80, duration=4.0))
-solve("20 torques, 4 steps each", tw.Grid(intervals=20, duration=4.0, steps=4))
+solve("80 torques, 1 step each", slop.Grid(intervals=80, duration=4.0))
+solve("20 torques, 4 steps each", slop.Grid(intervals=20, duration=4.0, steps=4))
 result = solve("20 torques, 1 step of Radau's",
-               tw.Grid(intervals=20, duration=4.0, scheme=tw.Scheme.Radau5))
+               slop.Grid(intervals=20, duration=4.0, scheme=slop.Scheme.Radau5))
 
 # Arrays for a plot: the states at the start of each interval, one per row.
 angles = np.array([result.solution.state(k) for k in range(21)])[:, 0]

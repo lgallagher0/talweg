@@ -22,11 +22,11 @@ constexpr int kScratchUnit = 11;
 constexpr int kErrorUnit = 6;
 
 std::string ProblemDirectory(const std::string& name) {
-  const char* root = std::getenv("TALWEG_CUTEST");
+  const char* root = std::getenv("SLOP_CUTEST");
   if (root != nullptr) return std::string(root) + "/problems/" + name;
   const char* home = std::getenv("HOME");
   return std::string(home != nullptr ? home : "") +
-         "/.cache/talweg/cutest/problems/" + name;
+         "/.cache/slop/cutest/problems/" + name;
 }
 
 std::int64_t SlotKey(int row, int col) {

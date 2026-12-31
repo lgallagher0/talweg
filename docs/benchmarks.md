@@ -1,6 +1,6 @@
 # Benchmarks
 
-These results are interim. They were collected while talweg was being developed, and this
+These results are interim. They were collected while slop was being developed, and this
 version has not been measured as a whole. Most come from problems that we also used for
 tuning.
 
@@ -9,7 +9,7 @@ tuning.
 A separate program, `bench/common/kkt_checker.h` with one front end per problem type,
 recomputes the violation, the gradient of the Lagrangian and the complementarity from
 the solution that a solver returns. An answer counts if all three are at most 1e-6, with
-the same scaling as [in talweg](methods.md#when-a-solve-ends), whatever the solver says.
+the same scaling as [in slop](methods.md#when-a-solve-ends), whatever the solver says.
 
 All solvers call the same compiled functions, from the same starting points, with the
 same limits, on one thread unless stated. A time is compared only on problems that both
@@ -127,9 +127,9 @@ threads on a pendulum with `Ddp`. These numbers too are from an earlier version.
 `tools/tw bench-deps` builds the other control solvers. Then
 
 ```sh
-tools/tw bench nlp --solver talweg --suite tune
+tools/tw bench nlp --solver slop --suite tune
 tools/tw bench nlp --solver ipopt --config strict --suite tune
-tools/tw bench ocp --solver talweg --suite all
+tools/tw bench ocp --solver slop --suite all
 tools/tw bench hard
 tools/tw time ocp_times --suite all,robots
 tools/tw time mpc --repeats 3

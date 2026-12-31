@@ -3,7 +3,7 @@
 member in one process, each from the last answer moved one step earlier.
 
   tw bench mpc
-  tw bench mpc --solvers talweg --option preset=ProximalAl --sequences mpc_arm6
+  tw bench mpc --solvers slop --option preset=ProximalAl --sequences mpc_arm6
   tw time mpc --repeats 5
   tw bench mpc --one-iteration --option preset=FilterSqp
 
@@ -14,7 +14,7 @@ Iterations and times leave out member 0, which always starts cold, and members
 that failed, which are listed below the row.
 
 What a warm start means:
-  talweg   States, controls and all multipliers, in the same solver while the
+  slop   States, controls and all multipliers, in the same solver while the
            structure stays the same.
   ipopt    The same, with warm_start_init_point and the first mu and pushes that
            did best on each sequence (see WARM).
@@ -26,7 +26,7 @@ What a warm start means:
   acados_safe   The same with the settings of a cold start, which project the
            Hessian: slower, but it solves the most.
 
-With --one-iteration, talweg and acados solve the first member and then take one
+With --one-iteration, slop and acados solve the first member and then take one
 iteration for each: the real-time iteration of acados against our solver with a
 limit of one. The table shows what is left of the KKT conditions, and how far the
 first control is from the one of a converged solve, relative to its largest entry.
@@ -45,7 +45,7 @@ import tempfile
 import numpy as np
 
 BENCH = pathlib.Path(__file__).resolve().parent
-VENV = pathlib.Path.home() / ".cache/talweg/venv/bin/python"
+VENV = pathlib.Path.home() / ".cache/slop/venv/bin/python"
 if sys.prefix == sys.base_prefix and VENV.exists():
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])
 
@@ -75,7 +75,7 @@ def warm_options(family, *start):
 
 
 # The best of --search for each sequence: most solved, then fewest iterations.
-# talweg has one setting for all.
+# slop has one setting for all.
 WARM = {
     ("ipopt", "mpc_arm6"): ("1e-6", "1e-6"),
     ("ipopt", "mpc_quadrotor"): ("1e-5", "1e-4"),
@@ -104,7 +104,7 @@ ACADOS_GRID = [
     for qp in ("qp_warm_start=0", "qp_warm_start=1", *(
         f"qp_warm_start={level} warm_start_first_qp=1 "
         "warm_start_first_qp_from_nlp=1" for level in (2, 3)))]
-PROGRAMS = {"talweg": "run_mpc_talweg", "ipopt": "run_ocp_ipopt",
+PROGRAMS = {"slop": "run_mpc_slop", "ipopt": "run_ocp_ipopt",
             "fatrop": "run_ocp_fatrop",
             "fatrop_native": "run_ocp_fatrop_native",
             "acados": "run_ocp_acados", "acados_safe": "run_ocp_acados"}
@@ -112,7 +112,7 @@ PROGRAMS = {"talweg": "run_mpc_talweg", "ipopt": "run_ocp_ipopt",
 
 def options_of(args, solver, sequence, warm, start):
   family = solver.removesuffix("_native")
-  if family == "talweg":
+  if family == "slop":
     return [*args.option, f"warm={warm:d}"]
   config = (("acados", "tuned") if family.startswith("acados") else
             (family, "strict"))
@@ -195,10 +195,10 @@ def search(args, solvers, scratch, pool):
 def one_iteration(args, solvers, scratch, pool):
   """Prints how good one iteration for each member is."""
   sequences = args.sequences.split(",")
-  solvers = [s for s in solvers if s == "talweg" or s.startswith("acados")]
+  solvers = [s for s in solvers if s == "slop" or s.startswith("acados")]
   # What the first control should be: our answers to 1e-6, by default settings.
   exact = {s: pool.submit(run_sequence, argparse.Namespace(
-      **{**vars(args), "option": []}), "talweg", s, True, 0, scratch)
+      **{**vars(args), "option": []}), "slop", s, True, 0, scratch)
            for s in sequences}
   runs = {(q, s): pool.submit(run_sequence, args, s, q, True, 0, scratch,
                               extra=("one_iteration=1",))
@@ -230,11 +230,11 @@ def one_iteration(args, solvers, scratch, pool):
 def main():
   parser = argparse.ArgumentParser(
       description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-  parser.add_argument("--solvers", default="talweg,ipopt,fatrop,fatrop_native,"
+  parser.add_argument("--solvers", default="slop,ipopt,fatrop,fatrop_native,"
                       "acados,acados_safe")
   parser.add_argument("--sequences", default=",".join(SEQUENCES))
   parser.add_argument("--option", action="append", default=[],
-                      help="name=value for talweg; repeatable")
+                      help="name=value for slop; repeatable")
   parser.add_argument("--reference-option", action="append", default=[],
                       help="name=value for the other solvers")
   parser.add_argument("--modes", default="cold,warm")
@@ -244,14 +244,14 @@ def main():
   parser.add_argument("--repeats", type=int, default=1,
                       help="report each member's best time of this many runs")
   parser.add_argument("--starts", type=int, default=1,
-                      help="talweg only: this many runs, all but the first with\n"
+                      help="slop only: this many runs, all but the first with\n"
                       "every initial state moved by about 1e-10")
   parser.add_argument("--jobs", type=int,
-                      default=int(os.environ.get("TALWEG_JOBS", "4")))
+                      default=int(os.environ.get("SLOP_JOBS", "4")))
   parser.add_argument("--search", action="store_true",
                       help="compare warm starts of the reference solvers")
   parser.add_argument("--one-iteration", action="store_true",
-                      help="one iteration per member, only talweg and acados")
+                      help="one iteration per member, only slop and acados")
   parser.add_argument("--out", type=pathlib.Path,
                       default=BENCH / "raw/mpc.jsonl")
   parser.add_argument("-v", "--verbose", action="store_true",
@@ -279,7 +279,7 @@ def main():
   jobs = [(solver, sequence, mode == "warm", seed)
           for sequence in args.sequences.split(",") for solver in solvers
           for mode in args.modes.split(",")
-          for seed in range(args.starts if solver == "talweg" else 1)]
+          for seed in range(args.starts if solver == "slop" else 1)]
   with (tempfile.TemporaryDirectory() as scratch,
         concurrent.futures.ThreadPoolExecutor(args.jobs) as pool):
     runs = list(pool.map(lambda j: run_sequence(args, *j, scratch), jobs))

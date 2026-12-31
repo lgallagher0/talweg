@@ -8,13 +8,13 @@
 # The install directory is named after the hash of this script, so any edit here
 # (a new version, a new flag) makes a new copy and leaves old worktrees alone.
 #
-# TALWEG_NATIVE=OFF builds for any processor of this kind, not just this one.
+# SLOP_NATIVE=OFF builds for any processor of this kind, not just this one.
 # CC and CXX pick the compilers, as usual.
 set -euo pipefail
 
 # ---------------------------------------------------------------- Platform
 # The counterpart of cmake/platform.cmake.
-use_native="${TALWEG_NATIVE:-ON}"
+use_native="${SLOP_NATIVE:-ON}"
 variant=""  # What the hash of this script does not tell.
 [[ "$use_native" == OFF ]] && variant="-portable"
 case "$(uname -m)" in
@@ -48,16 +48,16 @@ else
 fi
 native="-O3 $native"
 
-root="${TALWEG_CACHE:-$HOME/.cache/talweg}/deps"
+root="${SLOP_CACHE:-$HOME/.cache/slop}/deps"
 key=$(sha256 "${BASH_SOURCE[0]}" | cut -c1-12)$variant
 prefix="$root/$key"
 [[ "${1:-}" == "--prefix" ]] && { echo "$prefix"; exit 0; }
 [[ -f "$prefix/.complete" ]] && { echo "$prefix"; exit 0; }
 
 mkdir -p "$root"
-if [[ -z "${TALWEG_DEPS_LOCKED:-}" ]]; then
+if [[ -z "${SLOP_DEPS_LOCKED:-}" ]]; then
   # Two worktrees may ask at once: the second waits, then finds it complete.
-  export TALWEG_DEPS_LOCKED=1
+  export SLOP_DEPS_LOCKED=1
   with_lock "$root/.lock" "${BASH_SOURCE[0]}"
 fi
 

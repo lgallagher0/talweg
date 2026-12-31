@@ -1,8 +1,8 @@
 # The Python package, in the build folder and as the install component `python`.
 # Off unless asked for: tools/tw test python -p python. See README.md.
 
-option(TALWEG_PYTHON "Build the Python package" OFF)
-if(NOT TALWEG_PYTHON)
+option(SLOP_PYTHON "Build the Python package" OFF)
+if(NOT SLOP_PYTHON)
   return()
 endif()
 
@@ -13,29 +13,29 @@ execute_process(COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
 find_package(nanobind 3.1 CONFIG REQUIRED)
 
 # The package, complete, so that tests run without installing it.
-set(package "${CMAKE_CURRENT_BINARY_DIR}/talweg")
+set(package "${CMAKE_CURRENT_BINARY_DIR}/slop")
 file(GLOB sources CONFIGURE_DEPENDS src/*.cc)
-file(GLOB modules CONFIGURE_DEPENDS talweg/*.py talweg/py.typed)
-nanobind_add_module(talweg_python NB_SUPPRESS_WARNINGS NOMINSIZE ${sources})
-set_target_properties(talweg_python PROPERTIES
-  OUTPUT_NAME _talweg LIBRARY_OUTPUT_DIRECTORY "${package}")
-target_include_directories(talweg_python PRIVATE "${CMAKE_SOURCE_DIR}")
-target_link_libraries(talweg_python PRIVATE talweg talweg_options)
+file(GLOB modules CONFIGURE_DEPENDS slop/*.py slop/py.typed)
+nanobind_add_module(slop_python NB_SUPPRESS_WARNINGS NOMINSIZE ${sources})
+set_target_properties(slop_python PROPERTIES
+  OUTPUT_NAME _slop LIBRARY_OUTPUT_DIRECTORY "${package}")
+target_include_directories(slop_python PRIVATE "${CMAKE_SOURCE_DIR}")
+target_link_libraries(slop_python PRIVATE slop slop_options)
 foreach(module ${modules})
   cmake_path(GET module FILENAME name)
   configure_file("${module}" "${package}/${name}" COPYONLY)
 endforeach()
 
 # Type hints, from the module itself. `lambda_` counts as private.
-nanobind_add_stub(talweg_python_stubs MODULE talweg._talweg RECURSIVE
+nanobind_add_stub(slop_python_stubs MODULE slop._slop RECURSIVE
   INCLUDE_PRIVATE
-  OUTPUT_PATH "${package}" OUTPUT "${package}/_talweg/__init__.pyi"
-  "${package}/_talweg/presets.pyi"
-  PYTHON_PATH "${CMAKE_CURRENT_BINARY_DIR}" DEPENDS talweg_python)
+  OUTPUT_PATH "${package}" OUTPUT "${package}/_slop/__init__.pyi"
+  "${package}/_slop/presets.pyi"
+  PYTHON_PATH "${CMAKE_CURRENT_BINARY_DIR}" DEPENDS slop_python)
 
-install(TARGETS talweg_python LIBRARY DESTINATION talweg COMPONENT python)
-install(FILES ${modules} DESTINATION talweg COMPONENT python)
-install(DIRECTORY "${package}/_talweg" DESTINATION talweg COMPONENT python)
+install(TARGETS slop_python LIBRARY DESTINATION slop COMPONENT python)
+install(FILES ${modules} DESTINATION slop COMPONENT python)
+install(DIRECTORY "${package}/_slop" DESTINATION slop COMPONENT python)
 
 # One test per file, for tools/tw.
 file(GLOB tests CONFIGURE_DEPENDS tests/test_*.py)
@@ -44,10 +44,10 @@ foreach(file ${tests})
   string(REPLACE "test_" "python_" name "${name}")
   add_test(NAME ${name} COMMAND "${Python_EXECUTABLE}" "${file}")
   set_tests_properties(${name} PROPERTIES LABELS dev TIMEOUT 60
-    ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};TALWEG_BUILD_DIR=${CMAKE_BINARY_DIR}")
-  set_property(GLOBAL APPEND PROPERTY TALWEG_TESTS "${name} dev")
+    ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};SLOP_BUILD_DIR=${CMAKE_BINARY_DIR}")
+  set_property(GLOBAL APPEND PROPERTY SLOP_TESTS "${name} dev")
   # What `tools/tw test` builds first.
-  add_custom_target(${name} DEPENDS talweg_python talweg_python_stubs)
+  add_custom_target(${name} DEPENDS slop_python slop_python_stubs)
 endforeach()
 # It compares both languages.
 file(GLOB examples CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/examples/python/*.py")

@@ -12,8 +12,8 @@ import re
 
 HERE = pathlib.Path(__file__).parent
 DATA = pathlib.Path(
-    os.environ.get("TALWEG_PGLIB",
-                   os.path.expanduser("~/.cache/talweg/pglib-opf")))
+    os.environ.get("SLOP_PGLIB",
+                   os.path.expanduser("~/.cache/slop/pglib-opf")))
 # Part of the cache key of results. Change it when the model changes.
 MODEL_VERSION = 1
 

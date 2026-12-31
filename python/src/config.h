@@ -3,9 +3,9 @@
 #include <vector>
 
 #include "python/src/common.h"
-#include "talweg/solver/config.h"
+#include "slop/solver/config.h"
 
-namespace talweg::python {
+namespace slop::python {
 
 // A SolverConfig whose fields are Python objects. So `config.inequalities.mu0 =
 // 0.01` changes the config, and an option that somebody still holds stays valid
@@ -19,4 +19,4 @@ class Config {
   std::vector<nb::object> fields;  // In the order of the visitor.
 };
 
-}  // namespace talweg::python
+}  // namespace slop::python

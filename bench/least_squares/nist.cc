@@ -11,24 +11,24 @@
 #include <type_traits>
 #include <utility>
 
-#include "talweg/problem/autodiff.h"
-#include "talweg/problem/loss.h"
-#include "talweg/problem/nlp_builder.h"
+#include "slop/problem/autodiff.h"
+#include "slop/problem/loss.h"
+#include "slop/problem/nlp_builder.h"
 
 namespace bench {
 namespace {
 
-using talweg::Index;
+using slop::Index;
 
 // Adds the residuals of model(b, x), where x is a row of predictors.
 template <typename Model>
-void Add(const NistProblem& problem, Model model, talweg::BlockId b,
-         talweg::NlpBuilder* builder) {
+void Add(const NistProblem& problem, Model model, slop::BlockId b,
+         slop::NlpBuilder* builder) {
   auto residuals = [y = problem.y, x = problem.x, model](auto&& b, auto&& out) {
     for (Index i = 0; i < y.size(); ++i) out[i] = model(b, x.row(i)) - y[i];
   };
-  builder->AddResidual("fit", talweg::Autodiff(problem.y.size(), residuals),
-                       talweg::LeastSquares{}, {b});
+  builder->AddResidual("fit", slop::Autodiff(problem.y.size(), residuals),
+                       slop::LeastSquares{}, {b});
 }
 
 // Rational functions: the first `above` coefficients in the numerator, the rest
@@ -64,14 +64,14 @@ constexpr auto kGauss = [](auto&& b, auto&& x) {
   return b[0] * exp(-b[1] * x[0]) + b[2] * exp(-u * u) + b[5] * exp(-v * v);
 };
 
-using Adder = std::function<void(const NistProblem&, talweg::BlockId,
-                                 talweg::NlpBuilder*)>;
+using Adder =
+    std::function<void(const NistProblem&, slop::BlockId, slop::NlpBuilder*)>;
 
 template <typename Model>
 Adder Use(Model model) {
   return
-      [model](const NistProblem& problem, talweg::BlockId b,
-              talweg::NlpBuilder* builder) { Add(problem, model, b, builder); };
+      [model](const NistProblem& problem, slop::BlockId b,
+              slop::NlpBuilder* builder) { Add(problem, model, b, builder); };
 }
 
 const std::map<std::string, Adder>& Models() {
@@ -207,13 +207,13 @@ std::vector<NistProblem> LoadNistProblems(const std::string& path) {
   return problems;
 }
 
-std::unique_ptr<talweg::Nlp> MakeNistNlp(const NistProblem& problem) {
+std::unique_ptr<slop::Nlp> MakeNistNlp(const NistProblem& problem) {
   const auto model = Models().find(problem.name);
   if (model == Models().end()) {
     throw std::runtime_error("no model for " + problem.name);
   }
-  talweg::NlpBuilder builder;
-  const talweg::BlockId b = builder.AddVariables(problem.certified.size());
+  slop::NlpBuilder builder;
+  const slop::BlockId b = builder.AddVariables(problem.certified.size());
   NistProblem fitted = problem;
   if (problem.name == "Nelson") fitted.y = problem.y.array().log();
   model->second(fitted, b, &builder);

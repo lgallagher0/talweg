@@ -2,7 +2,7 @@ NAME          INFLINE
 
 *   Infeasible: two parallel lines, x1 + x2 = 1 and x1 + x2 = 2, so the
 *   Jacobian is also rank deficient. Minimizes x1^2 + x2^2.
-*   Written for talweg's development set.
+*   Written for slop's development set.
 *   classification QLR2-AN-2-2
 
 VARIABLES

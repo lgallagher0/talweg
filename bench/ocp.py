@@ -4,8 +4,8 @@
   tw bench ocp --solver ipopt --config strict --suite dev
   tw bench ocp --solver fatrop_native --suite all   (after tw bench-deps)
   tw bench ocp --solver acados --config default   (after tw bench-deps --acados)
-  tw bench ocp --solver talweg --problems pendulum,arm6 --option a=b
-  tw bench ocp --solver talweg --suite tune --starts 8
+  tw bench ocp --solver slop --problems pendulum,arm6 --option a=b
+  tw bench ocp --solver slop --suite tune --starts 8
 
 Suites: dev (10 quick problems), all, tune and holdout (parts of all, split by
 physical system), or a family: classics, swingup, obstacles, arms, stress,
@@ -30,7 +30,7 @@ independent KKT check, one JSON line per problem. Two fields are added, from
 simulating the controls on a fine grid: step_error and rollout_error (see
 ocp/reintegrate.py).
 
-Needs CasADi, so it restarts itself in ~/.cache/talweg/venv.
+Needs CasADi, so it restarts itself in ~/.cache/slop/venv.
 """
 
 import argparse
@@ -47,7 +47,7 @@ import threading
 import time
 
 BENCH = pathlib.Path(__file__).resolve().parent
-VENV = pathlib.Path.home() / ".cache/talweg/venv/bin/python"
+VENV = pathlib.Path.home() / ".cache/slop/venv/bin/python"
 if sys.prefix == sys.base_prefix and VENV.exists():
   os.execv(VENV, [str(VENV), __file__, *sys.argv[1:]])
 
@@ -232,7 +232,7 @@ def runner_digest(solver):
 def parse_args():
   parser = argparse.ArgumentParser(
       description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-  parser.add_argument("--solver", required=True, help="ipopt, fatrop, fatrop_native, acados or talweg")
+  parser.add_argument("--solver", required=True, help="ipopt, fatrop, fatrop_native, acados or slop")
   parser.add_argument("--program", help="default: run_ocp_<solver>, as built")
   parser.add_argument("--config", help="a named option set, e.g. strict")
   parser.add_argument("--build", default=nlp.DEFAULT_BUILD, type=pathlib.Path)
@@ -244,7 +244,7 @@ def parse_args():
                       help="name=value, passed to the solver; repeatable")
   parser.add_argument("--time-limit", type=float, default=60.0)
   parser.add_argument("--jobs", type=int,
-                      default=int(os.environ.get("TALWEG_JOBS", "4")))
+                      default=int(os.environ.get("SLOP_JOBS", "4")))
   parser.add_argument("--repeats", type=int, default=1,
                       help="report the best time of this many runs")
   nlp.add_starts_argument(parser)
@@ -254,8 +254,8 @@ def parse_args():
   parser.add_argument("-v", "--verbose", action="store_true",
                       help="print successes too")
   args = parser.parse_args()
-  if args.starts > 1 and args.solver != "talweg":
-    parser.error("--starts is only for talweg")
+  if args.starts > 1 and args.solver != "slop":
+    parser.error("--starts is only for slop")
   args.program = str(
       args.program or args.build / f"bench/run_ocp_{args.solver}")
   args.checker = str(args.build / "bench/check_ocp_solution")

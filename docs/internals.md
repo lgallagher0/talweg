@@ -221,5 +221,5 @@ problems, unless stated.
 - `MakeReferenceKktSolver()` accepts every layout and every kind of row. Compare any linear solver with it.
 - `solver/formulation_test.cc` runs complete small methods through these interfaces, and shows how a handler is written.
 - `solver/allocation_test.cc` shows how to forbid allocation in iterations.
-- `TraceRecorder` writes a CSV row per iteration, and `run_talweg ... trace=<path>` uses it. `SubproblemView::Write` saves a KKT system or QP, and `ReadSubproblem` loads it.
+- `TraceRecorder` writes a CSV row per iteration, and `run_slop ... trace=<path>` uses it. `SubproblemView::Write` saves a KKT system or QP, and `ReadSubproblem` loads it.
 - `problem/test_problems_test_util.h` has small problems with known solutions.

@@ -7,9 +7,9 @@ to start at 1.
 import math
 
 import casadi as ca
-import talweg as tw
+import slop
 
-builder = tw.NlpBuilder()
+builder = slop.NlpBuilder()
 curve = builder.AddVariables(3)  # a, b, c
 
 # Each measurement is a block of residuals with a loss of its own.
@@ -20,15 +20,15 @@ for i in range(20):
   outlier = 2.0 if i in (5, 12) else 0.0
   y = 0.8 * math.exp(-1.5 * t) + 0.2 + noise + outlier
   error = ca.Function("error", [p], [p[0] * ca.exp(-p[1] * t) + p[2] - y])
-  builder.AddResidual("measurement", tw.Casadi(error), tw.Huber(delta=0.05),
+  builder.AddResidual("measurement", slop.Casadi(error), slop.Huber(delta=0.05),
                       [curve])
 start = ca.Function("start", [p], [p[0] + p[2]])
-builder.AddConstraint("start", tw.Casadi(start), tw.Equal(1.0), [curve])
+builder.AddConstraint("start", slop.Casadi(start), slop.Equal(1.0), [curve])
 
-solver = tw.Solver.Create(builder.Build(), tw.presets.LevenbergMarquardt())
-solver.AddObserver(tw.ProgressPrinter())
+solver = slop.Solver.Create(builder.Build(), slop.presets.LevenbergMarquardt())
+solver.AddObserver(slop.ProgressPrinter())
 result = solver.Solve([1.0, 1.0, 0.0])
 
 print("y = %.3f exp(-%.3f t) + %.3f, without noise 0.8, 1.5, 0.2" %
       tuple(curve.In(result.solution.x)))
-assert result.status == tw.SolveStatus.Converged
+assert result.status == slop.SolveStatus.Converged

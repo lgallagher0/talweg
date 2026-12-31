@@ -2,7 +2,7 @@
 
   python bench/ocp/export.py [<suite>|<family>|<id>,<id>...] [--jobs 2]
 
-Each problem becomes ~/.cache/talweg/ocp/<id>/problem.{c,dylib}. Unchanged
+Each problem becomes ~/.cache/slop/ocp/<id>/problem.{c,dylib}. Unchanged
 problems are not recompiled. Members of a sequence, `<id>@<number>`, share the
 library of <id>. `index.txt` there lists id, family, dev flag,
 expected feasibility and library path, tab separated.
@@ -26,7 +26,7 @@ import registry
 
 HERE = pathlib.Path(__file__).resolve().parent
 CACHE = pathlib.Path(
-    os.environ.get('TALWEG_CACHE', pathlib.Path.home() / '.cache/talweg'))
+    os.environ.get('SLOP_CACHE', pathlib.Path.home() / '.cache/slop'))
 OUT = CACHE / 'ocp'
 SUFFIX = 'dylib' if platform.system() == 'Darwin' else 'so'
 

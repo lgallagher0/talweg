@@ -1,13 +1,13 @@
-// Times BLASFEO's dense kernels, or with TALWEG_KERNELS those of
-// talweg/riccati/kernels.h, on square matrices. Prints "<kernel> <n> <ns>".
+// Times BLASFEO's dense kernels, or with SLOP_KERNELS those of
+// slop/riccati/kernels.h, on square matrices. Prints "<kernel> <n> <ns>".
 // Compiled once per library; bench/blasfeo.py makes the table.
 //
 // Every library works in the storage it likes best, without counting the
-// conversion: columns for talweg, panels for BLASFEO. That is how the Riccati
-// recursions of talweg and FATROP use them. No operation changes its input, so
+// conversion: columns for slop, panels for BLASFEO. That is how the Riccati
+// recursions of slop and FATROP use them. No operation changes its input, so
 // that repeating it does not run into huge or tiny numbers:
 //
-//   dgemm    C = C + A B'  (talweg: C + A B)
+//   dgemm    C = C + A B'  (slop: C + A B)
 //   dsyrk    C = C + A A', lower triangle
 //   dtrsm    X = L^-1 B, including a copy of B
 //   dpotrf   L L' = S, including a copy of S
@@ -19,8 +19,8 @@
 #include "Eigen/Dense"
 #include "bench/blasfeo/timing.h"
 
-#ifdef TALWEG_KERNELS
-#include "talweg/riccati/kernels.h"
+#ifdef SLOP_KERNELS
+#include "slop/riccati/kernels.h"
 #else
 extern "C" {
 #include <blasfeo.h>
@@ -57,10 +57,10 @@ void Check(const MatrixXd& got, const MatrixXd& want) {
 }
 MatrixXd Lower(const MatrixXd& m) { return m.triangularView<Eigen::Lower>(); }
 
-#ifdef TALWEG_KERNELS
+#ifdef SLOP_KERNELS
 
 void Measure(int n) {
-  using namespace talweg::riccati;  // NOLINT
+  using namespace slop::riccati;  // NOLINT
   const Inputs in(n);
   const auto map = [](MatrixXd& m) {
     return Mat(m.data(), m.rows(), m.cols());

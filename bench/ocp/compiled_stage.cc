@@ -7,24 +7,24 @@
 #include <vector>
 
 #include "bench/ocp/sequence.h"
-#include "talweg/problem/coordinates.h"
-#include "talweg/problem/manifold.h"
+#include "slop/problem/coordinates.h"
+#include "slop/problem/manifold.h"
 
 namespace bench {
 namespace {
 
-using talweg::ConstVectorRef;
-using talweg::kInfinity;
-using talweg::MatrixRef;
-using talweg::StageMultipliers;
-using talweg::StagePoint;
-using talweg::VectorRef;
+using slop::ConstVectorRef;
+using slop::kInfinity;
+using slop::MatrixRef;
+using slop::StageMultipliers;
+using slop::StagePoint;
+using slop::VectorRef;
 
 Eigen::VectorXd ToEigen(const double* values, int size) {
   return Eigen::Map<const Eigen::VectorXd>(values, size);
 }
 
-class CompiledStage final : public talweg::Stage {
+class CompiledStage final : public slop::Stage {
  public:
   CompiledStage(std::shared_ptr<const CompiledOcp> ocp, int k,
                 std::shared_ptr<StageUsage> usage)
@@ -33,9 +33,9 @@ class CompiledStage final : public talweg::Stage {
         usage_(std::move(usage)),
         functions_(ocp_->stage(k)) {
     const StageFunctions& f = functions_;
-    structure_.state = talweg::Euclidean(f.num_states);
+    structure_.state = slop::Euclidean(f.num_states);
     if (k < ocp_->horizon()) {
-      structure_.next_state = talweg::Euclidean(ocp_->stage(k + 1).num_states);
+      structure_.next_state = slop::Euclidean(ocp_->stage(k + 1).num_states);
     }
     structure_.num_controls = f.num_controls;
     structure_.num_parameters = f.num_parameters;
@@ -50,7 +50,7 @@ class CompiledStage final : public talweg::Stage {
     SetBounds(*ocp_);
     structure_.cost_hessian = structure_.dynamics_hessian =
         structure_.constraint_hessian = structure_.residual_hessian =
-            talweg::DerivativeSource::kAnalytic;
+            slop::DerivativeSource::kAnalytic;
 
     size_t size = 1;
     for (const CompiledFunction* part :
@@ -66,9 +66,7 @@ class CompiledStage final : public talweg::Stage {
     values_.resize(size);
   }
 
-  const talweg::StageStructure& structure() const override {
-    return structure_;
-  }
+  const slop::StageStructure& structure() const override { return structure_; }
 
   void Residuals(const StagePoint& at, VectorRef values,
                  MatrixRef* jacobian) override {
@@ -143,7 +141,7 @@ class CompiledStage final : public talweg::Stage {
                static_cast<int>(out.outerStride()));
   }
 
-  std::unique_ptr<talweg::Stage> Clone() const override {
+  std::unique_ptr<slop::Stage> Clone() const override {
     return std::make_unique<CompiledStage>(*this);
   }
 
@@ -202,58 +200,56 @@ class CompiledStage final : public talweg::Stage {
   int k_;
   std::shared_ptr<StageUsage> usage_;
   StageFunctions functions_;  // A copy, with its own work space.
-  talweg::StageStructure structure_;
+  slop::StageStructure structure_;
   std::vector<double> values_;
 };
 
 // The states of `ocp`, with its quaternions as rotations.
-std::shared_ptr<const talweg::Manifold> StateManifold(const CompiledOcp& ocp) {
-  std::vector<std::shared_ptr<const talweg::Manifold>> parts;
+std::shared_ptr<const slop::Manifold> StateManifold(const CompiledOcp& ocp) {
+  std::vector<std::shared_ptr<const slop::Manifold>> parts;
   int at = 0;
   const auto fill = [&](int end) {
-    if (end > at) parts.push_back(talweg::Euclidean(end - at));
+    if (end > at) parts.push_back(slop::Euclidean(end - at));
   };
   for (int start : ocp.quaternions()) {
     fill(start);
-    parts.push_back(talweg::UnitQuaternion());
+    parts.push_back(slop::UnitQuaternion());
     at = start + 4;
   }
   fill(ocp.stage(0).num_states);
-  return talweg::Product(std::move(parts));
+  return slop::Product(std::move(parts));
 }
 
 // Another stage, whose derivatives are by coordinate, on a manifold.
-class ManifoldStage final : public talweg::Stage {
+class ManifoldStage final : public slop::Stage {
  public:
-  ManifoldStage(std::unique_ptr<talweg::Stage> stage,
-                std::shared_ptr<const talweg::Manifold> state)
+  ManifoldStage(std::unique_ptr<slop::Stage> stage,
+                std::shared_ptr<const slop::Manifold> state)
       : stage_(std::move(stage)),
         structure_(stage_->structure()),
         state_(std::move(state)),
         predicted_(state_->point_size()),
         to_step_(state_->tangent_size(), state_->point_size()) {
-    talweg::Index rows = state_->point_size();
-    for (const talweg::ResidualGroup& group : structure_.residuals) {
+    slop::Index rows = state_->point_size();
+    for (const slop::ResidualGroup& group : structure_.residuals) {
       rows = std::max(rows, group.size);
     }
-    for (const talweg::ConstraintGroup& group : structure_.constraints) {
-      rows = std::max(rows, static_cast<talweg::Index>(group.lower.size()));
+    for (const slop::ConstraintGroup& group : structure_.constraints) {
+      rows = std::max(rows, static_cast<slop::Index>(group.lower.size()));
     }
-    map_ = talweg::CoordinateMap(
-        {state_, talweg::Euclidean(structure_.num_controls)}, rows);
+    map_ = slop::CoordinateMap(
+        {state_, slop::Euclidean(structure_.num_controls)}, rows);
     structure_.state = state_;
     if (structure_.next_state != nullptr) structure_.next_state = state_;
     values_.resize(rows);
     gradient_.resize(state_->point_size() + structure_.num_controls);
   }
 
-  const talweg::StageStructure& structure() const override {
-    return structure_;
-  }
+  const slop::StageStructure& structure() const override { return structure_; }
 
   void SetBounds(const CompiledOcp& ocp) {
     dynamic_cast<CompiledStage&>(*stage_).SetBounds(ocp);
-    const talweg::StageStructure& from = stage_->structure();
+    const slop::StageStructure& from = stage_->structure();
     structure_.x_lower = from.x_lower;
     structure_.x_upper = from.x_upper;
     structure_.u_lower = from.u_lower;
@@ -323,7 +319,7 @@ class ManifoldStage final : public talweg::Stage {
       gradient_ += jacobian.dense().transpose() * dynamics;
     }
     if (multipliers.constraints.size() > 0) {
-      const talweg::Index rows = multipliers.constraints.size();
+      const slop::Index rows = multipliers.constraints.size();
       MatrixRef jacobian = Cleared(rows);
       stage_->Constraints(at, values_.head(rows), &jacobian);
       gradient_ += jacobian.dense().transpose() * multipliers.constraints;
@@ -345,7 +341,7 @@ class ManifoldStage final : public talweg::Stage {
                        MatrixRef hessian) override {
     Move(at);
     MatrixRef by_coordinate = map_.Hessian();
-    const talweg::Index rows = weights.size();
+    const slop::Index rows = weights.size();
     MatrixRef jacobian = Cleared(rows);
     stage_->Residuals(at, values_.head(rows), &jacobian);
     gradient_.noalias() = jacobian.dense().transpose() * weights;
@@ -354,7 +350,7 @@ class ManifoldStage final : public talweg::Stage {
     map_.AddHessian(Eigen::VectorXd::Ones(1), hessian);
   }
 
-  std::unique_ptr<talweg::Stage> Clone() const override {
+  std::unique_ptr<slop::Stage> Clone() const override {
     return std::make_unique<ManifoldStage>(stage_->Clone(), state_);
   }
 
@@ -363,13 +359,13 @@ class ManifoldStage final : public talweg::Stage {
     map_.SetPoint(0, at.x);
     map_.SetPoint(1, at.u);
   }
-  MatrixRef Cleared(talweg::Index rows) {
+  MatrixRef Cleared(slop::Index rows) {
     MatrixRef out = map_.Jacobian(rows);
     out.dense().setZero();
     return out;
   }
   template <typename F>
-  void Convert(const StagePoint& at, talweg::Index rows, MatrixRef* jacobian,
+  void Convert(const StagePoint& at, slop::Index rows, MatrixRef* jacobian,
                const F& evaluate) {
     if (jacobian == nullptr) return evaluate(nullptr);
     Move(at);
@@ -378,28 +374,28 @@ class ManifoldStage final : public talweg::Stage {
     map_.ConvertJacobian(rows, *jacobian);
   }
 
-  std::unique_ptr<talweg::Stage> stage_;
-  talweg::StageStructure structure_;
-  std::shared_ptr<const talweg::Manifold> state_;
-  talweg::CoordinateMap map_;
+  std::unique_ptr<slop::Stage> stage_;
+  slop::StageStructure structure_;
+  std::shared_ptr<const slop::Manifold> state_;
+  slop::CoordinateMap map_;
   Eigen::VectorXd values_, gradient_, predicted_;
   Eigen::MatrixXd to_step_, steps_;
 };
 
 }  // namespace
 
-talweg::OcpProblem MakeOcpProblem(std::shared_ptr<const CompiledOcp> ocp,
-                                  std::shared_ptr<StageUsage> usage,
-                                  bool manifold) {
+slop::OcpProblem MakeOcpProblem(std::shared_ptr<const CompiledOcp> ocp,
+                                std::shared_ptr<StageUsage> usage,
+                                bool manifold) {
   if (usage == nullptr) usage = std::make_shared<StageUsage>();
   usage->counts.assign(ocp->horizon() + 1, {});
   const OcpProblemData& data = ocp->data();
   const int nx = ocp->stage(0).num_states;
   manifold = manifold && !ocp->quaternions().empty();
-  const std::shared_ptr<const talweg::Manifold> state =
+  const std::shared_ptr<const slop::Manifold> state =
       manifold ? StateManifold(*ocp) : nullptr;
-  talweg::OcpProblem problem(ToEigen(data.initial_state, nx));
-  std::vector<talweg::Index> free;
+  slop::OcpProblem problem(ToEigen(data.initial_state, nx));
+  std::vector<slop::Index> free;
   for (int i = 0; i < nx; ++i) {
     if (data.initial_free[i] != 0) free.push_back(i);
   }
@@ -407,7 +403,7 @@ talweg::OcpProblem MakeOcpProblem(std::shared_ptr<const CompiledOcp> ocp,
   problem.SetParameterBounds({ToEigen(data.p_lower, data.num_parameters),
                               ToEigen(data.p_upper, data.num_parameters)});
   for (int k = 0; k <= ocp->horizon(); ++k) {
-    std::unique_ptr<talweg::Stage> stage =
+    std::unique_ptr<slop::Stage> stage =
         std::make_unique<CompiledStage>(ocp, k, usage);
     if (manifold) {
       stage = std::make_unique<ManifoldStage>(std::move(stage), state);
@@ -448,7 +444,7 @@ bool HaveSameStructure(const CompiledOcp& a, const CompiledOcp& b) {
          same(p.p_lower, p.p_upper, q.p_lower, q.p_upper, p.num_parameters);
 }
 
-void UpdateStage(const CompiledOcp& ocp, int k, talweg::Stage* stage) {
+void UpdateStage(const CompiledOcp& ocp, int k, slop::Stage* stage) {
   if (auto* on_manifold = dynamic_cast<ManifoldStage*>(stage)) {
     on_manifold->SetBounds(ocp);
   } else {
@@ -456,10 +452,10 @@ void UpdateStage(const CompiledOcp& ocp, int k, talweg::Stage* stage) {
   }
 }
 
-talweg::Trajectory MakeGuess(const CompiledOcp& ocp,
-                             const talweg::OcpProblem& problem) {
+slop::Trajectory MakeGuess(const CompiledOcp& ocp,
+                           const slop::OcpProblem& problem) {
   const OcpProblemData& data = ocp.data();
-  talweg::Trajectory guess = problem.MakeTrajectory();
+  slop::Trajectory guess = problem.MakeTrajectory();
   for (int k = 0; k <= ocp.horizon(); ++k) {
     guess.state(k) =
         ToEigen(data.x_guess + ocp.x_offset(k), ocp.stage(k).num_states);
@@ -470,13 +466,13 @@ talweg::Trajectory MakeGuess(const CompiledOcp& ocp,
   return guess;
 }
 
-talweg::Trajectory MakePerturbedGuess(const SolverArgs& args,
-                                      std::shared_ptr<const CompiledOcp> ocp,
-                                      const talweg::OcpProblem& problem) {
+slop::Trajectory MakePerturbedGuess(const SolverArgs& args,
+                                    std::shared_ptr<const CompiledOcp> ocp,
+                                    const slop::OcpProblem& problem) {
   FlatOcp flat(std::move(ocp));
   PerturbFlat(args, &flat);
   const double* x = flat.x_start().data();
-  talweg::Trajectory guess = problem.MakeTrajectory();
+  slop::Trajectory guess = problem.MakeTrajectory();
   for (int k = 0; k <= flat.ocp().horizon(); ++k) {
     const StageFunctions& f = flat.ocp().stage(k);
     guess.state(k) = ToEigen(x + flat.state_offset(k), f.num_states);
@@ -492,11 +488,11 @@ namespace {
 // Fills in the multipliers of a problem with rotations. Every quaternion of
 // stage k + 1 has no bounds, so its stationarity gives the multipliers of the
 // gap that leads to it, from the last stage to the first.
-void RotationsToFlat(FlatOcp& flat, const talweg::OcpProblem& problem,
-                     const talweg::Trajectory& solution,
+void RotationsToFlat(FlatOcp& flat, const slop::OcpProblem& problem,
+                     const slop::Trajectory& solution,
                      std::vector<double>* lambda, std::vector<double>* z) {
   const CompiledOcp& ocp = flat.ocp();
-  const talweg::Manifold& state = *problem.stage(0).structure().state;
+  const slop::Manifold& state = *problem.stage(0).structure().state;
   const auto nx = static_cast<int>(state.point_size());
   const auto tangent = static_cast<int>(state.tangent_size());
   // The step of every coordinate, or -1 in a quaternion.
@@ -552,18 +548,18 @@ void RotationsToFlat(FlatOcp& flat, const talweg::OcpProblem& problem,
 
 }  // namespace
 
-void ToFlat(FlatOcp& flat, const talweg::OcpProblem& problem,
-            const talweg::Trajectory& solution, std::vector<double>* x,
+void ToFlat(FlatOcp& flat, const slop::OcpProblem& problem,
+            const slop::Trajectory& solution, std::vector<double>* x,
             std::vector<double>* lambda, std::vector<double>* z) {
-  // Variables have the same order. Rows too, but talweg's initial rows come
+  // Variables have the same order. Rows too, but slop's initial rows come
   // first where FlatOcp has fixed variables.
   const double missing = std::numeric_limits<double>::quiet_NaN();
-  const std::vector<talweg::Index>& fixed = problem.initial_fixed();
-  const auto num_initial = static_cast<talweg::Index>(fixed.size());
+  const std::vector<slop::Index>& fixed = problem.initial_fixed();
+  const auto num_initial = static_cast<slop::Index>(fixed.size());
   x->assign(solution.x.begin(), solution.x.end());
   lambda->assign(flat.num_constraints(), missing);
   z->assign(flat.num_variables(), missing);
-  const talweg::Index extra =
+  const slop::Index extra =
       problem.num_stages() *
       (problem.stage(0).structure().state->point_size() -
        problem.stage(0).structure().state->tangent_size());
@@ -582,7 +578,7 @@ void ToFlat(FlatOcp& flat, const talweg::OcpProblem& problem,
   std::copy(solution.lambda.begin() + num_initial, solution.lambda.end(),
             lambda->begin());
   std::copy(solution.z.begin(), solution.z.end(), z->begin());
-  for (talweg::Index i = 0; i < num_initial; ++i) {
+  for (slop::Index i = 0; i < num_initial; ++i) {
     (*z)[fixed[i]] += solution.lambda[i];
   }
 }

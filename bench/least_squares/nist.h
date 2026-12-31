@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "talweg/problem/nlp.h"
+#include "slop/problem/nlp.h"
 
 namespace bench {
 
@@ -23,7 +23,7 @@ struct NistProblem {
 std::vector<NistProblem> LoadNistProblems(const std::string& path);
 
 // minimize 1/2 * |model(b, x) - y|^2 over b, with exact derivatives.
-std::unique_ptr<talweg::Nlp> MakeNistNlp(const NistProblem& problem);
+std::unique_ptr<slop::Nlp> MakeNistNlp(const NistProblem& problem);
 
 // Of the digits of the certified parameters, how many the worst entry has
 // right. At most 11, the number of digits that NIST prints.

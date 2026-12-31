@@ -1,6 +1,6 @@
-# talweg
+# slop
 
-Talweg is a C++20 library, with Python bindings, for nonlinear programs, nonlinear
+slop (Shared Library for Optimization Problems) is a C++20 library, with Python bindings, for nonlinear programs, nonlinear
 least squares and optimal control.
 
 A method is a set of choices: how to form the Hessian, how to enforce each kind of
@@ -8,7 +8,7 @@ constraint, how to compute a step and when to accept it. A preset makes all of t
 and each can be changed by itself. The problem is described separately, and its
 structure decides which linear solver is used.
 
-Talweg builds on ideas from four solvers:
+Slop builds on ideas from four solvers:
 
 - [Uno](https://github.com/cvanaret/Uno): a method is a set of independent choices.
 - [FATROP](https://github.com/meco-group/fatrop): an interior-point method for control
@@ -64,11 +64,11 @@ with the same constraints. A problem can have both kinds of cost.
 | `ρ_i`, `w_i` | `loss`: `LeastSquares{.weight = w}` for `ρ(s) = s`, or `Huber`, `Cauchy`, `Tukey`, `CustomLoss` |
 
 Above a residual norm of `delta`, `Huber` grows like the norm instead of its square and
-`Tukey` stays constant. `Cauchy` grows like a logarithm. [loss.h](talweg/problem/loss.h)
+`Tukey` stays constant. `Cauchy` grows like a logarithm. [loss.h](slop/problem/loss.h)
 has the formulas.
 
 Cost functions, manifolds and whole problems written for Ceres can be used as they are
-([ceres.h](talweg/ceres/ceres.h)).
+([ceres.h](slop/ceres/ceres.h)).
 
 ### Optimal control
 
@@ -131,7 +131,7 @@ stages together are the problem
 length of a step, and half of it at `j = 0` and `j = M`. Constraints stop at `M - 1`
 because the point after it is the start of the next interval; at the end of the motion,
 only the last stage's constraints hold. Euler's and Radau's schemes use other points and
-weights ([phase.h](talweg/problem/phase.h)).
+weights ([phase.h](slop/problem/phase.h)).
 
 Only `x_k`, `u_k` and `p` are variables. The states inside an interval are computed from
 them, so more steps make the motion more accurate and check it at more points, but the
@@ -157,20 +157,20 @@ auto rate = [](auto&& x, auto&& u, auto&& dx) {
 };
 auto torque = [](auto&&, auto&& u, auto&& out) { out[0] = u[0]; };
 
-talweg::Phase swing(talweg::Euclidean(2), /*num_controls=*/1);
-swing.SetRate(talweg::Autodiff(2, rate));
-swing.AddResidual("torque", talweg::Autodiff(1, torque));
+slop::Phase swing(slop::Euclidean(2), /*num_controls=*/1);
+swing.SetRate(slop::Autodiff(2, rate));
+swing.AddResidual("torque", slop::Autodiff(1, torque));
 swing.SetControlBounds({.lower = -5.0, .upper = 5.0});
-talweg::StageBuilder goal(talweg::Euclidean(2), /*num_controls=*/0);
-goal.SetStateBounds(talweg::Equal(Eigen::Vector2d(M_PI, 0.0)));
+slop::StageBuilder goal(slop::Euclidean(2), /*num_controls=*/0);
+goal.SetStateBounds(slop::Equal(Eigen::Vector2d(M_PI, 0.0)));
 
-talweg::OcpProblem problem(/*initial_state=*/Eigen::Vector2d(0.0, 0.0));
+slop::OcpProblem problem(/*initial_state=*/Eigen::Vector2d(0.0, 0.0));
 swing.AddStages({.intervals = 50, .duration = 4.0, .steps = 2}, &problem);
 problem.AddStage(goal.Build());
 
-auto solver = talweg::Solver::Create(std::move(problem),
-                                     talweg::presets::InteriorPoint());
-solver->AddObserver(std::make_shared<talweg::ProgressPrinter>());
+auto solver =
+    slop::Solver::Create(std::move(problem), slop::presets::InteriorPoint());
+solver->AddObserver(std::make_shared<slop::ProgressPrinter>());
 auto result = solver->Solve(solver->MakeTrajectory());
 ```
 
@@ -202,7 +202,7 @@ cannot work and says why.
 | Has constraints, stages or both | `InteriorPoint` | Also for model predictive control with warm starts |
 | Is a sum of squares | `LevenbergMarquardt` | With or without constraints |
 | Has functions that cost far more than the linear algebra, and a good guess | `FilterSqp` | Often takes fewer iterations than `InteriorPoint`, each of them slower |
-| Has stages, and every iterate must obey the dynamics | `Ddp` | Simulates the controls of the guess first. iLQR and FDDP are [one line away](talweg/solver/presets.h) |
+| Has stages, and every iterate must obey the dynamics | `Ddp` | Simulates the controls of the guess first. iLQR and FDDP are [one line away](slop/solver/presets.h) |
 | Has its solution at a vertex, with as many active constraints as variables | `Slp`, `Slqp` | Need HiGHS |
 
 `ProximalAl` penalizes everything, the dynamics included. It solves fewer of our control
@@ -251,7 +251,7 @@ conditions at 1e-6. [visuals/make.py](visuals/make.py) solves them again.
 
 ## Build
 
-Talweg runs on macOS on Apple silicon and on Linux on x86-64 and ARM64. It needs CMake
+Slop runs on macOS on Apple silicon and on Linux on x86-64 and ARM64. It needs CMake
 3.28 and GCC 13 or Clang 18, or later.
 
 ```sh
@@ -266,25 +266,25 @@ cmake --install build/release --prefix <folder>
 ```
 
 The first build also downloads and compiles pinned versions of the other dependencies
-into `~/.cache/talweg`. HiGHS is optional; without it there are no `Slp` and `Slqp`.
+into `~/.cache/slop`. HiGHS is optional; without it there are no `Slp` and `Slqp`.
 
 In your own project:
 
 ```cmake
-find_package(talweg REQUIRED)  # With -DCMAKE_PREFIX_PATH=<folder>
-target_link_libraries(my_program PRIVATE talweg::talweg)
+find_package(slop REQUIRED)  # With -DCMAKE_PREFIX_PATH=<folder>
+target_link_libraries(my_program PRIVATE slop::slop)
 ```
 
 [examples/find_package](examples/find_package) is a complete one. A Release build uses
-every instruction of the machine it is built on; set `-DTALWEG_NATIVE=OFF` for others.
+every instruction of the machine it is built on; set `-DSLOP_NATIVE=OFF` for others.
 On x86-64 this flag also decides how Eigen aligns memory, so your code gets the same one
-from `talweg::talweg`, and a mismatch does not compile.
+from `slop::slop`, and a mismatch does not compile.
 
 The Python package needs Python 3.11 or later, numpy, nanobind 3.1 and, for functions
 as in the example, [CasADi](https://web.casadi.org):
 
 ```sh
-cmake --preset release -DTALWEG_PYTHON=ON -DPython_EXECUTABLE=$(which python3)
+cmake --preset release -DSLOP_PYTHON=ON -DPython_EXECUTABLE=$(which python3)
 cmake --build build/release
 PYTHONPATH=build/release/python python3 examples/python/pendulum.py
 ```
@@ -308,19 +308,19 @@ There is a `pyproject.toml`, but `pip install .` has not been tested yet.
 
 ## License
 
-Talweg is under the [MIT license](LICENSE). It uses Eigen (MPL-2.0), Abseil, METIS and
+Slop is under the [MIT license](LICENSE). It uses Eigen (MPL-2.0), Abseil, METIS and
 QDLDL (Apache-2.0), MUMPS (CeCILL-C), PIQP (BSD-2-Clause), DAQP and HiGHS (MIT) and the
-`Jet` type of Ceres (BSD-3-Clause). The adapters in `talweg/ceres` link Ceres itself.
+`Jet` type of Ceres (BSD-3-Clause). The adapters in `slop/ceres` link Ceres itself.
 Homebrew's build of it contains parts of SuiteSparse under the GPL, which then applies
 to your program too. The robots in the pictures have
 [licenses of their own](visuals/LICENCES.md).
 
-To cite talweg:
+To cite slop:
 
 ```bibtex
-@software{talweg,
+@software{slop,
   author = {Gallagher, Liam},
-  title = {talweg: nonlinear programming, least squares and optimal control},
+  title = {slop: nonlinear programming, least squares and optimal control},
   version = {0.1.0},
   year = {2026},
   url = {https://github.com/lgallagher0/talweg}
@@ -329,7 +329,7 @@ To cite talweg:
 
 ## How it was made
 
-Talweg was written entirely by Claude Opus 5.6 agents, directed by Liam Gallagher. It
+Slop was written entirely by Claude Opus 5.6 agents, directed by Liam Gallagher. It
 draws heavily on open-source solvers, above all those named at the top, and on the
 literature on numerical optimization and optimal control. Tests compare derivatives with
 finite differences and linear solvers with a dense reference, and a separate program

@@ -1,9 +1,9 @@
 """Reads the published solver logs into the common result format.
 
-  python3 bench/nlp/published.py   # writes ~/.cache/talweg/results/published.jsonl
+  python3 bench/nlp/published.py   # writes ~/.cache/slop/results/published.jsonl
 
 Source: github.com/cvanaret/nonlinear_optimization_solver_benchmark (MIT),
-cloned to ~/.cache/talweg/published. These runs used AMPL models, which differ
+cloned to ~/.cache/slop/published. These runs used AMPL models, which differ
 from the SIF ones for some problems. Their claims cannot be checked, so
 checked_status is null. Evaluation counts are the solvers' own.
 """
@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
 from common import results  # pylint: disable=wrong-import-position
 
-HOME = pathlib.Path(os.path.expanduser("~/.cache/talweg"))
+HOME = pathlib.Path(os.path.expanduser("~/.cache/slop"))
 LOGS = HOME / "published/nonlinear_optimization_solver_benchmark/CUTE"
 NUMBER = r"([-+0-9.eEdDinfa]+)"
 
