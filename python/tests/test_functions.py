@@ -73,6 +73,32 @@ class FunctionsTest(unittest.TestCase):
                       if e.function == "objective"], [("x[2]", 1.0, 3.0)])
     self.assertIn("finite differences", str(errors[0]))
 
+  def test_body_rate(self):
+    q, u = ca.SX.sym("q", 4), ca.SX.sym("u", 3)
+    state = slop.UnitQuaternion()
+    initial = np.array([0., 0., 0., 1.])
+    target = np.array([0.2, -0.4, 0.6])
+    rate = slop.Casadi(ca.Function("rate", [q, u], [u]))
+    stage = slop.StageBuilder(state, 3)
+    stage.SetDynamics(slop.Integrate(rate, 0.5, steps=2))
+    stage.AddCost("effort", slop.Casadi(ca.Function("effort", [q, u],
+                                                  [ca.dot(u, u)])))
+    goal = slop.StageBuilder(state, 0)
+    goal.AddConstraint("rotation", slop.Casadi(ca.Function("xyz", [q], [q[:3]])),
+                       slop.Equal(state.Integrate(initial, target)[:3]))
+    problem = slop.OcpProblem(initial)
+    problem.AddStages(stage.Build(), 2)
+    problem.AddStage(goal.Build())
+    guess = problem.MakeTrajectory()
+    for k in range(3):
+      guess.state(k)[:] = initial
+    self.assertEqual(slop.CheckDerivatives(problem, guess), [])
+    solver = slop.Solver.Create(problem, slop.presets.InteriorPoint())
+    result = solver.Solve(guess)
+    self.assertEqual(result.status, slop.SolveStatus.Converged)
+    for k in range(2):
+      np.testing.assert_allclose(result.solution.control(k), target, atol=1e-5)
+
   def test_manifold(self):
     # The orientation closest to two, in coordinates of quaternions.
     q = ca.SX.sym("q", 4)

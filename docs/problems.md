@@ -194,14 +194,22 @@ the dynamics, cost or number of controls changes over time.
 
 ### Manifolds
 
-All solver presets support manifold-valued states in discrete-time OCPs.
-Pass a [`Manifold`](../slop/problem/manifold.h) to `StageBuilder` and supply
-the transition with `SetDynamics`. `Autodiff` operates on point coordinates.
-slop expresses the resulting derivatives in tangent coordinates.
+All solver presets support manifold-valued states. Pass a
+[`Manifold`](../slop/problem/manifold.h) to `StageBuilder` or `Phase`.
+`Autodiff` operates on point coordinates. slop expresses the resulting
+derivatives in tangent coordinates.
 
-`UnitQuaternion()` uses Eigen coefficient order $(x,y,z,w)$ and body-frame
-increments. Use `Product` for composite states. The built-in continuous-time
-integrators currently require Euclidean states.
+A discrete transition returns a point. A continuous-time rate returns a
+tangent vector at the current point. For `UnitQuaternion()`, the state is
+$(x,y,z,w)$ in Eigen order and the rate is body angular velocity. For an
+angular acceleration model, use `Product({UnitQuaternion(), Euclidean(3)})`
+and `SetAcceleration`.
+
+Each integration step uses local coordinates around its starting point.
+Choose enough steps to stay within that chart, for example less than half
+a turn per step for rotations. The integrators propagate Jacobians. On
+manifolds, slop uses finite differences for Hessians of integrated dynamics,
+costs and constraints. Integrated residuals use Gauss–Newton.
 
 ### Specializing a stage
 

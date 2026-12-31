@@ -133,6 +133,44 @@ Values Evaluate(Stage& stage, const Eigen::VectorXd& x,
   return v;
 }
 
+TEST(PhaseTest, RotatingBody) {
+  const auto state = Product({UnitQuaternion(), Euclidean(3)});
+  Eigen::VectorXd initial(7);
+  initial << Eigen::Vector4d(0.1, 0.3, -0.2, 1.0).normalized(), 0.4, -0.2, 0.7;
+  for (Scheme scheme : {Scheme::kEuler, Scheme::kSemiImplicitEuler,
+                        Scheme::kRk4, Scheme::kRadau5}) {
+    SCOPED_TRACE(static_cast<int>(scheme));
+    Phase phase(state, 2, 2);
+    phase.SetAcceleration(
+        Autodiff(3, [](auto&& q, auto&& v, auto&& u, auto&& a) {
+          a[0] = u[0] - v[2] * v[1];
+          a[1] = q[3] * v[0] + u[1];
+          a[2] = q[2] - v[2];
+        }));
+    phase.AddCost("cost", Autodiff(1, kCost));
+    phase.AddResidual("tracking", Autodiff(2, kTracking));
+    phase.AddConstraint("limit", Autodiff(2, kLimit), {.upper = 1.0});
+    Eigen::VectorXd upper = Eigen::VectorXd::Constant(7, kInfinity);
+    upper[6] = 1.0;
+    phase.SetStateBounds({.upper = upper});
+    OcpProblem problem(initial);
+    phase.AddStages(
+        {.duration = StepLength::Parameter(0), .scheme = scheme, .steps = 2},
+        &problem);
+    problem.AddStage(StageBuilder(state, 0, 2).Build());
+    auto guess = problem.MakeTrajectory();
+    guess.state(0) = guess.state(1) = initial;
+    guess.control(0) << 0.2, -0.1;
+    guess.parameters() << 0.5, 0.3;
+    const auto errors = CheckDerivatives(problem, guess);
+    ASSERT_TRUE(errors.ok()) << errors.status();
+    EXPECT_TRUE(errors->empty()) << ToString(*errors);
+    const Values v = Evaluate(problem.stage(0), initial, guess.control(0),
+                              guess.parameters());
+    EXPECT_NEAR(v.next.head(4).norm(), 1, 1e-14);
+  }
+}
+
 // Everything that a stage of three steps contains, written out by hand.
 TEST(PhaseTest, CountsAtEveryStep) {
   OcpProblem problem = ProblemOf(Everything(false, LeastSquares{.weight = 0.5}),

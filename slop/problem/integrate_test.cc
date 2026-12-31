@@ -324,6 +324,68 @@ TEST(IntegrateTest, CheckDerivativesFindsNothing) {
   EXPECT_TRUE(errors->empty()) << ToString(*errors);
 }
 
+// q(t) = Rx(t) Ry(t) has body angular velocity (cos t, 1, sin t).
+TEST(IntegrateTest, ChangingRotationAxis) {
+  const auto state = Product({UnitQuaternion(), Euclidean(1)});
+  const Eigen::VectorXd initial = Eigen::VectorXd::Unit(5, 3);
+  const auto rate = Autodiff(4, [](auto&& x, auto&& u, auto&& dx) {
+    using std::cos, std::sin;
+    dx[0] = cos(x[4]);
+    dx[1] = u[0];
+    dx[2] = sin(x[4]);
+    dx[3] = u[0];
+  });
+  const Eigen::Vector2d u(1.0, 1.0);
+  const Eigen::VectorXd p;
+  const double c = std::cos(0.5), s = std::sin(0.5);
+  Eigen::VectorXd expected(5);
+  expected << c * s, c * s, s * s, c * c, 1.0;
+  for (Scheme scheme : {Scheme::kEuler, Scheme::kRk4, Scheme::kRadau5}) {
+    const auto error = [&](int steps) {
+      StageBuilder builder(state, 2);
+      builder.SetDynamics(
+          Integrate(rate, StepLength::Control(1), scheme, steps));
+      auto stage = builder.Build();
+      EXPECT_TRUE(stage->Validate().ok());
+      const StagePoint at{0, initial, u, p};
+      stage->NewPoint(at);
+      Eigen::VectorXd next(5);
+      Eigen::MatrixXd jacobian(4, 6);
+      MatrixRef ref = jacobian;
+      stage->Dynamics(at, next, &ref);
+      AllowEigenAllocation(false);
+      stage->Dynamics(at, next, &ref);
+      AllowEigenAllocation(true);
+      EXPECT_NEAR(jacobian(3, 5), 1.0, 1e-12);
+      EXPECT_NEAR(next.head(4).norm(), 1.0, 1e-14);
+      return (next - expected).norm();
+    };
+    const double ratio = error(4) / error(8);
+    const int order = scheme == Scheme::kEuler ? 1
+                      : scheme == Scheme::kRk4 ? 4
+                                               : 5;
+    EXPECT_NEAR(std::log2(ratio), order, 0.2);
+  }
+}
+
+TEST(IntegrateTest, SemiImplicitRotationUsesUpdatedVelocity) {
+  const auto state = Product({UnitQuaternion(), Euclidean(3)});
+  StageBuilder builder(state, 3);
+  builder.SetDynamics(IntegrateAcceleration(
+      Autodiff(3, [](auto&&, auto&&, auto&& u, auto&& a) { a = u; }), 0.5));
+  auto stage = builder.Build();
+  ASSERT_TRUE(stage->Validate().ok());
+  const Eigen::VectorXd initial = Eigen::VectorXd::Unit(7, 3), p;
+  const Eigen::Vector3d u(0.0, 0.0, 2.0);
+  const StagePoint at{0, initial, u, p};
+  stage->NewPoint(at);
+  Eigen::VectorXd next(7);
+  stage->Dynamics(at, next, nullptr);
+  EXPECT_NEAR(next[2], std::sin(0.25), 1e-14);
+  EXPECT_NEAR(next[3], std::cos(0.25), 1e-14);
+  EXPECT_DOUBLE_EQ(next[6], 1.0);
+}
+
 class NoJacobian final : public StageTerm {
  public:
   Index size() const override { return 4; }
@@ -354,12 +416,17 @@ TEST(IntegrateTest, MistakesAreReported) {
   EXPECT_NE(message(Integrate(rate, StepLength::Parameter(1)))
                 .find("parameter 1, but the stage has 1"),
             std::string::npos);
-  EXPECT_NE(message(Integrate(rate, 0.1), UnitQuaternion()).find("plain"),
+  EXPECT_NE(message(Integrate(rate, 0.1), UnitQuaternion()).find("size 3"),
             std::string::npos);
   EXPECT_NE(
       message(Integrate(std::make_shared<NoJacobian>(), 0.1, Scheme::kRadau5))
           .find("Jacobian"),
       std::string::npos);
+  const auto acceleration = Autodiff(3, [](auto&&, auto&&, auto&&, auto&&) {});
+  EXPECT_NE(message(IntegrateAcceleration(acceleration, 0.1),
+                    Product({Euclidean(3), UnitQuaternion()}))
+                .find("velocity"),
+            std::string::npos);
   EXPECT_NE(message(Integrate(nullptr, 0.1)).find("null"), std::string::npos);
 }
 

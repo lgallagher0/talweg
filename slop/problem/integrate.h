@@ -77,8 +77,9 @@ class StepLength {
 // The state after an interval of length h in which x' = rate(x, u) and u is
 // constant. The interval is divided into `steps` equal steps.
 //
-// Derivatives are exact if those of `rate` are: with Autodiff, or a StageTerm
-// that supplies them. The state has to be a plain vector. `rate` can read
+// Return a tangent vector at x. The integrator propagates rate Jacobians
+// and, for Euclidean states, Hessians. On a manifold the solver uses finite
+// differences for step Hessians. The rate can read
 // Shared values only with a single step of an Euler method, since the others
 // evaluate it between the stages as well.
 std::shared_ptr<const StageTerm> Integrate(
@@ -86,8 +87,9 @@ std::shared_ptr<const StageTerm> Integrate(
     Scheme scheme = Scheme::kRk4, int steps = 1);
 
 // The same for q'' = acceleration, with the state x = [q, v]. A StageTerm gets
-// this x. A function in Autodiff gets its halves: function(q, v, u, a) or
-// function(q, v, u, parameters, a).
+// this x. A function in Autodiff gets its parts: function(q, v, u, a) or
+// function(q, v, u, parameters, a). For a configuration Q with m tangent
+// coordinates, use Product({Q, Euclidean(m)}) and return m accelerations.
 std::shared_ptr<const StageTerm> IntegrateAcceleration(
     std::shared_ptr<const StageTerm> acceleration, StepLength h,
     Scheme scheme = Scheme::kSemiImplicitEuler, int steps = 1);
@@ -122,16 +124,16 @@ struct SplitState {
   void operator()(Vector<T>& x, Vector<T>& u, Out<T>& out) const
     requires(!kTakesParameters<T>)
   {
-    const Index n = x.size() / 2;
-    Vector<T> q(x.data(), n), v(x.data() + n, n);
+    const Index n = x.size() - out.size();
+    Vector<T> q(x.data(), n), v(x.data() + n, out.size());
     function(q, v, u, out);
   }
   template <typename T>
   void operator()(Vector<T>& x, Vector<T>& u, Vector<T>& p, Out<T>& out) const
     requires(kTakesParameters<T>)
   {
-    const Index n = x.size() / 2;
-    Vector<T> q(x.data(), n), v(x.data() + n, n);
+    const Index n = x.size() - out.size();
+    Vector<T> q(x.data(), n), v(x.data() + n, out.size());
     function(q, v, u, p, out);
   }
 

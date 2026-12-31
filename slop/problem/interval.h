@@ -24,6 +24,24 @@
 
 namespace slop {
 
+// Eigen's own solve() allocates for the permutation.
+template <typename Right, typename Out>
+void SolveIntervalSystem(const Eigen::PartialPivLU<Eigen::MatrixXd>& factors,
+                         const Right& right, Out&& solution) {
+  const auto& order = factors.permutationP().indices();
+  for (Index i = 0; i < right.rows(); ++i) {
+    solution.row(order[i]) = right.row(i);
+  }
+  const auto& lu = factors.matrixLU();
+  lu.triangularView<Eigen::UnitLower>().solveInPlace(solution);
+  lu.triangularView<Eigen::Upper>().solveInPlace(solution);
+}
+
+// Evaluate a term with state columns in tangent coordinates.
+void EvaluateTangent(const Manifold& state, const StageTerm& term,
+                     const StagePoint& at, const SharedValues& shared,
+                     VectorRef values, MatrixRef jacobian);
+
 class Interval {
  public:
   using Matrix = Eigen::Map<Eigen::MatrixXd>;
@@ -32,6 +50,17 @@ class Interval {
   Interval(std::shared_ptr<const StageTerm> rate, StepLength h, Scheme scheme,
            int steps, bool is_acceleration);
 
+  // Bind a copy of an integration term to its stage's state.
+  static std::shared_ptr<const StageTerm> Bind(
+      std::shared_ptr<const StageTerm> term,
+      std::shared_ptr<const Manifold> state);
+  void SetState(std::shared_ptr<const Manifold> state) {
+    if (state && !state->is_euclidean()) state_ = state;
+  }
+  bool has_hessian() const { return !state_ && rate_->has_hessian(); }
+  Index point_size() const {
+    return state_ ? state_->point_size() : state_size();
+  }
   Index state_size() const {
     return is_acceleration_ ? 2 * rate_->size() : rate_->size();
   }
@@ -54,9 +83,11 @@ class Interval {
     Pass(const Interval& interval, Index num_steps, bool with_derivatives,
          double* memory);
 
-    Vector Point(Index e) const { return {At(e), nx}; }
+    Vector Point(Index e) const { return {At(e), points_}; }
     Vector Rate(Index e) const { return {At(e) + nx, nx}; }
-    Matrix PointJacobian(Index e) const { return {At(e) + 2 * nx, nx, n}; }
+    Matrix PointJacobian(Index e) const {
+      return {At(e) + point_offset_, nx, n};
+    }
     Matrix RateJacobian(Index e) const { return {At(e) + (2 + n) * nx, nx, n}; }
     // Of the rate's function, by its own arguments.
     Matrix FunctionJacobian(Index e) const {
@@ -69,6 +100,8 @@ class Interval {
    private:
     double* At(Index e) const { return memory_ + e * block_; }
 
+    Index points_;
+    Index point_offset_;
     Index m_;
     Index block_;
     double* memory_;
@@ -130,6 +163,9 @@ class Interval {
   void DifferentiateStep(const StagePoint& at, Index first,
                          const Pass& pass) const;
 
+  void RunManifold(const StagePoint& at, SharedAt shared, bool differentiate,
+                   const Pass& pass) const;
+  std::shared_ptr<const Manifold> state_;
   std::shared_ptr<const StageTerm> rate_;
   StepLength h_;
   Scheme scheme_;

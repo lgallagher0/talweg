@@ -41,6 +41,18 @@ coordinates, the initial residual is `x₀ − initial_state` and each dynamics
 residual is `F(xₖ, uₖ) − xₖ₊₁`. For other states use the manifold's difference
 operation. These signs matter when importing multipliers or checking a warm start.
 
+### Continuous-time states
+
+For a step starting at $b$, [the integrator](../slop/problem/manifold_interval.cc)
+uses $d = \operatorname{Difference}(b,x)$ with initial value zero. Write $A$
+and $B$ for the Jacobians of the difference with respect to $b$ and $x$.
+The local rate is $B f(x,u)$, where $x = \operatorname{Integrate}(b,d)$.
+The same Runge–Kutta methods apply to this equation as to a Euclidean state.
+
+The local solve tracks dependence on the base point separately from its
+initial value. At each sample, solve $B \delta x = \delta d - A \delta b$ to
+recover the state Jacobian. Start a new chart at the next step.
+
 ## One iteration
 
 1. The evaluator computes values and derivatives at the current point.

@@ -112,19 +112,31 @@ class QuaternionManifold final : public Manifold {
 
   void DifferenceJacobians(const ConstVectorRef& from, const ConstVectorRef& to,
                            MatrixRef d_from, MatrixRef d_to) const override {
-    // The inverse of the right Jacobian of SO(3).
-    const Eigen::Vector3d d = Log(from, to);
-    const double angle = d.norm();
-    const double half = 0.5 * angle;
-    const double c =
-        angle < 1e-3
-            ? 1.0 / 12.0 + angle * angle / 720.0
-            : (1.0 - half * std::cos(half) / std::sin(half)) / (angle * angle);
-    const Eigen::Matrix3d skew = Skew(d);
-    const Eigen::Matrix3d inverse =
-        Eigen::Matrix3d::Identity() + 0.5 * skew + c * skew * skew;
+    const Eigen::Matrix3d inverse = InverseRight(Log(from, to));
     d_to.dense() = inverse;
     d_from.dense() = -inverse.transpose();
+  }
+
+  void DifferenceRateJacobians(const ConstVectorRef& from,
+                               const ConstVectorRef& to,
+                               const ConstVectorRef& velocity, MatrixRef d_from,
+                               MatrixRef d_to) const override {
+    const Eigen::Vector3d d = Log(from, to), v = velocity;
+    const double angle = d.norm();
+    const double c = Coefficient(angle);
+    // c'(angle) / angle, using the series near zero.
+    const double dc = angle < 1e-2
+                          ? 1.0 / 360.0 + angle * angle / 7560.0
+                          : (std::pow(0.5 * angle / std::sin(0.5 * angle), 2) -
+                             1.0 - c * angle * angle) /
+                                std::pow(angle, 4);
+    const Eigen::Vector3d cross = d.cross(v);
+    const Eigen::Matrix3d slope = -0.5 * Skew(v) -
+                                  c * (Skew(cross) + Skew(d) * Skew(v)) +
+                                  dc * d.cross(cross) * d.transpose();
+    const Eigen::Matrix3d inverse = InverseRight(d);
+    d_from.dense() = -slope * inverse.transpose();
+    d_to.dense() = slope * inverse;
   }
 
   void IntegrateJacobian(const ConstVectorRef& x,
@@ -153,6 +165,19 @@ class QuaternionManifold final : public Manifold {
         -x[1], x[0], x[3],   //
         -x[0], -x[1], -x[2];
     return m;
+  }
+
+  static double Coefficient(double angle) {
+    const double half = 0.5 * angle;
+    return angle < 1e-3 ? 1.0 / 12.0 + angle * angle / 720.0
+                        : (1.0 - half * std::cos(half) / std::sin(half)) /
+                              (angle * angle);
+  }
+
+  static Eigen::Matrix3d InverseRight(const Eigen::Vector3d& d) {
+    const Eigen::Matrix3d skew = Skew(d);
+    return Eigen::Matrix3d::Identity() + 0.5 * skew +
+           Coefficient(d.norm()) * skew * skew;
   }
 
   static Eigen::Vector3d Log(const ConstVectorRef& from,
@@ -219,6 +244,22 @@ class ProductManifold final : public Manifold {
     }
   }
 
+  void DifferenceRateJacobians(const ConstVectorRef& from,
+                               const ConstVectorRef& to,
+                               const ConstVectorRef& velocity, MatrixRef d_from,
+                               MatrixRef d_to) const override {
+    d_from.dense().setZero();
+    d_to.dense().setZero();
+    for (const Part& p : parts_) {
+      const Index n = p.manifold->tangent_size();
+      if (!p.manifold->is_euclidean() && n > 0)
+        p.manifold->DifferenceRateJacobians(p.Point(from), p.Point(to),
+                                            p.Step(velocity),
+                                            d_from.Block(p.step, p.step, n, n),
+                                            d_to.Block(p.step, p.step, n, n));
+    }
+  }
+
   std::optional<Index> FlatCoordinate(Index i) const override {
     return flat_[i];
   }
@@ -278,6 +319,33 @@ class ProductManifold final : public Manifold {
 };
 
 }  // namespace
+
+void Manifold::DifferenceRateJacobians(const ConstVectorRef& from,
+                                       const ConstVectorRef& to,
+                                       const ConstVectorRef& velocity,
+                                       MatrixRef d_from, MatrixRef d_to) const {
+  const Index n = tangent_size();
+  Eigen::VectorXd step = Eigen::VectorXd::Zero(n), moved(point_size());
+  Eigen::MatrixXd unused(n, n), plus(n, n), minus(n, n);
+  constexpr double h = 1e-5;
+  for (bool first : {true, false}) {
+    for (Index i = 0; i < n; ++i) {
+      const auto evaluate = [&](double delta, Eigen::MatrixXd& jacobian) {
+        step[i] = delta;
+        Integrate(first ? from : to, step, moved);
+        if (first)
+          DifferenceJacobians(moved, to, unused, jacobian);
+        else
+          DifferenceJacobians(from, moved, unused, jacobian);
+      };
+      evaluate(h, plus);
+      evaluate(-h, minus);
+      step[i] = 0;
+      (first ? d_from : d_to).dense().col(i) =
+          (plus - minus) * velocity / (2 * h);
+    }
+  }
+}
 
 void Manifold::IntegrateJacobian(const ConstVectorRef& x,
                                  MatrixRef jacobian) const {
