@@ -36,7 +36,7 @@
 <canvas id="view" tabindex="0" aria-label="3D trajectory. Drag or use the arrow keys to rotate the view."></canvas>
 <div id="text"><h1></h1><p id="caption"></p><p id="status"></p><p id="note"></p>
 <p id="licences"><a href="LICENCES.md">Model credits and licenses</a></p></div>
-<div id="controls">
+<div id="controls" hidden>
   <select id="scene" aria-label="Select a motion"></select>
   <button id="play">Pause</button>
   <label>Playback time <input id="time" type="range" min="0" max="1" step="0.001" value="0"></label>
@@ -266,16 +266,19 @@ class Arrow {
 }
 
 let show = null;  // The scene on display.
+let wanted;  // The motion that was asked for last.
 
 async function open(name) {
+  wanted = name;
   const data = await (await fetch(`motions/${name}.json`)).json();
+  const models = await Promise.all(data.models.map(loadRobot));
+  if (name !== wanted) return;
   const target = vector(data.camera.target);
   const distance = vector(data.camera.position).distanceTo(target);
   const scene = makeStage(target, 0.8 * distance);
   camera.position.set(...data.camera.position);
   orbit.target.copy(target);
   orbit.update();
-  const models = await Promise.all(data.models.map(loadRobot));
   const figures = models.map(m => new Figure(m, scene, false));
   const ghosts = data.iterates.length ? Array.from({ length: data.ghosts ?? GHOSTS }, () =>
     models.map(m => new Figure(m, scene, true))) : [];
@@ -398,6 +401,7 @@ async function play() {
   }
   $('scene').value = location.hash.slice(1) || NAMES[0];
   await open(embedded ? location.hash.slice(1) : $('scene').value);
+  $('controls').hidden = false;
   let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let s = 0, last = Infinity;
   $('play').textContent = playing ? 'Pause' : 'Play';
