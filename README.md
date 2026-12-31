@@ -21,7 +21,7 @@ exact second derivatives of the dynamics and share expensive calculations,
 such as forward kinematics, across costs and constraints at each knot.
 
 **Manifold states.** All solver presets support [manifold-valued states](docs/problems.md#manifolds)
-in discrete-time optimal control problems.
+in optimal control problems.
 
 **Start with tuned defaults.** We use a [benchmark suite](docs/benchmarks.md)
 spanning nonlinear programs, least squares and optimal control to tune
