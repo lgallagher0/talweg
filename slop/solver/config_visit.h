@@ -201,7 +201,8 @@ void Visit(S& s, V&& v) {
     static_assert(std::is_same_v<T, SolverConfig>);
     auto& [curvature, mechanism, acceptance, relaxation, step, subproblem,
            equalities, dynamics, inequalities, convexification, scaling,
-           tolerances, max_iterations, max_seconds, threads] = s;
+           tolerances, max_iterations, max_seconds, threads, feedback_gains] =
+        s;
     v("curvature", curvature);
     v("mechanism", mechanism);
     v("acceptance", acceptance);
@@ -217,6 +218,7 @@ void Visit(S& s, V&& v) {
     v("max_iterations", max_iterations);
     v("max_seconds", max_seconds);
     v("threads", threads);
+    v("feedback_gains", feedback_gains);
   }
 }
 

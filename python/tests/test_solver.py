@@ -63,6 +63,15 @@ class ResultTest(unittest.TestCase):
     self.assertLess(speed, -0.1)
     self.assertEqual(len(result.solution.initial_multipliers()), 1)
 
+  def test_leaves_out_gains(self):
+    config = slop.presets.InteriorPoint()
+    self.assertTrue(config.feedback_gains)
+    config.feedback_gains = False
+    solver = slop.Solver.Create(cart(), config)
+    result = solver.Solve(solver.MakeTrajectory())
+    self.assertEqual(result.status, slop.SolveStatus.Converged)
+    self.assertEqual(len(result.gains), 0)
+
   def test_reads_everything(self):
     solver = slop.Solver.Create(cart(), slop.presets.InteriorPoint())
     result = solver.Solve(solver.MakeTrajectory())

@@ -365,6 +365,9 @@ struct SolverConfig {
   // functions are called from several threads at once. Everything else runs on
   // the calling thread. Results are the same for every number, bit by bit.
   int threads = 1;
+  // Whether Riccati fills SolveResult::gains. Off, most solves save a last
+  // factorization. Solver::Feedback then returns the planned control.
+  bool feedback_gains = true;
 
   bool operator==(const SolverConfig&) const = default;
 };

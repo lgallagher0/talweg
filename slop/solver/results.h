@@ -59,7 +59,8 @@ struct SolveResult {
   // the guess", or which bounds contradict each other. Empty otherwise.
   std::string message;
   Trajectory solution;  // Variables and all multipliers.
-  // One per stage, nu x nx, by step coordinate. Only from Riccati.
+  // One per stage, nu x nx, by step coordinate. Only from Riccati, and
+  // only with SolverConfig::feedback_gains.
   std::vector<Eigen::MatrixXd> gains;
   // With the residuals' losses and soft penalties.
   double objective = std::numeric_limits<double>::quiet_NaN();

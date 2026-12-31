@@ -286,6 +286,9 @@ Use `SetLimits` to adjust the budget between solves. In C++, the overload
 the time limit between evaluations and between factorizations, so a single one
 can overrun it.
 
+If the controller does not use `result.gains`, set `config.feedback_gains` to
+false, which saves most solvers a factorization at the end of each solve.
+
 ## Moving horizon estimation
 
 The [C++](../examples/mhe.cc) and [Python](../examples/python/mhe.py)

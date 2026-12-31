@@ -131,7 +131,8 @@ void BindResultClasses(nb::module_& m) {
       .def_prop_ro(
           "gains", [](const Result& r) { return r.rest().gains; },
           "The feedback gains, one array of controls x states for each stage, "
-          "by step coordinate. Only from Riccati. Makes copies of all.")
+          "by step coordinate. Only from Riccati, and only with "
+          "config.feedback_gains. Makes copies of all.")
       .def_prop_ro("objective",
                    [](const Result& r) { return r.rest().objective; })
       .def_prop_ro("residuals",

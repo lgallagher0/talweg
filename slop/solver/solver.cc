@@ -671,7 +671,8 @@ void Solver::Impl::Export(SolveResult* result) {
   result->objective = state.current.values.objective / f_scale;
   result->residuals = state.residuals;
   const FeedbackGains* gains =
-      HaveGains(result->status) ? kkt_solver->gains() : nullptr;
+      config.feedback_gains && HaveGains(result->status) ? kkt_solver->gains()
+                                                         : nullptr;
   if (gains != nullptr) {
     result->gains = gains->state;
   } else {

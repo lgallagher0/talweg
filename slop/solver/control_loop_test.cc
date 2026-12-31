@@ -62,6 +62,13 @@ Solver MakeSolver(OcpProblem problem, const SolverConfig& config) {
   return *std::move(solver);
 }
 
+// Ends with a QP, so that gains take a factorization of their own.
+SolverConfig SqpByStages() {
+  SolverConfig config = presets::FilterSqp();
+  config.subproblem = QpSolver{.backend = QpBackendType::kInterior};
+  return config;
+}
+
 using Preset = SolverConfig (*)();
 class ControlLoopTest : public testing::TestWithParam<Preset> {};
 
@@ -102,6 +109,33 @@ TEST_P(ControlLoopTest, GainsAreTheDerivativeOfTheControl) {
   ASSERT_EQ(result.gains.size(), 21);
   EXPECT_TRUE(result.gains[0].isApprox(expected, 1e-2))
       << result.gains[0] << " but " << expected;
+}
+
+// Another solve would show it if the gains left something behind.
+TEST_P(ControlLoopTest, SolutionsDoNotDependOnGains) {
+  const Eigen::Vector2d start(0.1, 0.0);
+  SolverConfig config = GetParam()();
+  Solver with = MakeSolver(Pendulum(start), config);
+  config.feedback_gains = false;
+  Solver without = MakeSolver(Pendulum(start), config);
+  Trajectory guess = Pendulum(start).MakeTrajectory();
+  for (int solve = 0; solve < 2; ++solve) {
+    const SolveResult a = with.Solve(guess);
+    const SolveResult b = without.Solve(guess);
+    ASSERT_EQ(a.status, SolveStatus::kConverged);
+    EXPECT_EQ(b.status, a.status);
+    EXPECT_EQ(b.stats.iterations, a.stats.iterations);
+    EXPECT_EQ(b.solution.x, a.solution.x);
+    EXPECT_EQ(b.solution.lambda, a.solution.lambda);
+    EXPECT_EQ(b.solution.z, a.solution.z);
+    EXPECT_EQ(a.gains.size(), 21);
+    EXPECT_TRUE(b.gains.empty());
+    Eigen::VectorXd control(1);
+    const Eigen::Vector2d measured = start + Eigen::Vector2d(0.01, 0.0);
+    ASSERT_TRUE(without.Feedback(b, 0, measured, control).ok());
+    EXPECT_NEAR(control[0], b.solution.control(0)[0], 1e-6);
+    guess.x.array() += 0.01;
+  }
 }
 
 // Counts evaluations and not time, which other programs can stretch.
@@ -188,7 +222,8 @@ TEST_P(ControlLoopTest, AFewIterationsPerSampleKeepItUp) {
 
 INSTANTIATE_TEST_SUITE_P(Presets, ControlLoopTest,
                          testing::Values(presets::InteriorPoint,
-                                         presets::ProximalAl, presets::Ddp));
+                                         presets::ProximalAl, presets::Ddp,
+                                         SqpByStages));
 
 }  // namespace
 }  // namespace slop
