@@ -30,14 +30,20 @@
 ]
 #v(5pt)
 #pad(x: 20pt)[
-  *Abstract.* slop is a C++20 library for nonlinear programming, least squares and optimal control. Users assemble a solver by choosing how to approximate curvature, enforce constraints, compute a step and decide whether to accept it. For optimal control, several algorithms use the same Riccati recursion and parallel evaluation of trajectory stages. On control problems with matching final costs, FATROP took 1.26 times as long as slop and IPOPT took 2.41 times as long (geometric means). We had seen all the control problems during development.
+  *Abstract.* slop is a C++20 library for nonlinear programming, least squares and optimal control. A single trajectory model supports interior-point methods, sequential quadratic programming and differential dynamic programming. All three can exploit the same stage structure through Riccati recursion and parallel evaluation of costs, constraints and dynamics. Users can change how a solver approximates curvature, handles constraints or accepts a step while keeping the rest of the algorithm fixed. We compare these choices on trajectory optimization and model predictive control problems.
 ]
 #v(8pt)
 #grid(columns: (1fr, 284pt), gutter: 12pt, [
 = Composing a solver
-In a trajectory optimization problem, the dynamics link each state to the next. An interior-point method can exploit those links to solve its Newton system by Riccati recursion. Differential dynamic programming (DDP) uses the recursion to compute feedback gains for a nonlinear rollout.
+Three methods in slop exploit the links between successive states in a trajectory.
 
-slop separates the choice of algorithm from the structure of the problem. A preset fills in all six sectors of Figure 1. To try iterative LQR (iLQR), start with DDP and change one setting.
+Like #link("https://arxiv.org/pdf/2303.16746")[FATROP], slop’s interior-point method uses Riccati recursion to solve the Newton system.
+
+In sequential quadratic programming (SQP), slop can use the recursion inside the quadratic subproblem, as in #link("https://arxiv.org/pdf/1910.13753")[acados].
+
+In differential dynamic programming (DDP), slop and #link("https://simple-robotics.github.io/publications/proxddp-tro-2025/")[Aligator’s ProxDDP] use the backward pass to compute feedback gains for a nonlinear rollout.
+
+Each slop preset fills in the six sectors of Figure 1. To try iterative LQR (iLQR), change one DDP setting.
 
 #text(size: 8.5pt)[
 ```cpp
@@ -48,7 +54,7 @@ config.curvature = slop::GaussNewton{};
 
 The Gauss–Newton approximation drops the second derivatives of the dynamics and keeps the backward Riccati pass and the forward rollout.
 
-On the same 65 control problems, DDP solved 62 and iLQR solved 49. We also tried changing only how DDP applies the step. Adding the step directly to the trajectory in place of a nonlinear rollout reduced the count to 54.
+On 65 control problems, DDP solved 62 and iLQR solved 49. Keeping exact curvature and replacing the rollout with a linear step gave 54 solves.
 ], [
 #figure(image("pictures/wheel.svg",width:100%,alt:"The six settings of the DDP preset."), caption: [Green marks the DDP preset. Gray shows alternatives across all presets. A nonlinear rollout needs feedback gains from the Riccati pass. Inspired by #link("https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png")[Uno’s solver wheel] \[1\].])
 ])
@@ -142,9 +148,11 @@ On the Linux tuning set, the median small solve took 0.24 ms with InteriorPoint 
 On power grids, slop used up to 2.1 times as much memory as IPOPT. Both solved all 14 timed cases. We left the largest grid (78,484 buses) out of the timing runs.
 ][
 = Optimal control
-A control problem has one stage per time interval. Each stage links the current state and control to the next state. slop uses these links to solve for a trajectory, while IPOPT \[2\] treats the same equations as a general sparse system.
+Both slop’s InteriorPoint and FATROP exploit the stage structure. IPOPT \[2\] treats the same equations as a general sparse system.
 
-On the Mac, IPOPT solved all 25 control problems we set aside. InteriorPoint solved 23 and FATROP solved 22. On Linux the counts were 23, 24 and 23 respectively. A difference of one or two solves tells us little about which solver will work best on a new problem.
+Where final costs agreed, FATROP took 1.26 times as long as InteriorPoint (76 problems) and IPOPT took 2.41 times as long (81 problems). These are geometric means. We had seen all the problems during development.
+
+Of the 25 control problems set aside for testing, IPOPT solved 25 on the Mac, InteriorPoint 23 and FATROP 22. On Linux the counts were 23, 24 and 23 respectively.
 
 #plot(3, "Cold starts on AMD EPYC 9R14 (x86-64). FATROP finished sooner on 10 of 76 control problems and 2 of 10 robot problems where the final costs agreed.")
 
