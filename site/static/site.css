@@ -36,23 +36,21 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
 }
 #solver-explorer :is(#note, #dimensions, #availability, .key) { font-size: 14px; line-height: 1.45; }
 #solver-explorer :is(#availability, .key) { text-align: center; margin: 5px 0; }
-#solver-explorer .proposal:not([hidden]) {
+#solver-explorer .feedback:not([hidden]) {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px;
   background: var(--color-background-secondary); border-radius: 6px; font-size: 14px;
 }
-#solver-explorer #changes { flex: 1 1 240px; }
-#solver-explorer #changes ul { margin: 4px 0 0; padding-left: 20px; }
-#solver-explorer .proposal button { padding: 6px 10px; }
-#solver-explorer #apply { background: #096955; color: white; }
+#solver-explorer #explanation { flex: 1 1 240px; }
+#solver-explorer .feedback button { padding: 6px 10px; }
 #solver-explorer #solver-wheel .option { cursor: pointer; }
 #solver-explorer #solver-wheel .available path { fill: white; stroke: #99bdb3; }
 #solver-explorer #solver-wheel .available text { fill: #183d34; }
-#solver-explorer #solver-wheel .linked path { fill: #ffdfa0; }
-#solver-explorer #solver-wheel .linked text { fill: #563909; }
+#solver-explorer #solver-wheel .blocked path { fill: #ffdfa0; }
+#solver-explorer #solver-wheel .blocked text { fill: #563909; }
 #solver-explorer #solver-wheel .unavailable path { fill: #e3e6e7; }
 #solver-explorer #solver-wheel .unavailable text { fill: #626c72; }
-#solver-explorer #solver-wheel .unavailable { cursor: help; }
-#solver-explorer #solver-wheel .option:is(:hover, :focus-visible, .pending) path {
+#solver-explorer #solver-wheel :is(.blocked, .unavailable) { cursor: help; }
+#solver-explorer #solver-wheel .option:is(:hover, :focus-visible) path {
   stroke: #2059aa; stroke-width: 3px;
 }
 #solver-explorer pre { white-space: pre-wrap; overflow-wrap: anywhere; }

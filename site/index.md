@@ -17,8 +17,9 @@
 ## Composing an algorithm
 
 A solver step is one proposed change to the variables. In the pendulum
-example it updates the whole trajectory at once. Pick a preset, then select
-a wedge. Try **DDP** with **LM damping**, then try **Trust region**.
+example it updates the whole trajectory at once. Select **DDP**, then
+**Gauss–Newton**. That one change gives you **iLQR**. Compare the C++
+below the wheel with the iLQR preset.
 
 ```{raw} html
 <div id="solver-explorer">
@@ -53,11 +54,9 @@ a wedge. Try **DDP** with **LM damping**, then try **Trust region**.
     <div id="route"></div>
     <div id="availability"></div>
   </div>
-  <div class="key" hidden><span>Selected</span> <span>Available</span> <span>Needs other changes</span> <span>Unavailable</span></div>
-  <div class="proposal" hidden>
-    <div id="changes" aria-live="polite"></div>
-    <button type="button" id="apply" hidden>Apply changes</button>
-    <button type="button" id="cancel" hidden>Cancel</button>
+  <div class="key" hidden><span>Selected</span> <span>Available</span> <span>Blocked by settings</span> <span>Blocked by layout</span></div>
+  <div class="feedback" hidden>
+    <div id="explanation" aria-live="polite"></div>
     <button type="button" id="reset">Reset preset</button>
   </div>
 ```

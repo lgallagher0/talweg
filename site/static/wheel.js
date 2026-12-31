@@ -31,7 +31,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let variables = 3 * intervals + 2;
   let selected;
   let presetValues;
-  let pending;
   let override = '';
   const names = {Daqp: 'DAQP', Piqp: 'PIQP', Interior: 'Interior point',
                  Riccati: 'Riccati', Dense: 'Dense LDLᵀ', Mumps: 'Sparse LDLᵀ'};
@@ -74,20 +73,9 @@ document.addEventListener('DOMContentLoaded', () => {
     merit: 'MeritFunction', filter: 'Filter', funnel: 'Funnel',
     direct: 'Exact', barrier: 'Barrier', al: 'AugmentedLagrangian'
   };
-  const modes = {
-    exact: ['Exact', 'Exact', 'NoRelaxation'],
-    restore: ['Exact', 'Exact', 'Restoration'],
-    penalty: ['AugmentedLagrangian', 'Exact', 'NoRelaxation'],
-    proximal: ['AugmentedLagrangian', 'AugmentedLagrangian', 'NoRelaxation']
-  };
-  const hidden = ['equalities', 'dynamics', 'relaxation'];
   const options = [...root.querySelectorAll('[data-choice]')];
   const labels = Object.fromEntries(options.map(el => [el.dataset.choice, el.querySelector('text').textContent]));
   labels.qp = 'QP';
-  const modeNames = {
-    Exact: 'exact', AugmentedLagrangian: 'augmented Lagrangian',
-    NoRelaxation: 'none', Restoration: 'restoration'
-  };
   const unavailable = {
     riccati: 'Riccati needs stages.',
     rollout: 'A nonlinear rollout needs a staged control problem.',
@@ -95,50 +83,69 @@ document.addEventListener('DOMContentLoaded', () => {
     cholesky: 'Ordinary Cholesky cannot handle the exact dynamics of a staged problem.'
   };
 
-  const requirements = {
-    rollout: 'Rollout needs Riccati feedback, exact dynamics and merit acceptance.',
-    trust: 'Trust regions require a QP or LP with a linear step.',
-    damping: 'LM damping needs exact or Gauss–Newton curvature and a linear system.',
-    direct: 'Direct inequalities require a QP or LP.',
-    qp: 'A QP needs exact constraints and a linear step.',
-    lp: 'An LP needs exact constraints, a linear step and a trust region.',
-    lbfgs: 'L-BFGS couples stages, so Riccati cannot use it.',
-    zero: 'Zero curvature needs a trust region to bound the step.',
-    cholesky: 'Ordinary Cholesky needs penalized equalities in this example.'
-  };
+  // Only explain a rejection here. The CheckConfig table decides compatibility.
+  function reason(key) {
+    const [curvature, solver, step, , acceptance, , mode] = selected;
+    const constrained = solver === 'qp' || solver === 'lp';
+    const rollout = 'A nonlinear rollout needs feedback gains from Riccati.';
+    const direct = 'Direct inequalities need a QP or LP solver.';
+    const damping = 'LM damping needs Gauss–Newton or exact curvature.';
+    const coupling = 'L-BFGS couples stages. Riccati needs separate curvature blocks for each stage.';
+    switch (key) {
+      case 'bfgs': return damping;
+      case 'lbfgs': return solver === 'riccati' ? coupling : damping;
+      case 'zero': return 'With zero curvature, a trust region must bound the step.';
+      case 'riccati': return curvature === 'lbfgs' ? coupling : direct;
+      case 'ldl': return step === 'rollout' ? rollout : direct;
+      case 'cholesky': return constrained ? direct :
+          'Exact equalities give an indefinite system. Ordinary Cholesky needs a positive definite one.';
+      case 'qp': return 'A QP handles inequalities directly. Filter SQP starts with that setup.';
+      case 'lp': return 'An LP needs a trust region to bound the step.';
+      case 'rollout':
+        if (solver !== 'riccati') return rollout;
+        if (mode === 'proximal') return 'A rollout enforces the dynamics exactly. Proximal AL penalizes errors in the dynamics.';
+        return 'A nonlinear rollout uses a merit function to accept the step.';
+      case 'line': return solver === 'lp' ? 'An LP needs a trust region to bound the step.' :
+          'Zero curvature needs a trust region to bound the step.';
+      case 'trust': return 'Trust regions require a QP or LP. Try the Filter SQP preset.';
+      case 'damping': return constrained ? 'LM damping acts on a linear system. It cannot damp a QP or LP here.' : damping;
+      case 'filter':
+      case 'funnel':
+        if (step === 'rollout') return 'A nonlinear rollout uses a merit function to accept the step.';
+        return mode === 'restore' || mode === 'exact' ?
+            'A filter or funnel needs a way to restore feasibility after rejected steps.' :
+            'Penalized equalities need a merit function to judge the step.';
+      case 'al':
+        if (acceptance !== 'merit') return 'Penalized inequalities need a merit function to judge the step.';
+        if (!constrained) return 'Feasibility restoration cannot handle penalized inequalities here.';
+        // Fall through to the direct inequality rule.
+      case 'barrier': return 'QP and LP solvers handle inequalities directly.';
+      case 'direct': return direct;
+      default: return 'This setting is incompatible with the current configuration.';
+    }
+  }
 
   function base() {
     return current.choices.replace('auto', layout.value === 'ocp' ? 'riccati' : 'ldl').split(' ');
   }
 
-  function differences(from, to) {
-    const changes = [];
-    fields.forEach((field, i) => {
-      if (from[i] !== to[i]) changes.push(`${labels[from[i]]} → ${labels[to[i]]}`);
-    });
-    hidden.forEach((field, i) => {
-      const before = modes[from[6]][i];
-      const after = modes[to[6]][i];
-      if (before !== after) changes.push(`${field} → ${modeNames[after]}`);
-    });
-    return changes;
+  // Match all other fields, including the preset's off-wheel settings.
+  function alternative(key) {
+    const candidates = rows.filter(r => r.layouts.includes(layout.value) &&
+        r.values.slice(0, 6).includes(key));
+    if (!candidates.length) return {state: 'unavailable', hint: unavailable[key]};
+    if (selected.slice(0, 6).includes(key)) return {state: 'chosen', hint: labels[key] + ' is selected.'};
+    const match = candidates.find(r => r.values.every((v, i) => v === selected[i] || (i < 6 && v === key)));
+    if (match) return {state: 'available', values: match.values, hint: 'Use ' + labels[key]};
+    return {state: 'blocked', hint: reason(key)};
   }
 
-  // Pick the closest accepted combination. Prefer preserving visible settings
-  // when two proposals would change the same number of fields.
-  function propose(key) {
-    let best;
-    for (const {layouts, values} of rows) {
-      if (!layouts.includes(layout.value) || !values.slice(0, 6).includes(key)) continue;
-      const changes = differences(selected, values);
-      const score = 10 * changes.length + fields.filter((_, i) => selected[i] !== values[i]).length;
-      if (!best || score < best.score) best = {values, changes, score, key};
-    }
-    return best;
+  function edited() {
+    return !!override || selected.some((key, i) => key !== presetValues[i]);
   }
 
   function snippet() {
-    const lines = [`auto c = slop::presets::${current.preset}();`];
+    const lines = [`auto config = slop::presets::${current.preset}();`];
     const start = [...presetValues];
     if (current.name === 'iLQR') start[0] = 'exact';
     fields.forEach((field, i) => {
@@ -149,11 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const type = key === 'qp' ? 'QpBackendType' : 'LdlBackend';
         args = `.backend = slop::${type}::k${override}`;
       }
-      if (start[i] !== key || args) lines.push(`c.${field} = slop::${types[key]}{${args}};`);
-    });
-    hidden.forEach((field, i) => {
-      const type = modes[selected[6]][i];
-      if (modes[start[6]][i] !== type) lines.push(`c.${field} = slop::${type}{};`);
+      if (start[i] !== key || args) lines.push(`config.${field} = slop::${types[key]}{${args}};`);
     });
     return lines.join('\n');
   }
@@ -204,57 +207,38 @@ document.addEventListener('DOMContentLoaded', () => {
     return (qp ? 'QP → ' : '') + name + (override ? ' (override)' : ' (default)');
   }
 
-  function preview(message, proposal) {
-    pending = proposal;
-    find('#changes').textContent = message;
-    if (proposal) {
-      const list = document.createElement('ul');
-      for (const change of proposal.changes) {
-        const item = document.createElement('li');
-        item.textContent = change;
-        list.append(item);
-      }
-      find('#changes').append(list);
-    }
-    find('#apply').hidden = find('#cancel').hidden = !pending;
-    for (const el of options) el.classList.toggle('pending', el.dataset.choice === pending?.key);
-  }
-
-  function apply(proposal) {
-    if (selected[1] !== proposal.values[1]) override = '';
-    selected = proposal.values;
-    render(proposal.changes.join(' · '));
-  }
-
   function choose(key) {
-    const proposal = propose(key);
-    if (!proposal) return preview(unavailable[key]);
-    if (!proposal.changes.length) return preview(labels[key] + ' is already selected.');
-    if (proposal.changes.length === 1) return apply(proposal);
-    preview(requirements[key] || `Use ${labels[key]} with these changes?`, proposal);
-    find('#apply').focus();
+    const {values, hint} = alternative(key);
+    if (!values) {
+      find('#explanation').textContent = hint;
+      return;
+    }
+    if (selected[1] !== values[1]) override = '';
+    selected = values;
+    render(key === 'gn' && current.name === 'DDP' && selected[2] === 'rollout' ?
+        'Gauss–Newton drops second derivatives of the dynamics. This gives the iLQR curvature model.' :
+        labels[key] + ' selected.');
   }
 
   function render(message) {
     const ocp = layout.value === 'ocp';
     const n = updateSize(ocp);
     const route = updateSolver(n);
-    const custom = differences(presetValues, selected).length > 0 || !!override;
-    const name = custom ? 'Custom' : current.name;
+    const custom = edited();
+    // DDP and iLQR share a C++ preset. Other presets can differ in fields
+    // outside the wheel even when all six wedges match.
+    const match = !custom ? current : examples.find(e =>
+        !override && e.preset === current.preset && e.choices === selected.join(' '));
+    const name = match?.name || 'Custom';
     for (const e of examples) {
       e.button.disabled = e.preset === 'Ddp' && !ocp;
-      e.button.setAttribute('aria-pressed', !custom && e === current);
+      e.button.setAttribute('aria-pressed', e === match);
     }
     for (const el of options) {
       const key = el.dataset.choice;
-      const proposal = propose(key);
-      const count = proposal?.changes.length;
-      const state = !proposal ? 'unavailable' : count === 0 ? 'chosen' :
-          count === 1 ? 'available' : 'linked';
+      const {state, hint} = alternative(key);
       el.setAttribute('class', 'option ' + state);
       el.setAttribute('aria-pressed', state === 'chosen');
-      el.setAttribute('aria-disabled', !proposal);
-      const hint = !proposal ? unavailable[key] : count > 1 ? proposal.changes.join(', ') : labels[key];
       el.setAttribute('aria-label', labels[key] + (hint === labels[key] ? '' : '. ' + hint));
       el.querySelector('title').textContent = hint;
     }
@@ -268,9 +252,10 @@ document.addEventListener('DOMContentLoaded', () => {
     find('#reset').textContent = 'Reset to ' + current.name;
     find('#reset').disabled = !custom;
     find('pre').textContent = snippet();
-    find('#description').textContent = custom ? 'Changes from ' + current.name +
-        ' appear in the code above.' : current.text;
-    preview(message || 'Select a white wedge to switch, or an amber wedge to preview the changes.');
+    find('#description').textContent = match?.text || 'Changes from ' + current.name +
+        ' appear in the code above.';
+    find('#explanation').textContent = message ||
+        'Select a white wedge to switch. Select an amber or gray wedge to see why it’s unavailable.';
   }
 
   function reset(example, message) {
@@ -293,17 +278,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-  function finish(accept) {
-    const key = pending.key;
-    if (accept) apply(pending);
-    else preview('Kept the current settings.');
-    find(`[data-choice="${key}"]`).focus({preventScroll: true});
-  }
-  find('#apply').onclick = () => finish(true);
-  find('#cancel').onclick = () => finish(false);
-  root.addEventListener('keydown', e => {
-    if (pending && e.key === 'Escape') finish(false);
-  });
   find('#reset').onclick = () => reset(current);
   backend.onchange = () => {
     override = backend.value;
@@ -320,13 +294,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (layout.value !== 'ocp' && current.preset === 'Ddp') {
       reset(filter, 'Switched to Filter SQP because DDP and iLQR need stages.');
     } else {
-      const edited = override || differences(presetValues, selected).length;
       const fits = rows.some(r => r.layouts.includes(layout.value) && r.values.join() === selected.join());
-      if (edited && fits) {
+      if (edited() && fits) {
         presetValues = base();
         render('Kept your settings on the new layout.');
       } else {
-        reset(current, edited ? 'This combination needs the previous layout. Restored the preset.' :
+        reset(current, edited() ? 'This combination needs the previous layout. Restored the preset.' :
             'Using the preset defaults for this layout.');
       }
     }
@@ -335,5 +308,5 @@ document.addEventListener('DOMContentLoaded', () => {
   size.oninput = () => { if (size.checkValidity()) render('Size affects defaults, not compatibility.'); };
   size.onchange = () => { if (!size.checkValidity()) render(); };
   reset(current);
-  for (const selector of ['.model', '.solver-choice', '.key', '.proposal', 'pre']) find(selector).hidden = false;
+  for (const selector of ['.model', '.solver-choice', '.key', '.feedback', 'pre']) find(selector).hidden = false;
 });

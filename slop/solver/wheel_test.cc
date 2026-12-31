@@ -88,8 +88,7 @@ std::string WheelTable() {
   Expand(rows, &SolverConfig::acceptance, tests);
   Expand(rows, &SolverConfig::inequalities, inequalities);
 
-  // Include the four policies for the fields outside the wheel. Changing
-  // one of these fields also requires a preview.
+  // The wheel keeps the preset's equality, dynamics and relaxation settings.
   for (const auto& [keys, config] : rows) {
     for (const std::string mode : {"exact", "restore", "penalty", "proximal"}) {
       SolverConfig c = config;
