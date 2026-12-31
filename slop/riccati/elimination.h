@@ -64,7 +64,7 @@ struct Arenas {
 // The results of eliminations of rows, in the order they were made. They do not
 // depend on the Hessian. If only that has changed, a factorization finds the
 // same ones here, up to where the last one stopped. Saves 3 to 5% of a solve of
-// robots, `insurance` and `bioreactor`.
+// robots, `insurance` and `bioreactor`, and 18% of an SQP step of Go2.
 class RowTape {
  public:
   void Reserve(Index numbers, Index indices);

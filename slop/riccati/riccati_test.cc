@@ -585,57 +585,6 @@ TEST(RiccatiTest, ReusesItsMemory) {
   EXPECT_GT(ok, 50);
 }
 
-// Several factorizations with the same rows, some of which stop halfway, give
-// exactly what a new solver finds.
-TEST(RiccatiTest, KeepsWhatItDidToTheSameRows) {
-  RandomOcpOptions options;
-  options.num_stages = 8;
-  options.max_controls = 4;
-  options.max_constraints = 3;
-  options.max_parameters = 2;
-  options.row_kinds = kAllKinds;
-  options.state_only = 0.5;
-  options.regularized_dynamics = 0.1;
-  options.pinned = 0.05;
-  options.fixed_initial = 0.5;
-  options.zeros = 0.3;
-  int ok = 0, stopped = 0;
-  for (int seed = 0; seed < 300; ++seed) {
-    SCOPED_TRACE(seed);
-    options.next_state = static_cast<RandomOcpOptions::NextState>(seed % 3);
-    RandomOcp ocp(options, seed);
-    auto solver = MakeRiccati();
-    ASSERT_TRUE(solver->Analyze(ocp.system).ok());
-    const Index size = ocp.system.num_steps() + ocp.system.num_rows();
-    const Eigen::VectorXd diagonal = ocp.system.diagonal;
-    for (int pass = 0; pass < 8; ++pass) {
-      SCOPED_TRACE(pass);
-      ocp.system.same_rows = pass % 4 != 0;
-      if (pass == 4) ocp.jacobian.values() *= 1.5;
-      ocp.system.diagonal = diagonal;
-      ocp.system.diagonal[ocp.Integer(0, size) % diagonal.size()] +=
-          pass % 4 == 3 ? 1.0 : -ocp.Uniform(0.0, 10.0);
-      const FactorStatus status = solver->Factor(ocp.system).status;
-      const Eigen::MatrixXd rhs = ocp.RandomMatrix(size, 1);
-      Eigen::MatrixXd solution(size, 1), expected(size, 1);
-      auto fresh = MakeRiccati();
-      ASSERT_TRUE(fresh->Analyze(ocp.system).ok());
-      ocp.system.same_rows = false;
-      ASSERT_EQ(status, fresh->Factor(ocp.system).status);
-      if (status != FactorStatus::kOk) {
-        ++stopped;
-        continue;
-      }
-      ++ok;
-      solver->Solve(rhs, solution);
-      fresh->Solve(rhs, expected);
-      EXPECT_EQ(solution, expected);
-    }
-  }
-  EXPECT_GT(ok, 300);
-  EXPECT_GT(stopped, 300);
-}
-
 // The infeasibility test pins the initial state. Later systems do not.
 TEST(RiccatiTest, ForgetsPinnedVariables) {
   RandomOcp ocp(RandomOcpOptions(), 5);

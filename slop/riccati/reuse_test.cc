@@ -2,6 +2,7 @@
 // be the dense reference's, and each solution must solve the system.
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,13 @@ TEST(RiccatiReuseTest, AgreesWithTheDenseReference) {
           for (unsigned char& p : system.pinned) p = ocp.Chance(pins);
         }
       }
+      if (system.same_rows && ocp.Chance(0.5)) {
+        for (Index i = 0; i < m; ++i) {
+          if (system.kinds[i] == RowKind::kRegularized) {
+            system.d[i] = ocp.Uniform(0.1, 2.0);
+          }
+        }
+      }
       ocp.hessian.values() = hessian * ocp.Uniform(0.5, 2.0);
       system.diagonal = diagonal;
       if (ocp.Chance(0.4)) {
@@ -117,6 +125,76 @@ TEST(RiccatiReuseTest, AgreesWithTheDenseReference) {
   EXPECT_GT(ok, 200);
   EXPECT_GT(singular, 50);
   EXPECT_GT(wrong_inertia, 50);
+}
+
+// What is kept for the same rows gives the same bits as a new solver, whatever
+// D and the Hessian do. D also returns to what it was, and some factorizations
+// stop halfway.
+TEST(RiccatiReuseTest, KeepsRowsWhileDChanges) {
+  using Kinds = std::vector<RowKind>;
+  const Kinds kKinds[] = {
+      {RowKind::kExact},
+      {RowKind::kRegularized},
+      {RowKind::kExact, RowKind::kRegularized, RowKind::kInactive}};
+  int ok = 0, stopped = 0;
+  for (int seed = 0; seed < 360; ++seed) {
+    RandomOcpOptions options;
+    options.num_stages = 1 + seed % 8;
+    options.max_controls = 1 + seed % 4;
+    options.max_constraints = 3;
+    options.max_parameters = seed % 4;
+    options.row_kinds = kKinds[seed % 3];
+    options.state_only = 0.5;
+    options.regularized_dynamics = seed % 2 == 0 ? 0.0 : 0.3;
+    options.pinned = seed % 5 == 0 ? 0.1 : 0.0;
+    options.fixed_initial = seed % 7 == 0 ? -1.0 : 0.5;
+    options.next_state = static_cast<RandomOcpOptions::NextState>(seed / 3 % 3);
+    options.zeros = 0.3;
+    RandomOcp ocp(options, SeededRandom(seed)());
+    KktSystem& system = ocp.system;
+    for (Index i = 0; i < ocp.offsets->num_initial_rows; ++i) {
+      if (ocp.Chance(0.3)) system.kinds[i] = RowKind::kRegularized;
+    }
+    auto solver = MakeRiccati();
+    ASSERT_TRUE(solver->Analyze(system).ok());
+    const Index size = system.num_steps() + system.num_rows();
+    const Eigen::VectorXd diagonal = system.diagonal;
+    Eigen::VectorXd d[2] = {system.d, system.d};
+    for (Index i = 0; i < system.num_rows(); ++i) {
+      if (system.kinds[i] != RowKind::kRegularized) continue;
+      for (Eigen::VectorXd& v : d) v[i] = std::pow(10.0, ocp.Uniform(-6, 6));
+    }
+    for (int pass = 0; pass < 12; ++pass) {
+      SCOPED_TRACE("seed " + std::to_string(seed) + " pass " +
+                   std::to_string(pass));
+      system.same_rows = pass % 6 != 0;
+      if (pass == 6) ocp.jacobian.values() *= 1.5;
+      system.d = d[ocp.Integer(0, 1)];
+      system.diagonal = diagonal;
+      if (ocp.Chance(0.4)) {  // Stops at the last of these, if at all.
+        const int last = static_cast<int>(diagonal.size());
+        system.diagonal.tail(ocp.Integer(1, last)).array() -=
+            ocp.Uniform(0.0, 100.0);
+      }
+      const FactorStatus status = solver->Factor(system).status;
+      const Eigen::MatrixXd rhs = ocp.RandomMatrix(size, 1);
+      Eigen::MatrixXd solution(size, 1), expected(size, 1);
+      if (status == FactorStatus::kOk) solver->Solve(rhs, solution);
+      auto fresh = MakeRiccati();
+      ASSERT_TRUE(fresh->Analyze(system).ok());
+      system.same_rows = false;
+      ASSERT_EQ(status, fresh->Factor(system).status);
+      if (status != FactorStatus::kOk) {
+        ++stopped;
+        continue;
+      }
+      ++ok;
+      fresh->Solve(rhs, expected);
+      ASSERT_EQ(solution, expected);
+    }
+  }
+  EXPECT_GT(ok, 500);
+  EXPECT_GT(stopped, 300);
 }
 
 }  // namespace

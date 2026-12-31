@@ -167,6 +167,19 @@ TEST(RiccatiReviewTest, TerminalStatesFarFromTheirControls) {
       Eigen::MatrixXd expected(rhs.rows(), 1);
       ASSERT_TRUE((*ldl)->Solve(rhs, expected).accurate);
       EXPECT_LT((actual - expected).norm(), 1e-6 * expected.norm());
+
+      // More curvature needs no second try, which treats the rows differently.
+      // So nothing may be kept from that.
+      system.diagonal.setConstant(10.0);
+      system.same_rows = true;
+      ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
+      solver->Solve(rhs, actual);
+      system.same_rows = false;
+      auto fresh = MakeRiccati();
+      ASSERT_TRUE(fresh->Analyze(system).ok());
+      ASSERT_EQ(fresh->Factor(system).status, FactorStatus::kOk);
+      fresh->Solve(rhs, expected);
+      EXPECT_EQ(actual, expected);
     }
   }
 }

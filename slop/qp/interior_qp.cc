@@ -167,6 +167,7 @@ class InteriorQp final : public QpBackend {
     for (Index j = 0; j < n_; ++j) kkt_.pinned[j] = is_fixed_[j];
     kkt_.hessian = qp.hessian;
     kkt_.jacobian = qp.a;
+    kkt_.same_rows = false;
     scale_.setZero(m_);
     ForEachEntry(*qp.a, [&](Index i, Index, double value) {
       if (!qp.is_soft(i)) scale_[i] = std::max(scale_[i], std::abs(value));
@@ -292,6 +293,7 @@ class InteriorQp final : public QpBackend {
       for (RowKind& kind : kkt_.kinds) {
         if (kind == RowKind::kExact) kind = RowKind::kRegularized;
       }
+      kkt_.same_rows = false;
       status = FactorRows();
     }
     return status == FactorStatus::kOk;
@@ -306,7 +308,9 @@ class InteriorQp final : public QpBackend {
         if (!is_fixed_[j]) kkt_.d[i] += 1.0 / curvature_[j];
       }
     }
-    return solver_->Factor(kkt_).status;
+    const FactorStatus status = solver_->Factor(kkt_).status;
+    kkt_.same_rows = true;  // From one iteration to the next.
+    return status;
   }
 
   // Newton's step towards t * z = target, for all bounds.

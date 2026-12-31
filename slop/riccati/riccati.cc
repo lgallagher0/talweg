@@ -131,7 +131,6 @@ uint64_t RowsDigest(const KktSystem& system) {
   for (const double v : system.jacobian->values()) {
     add(std::bit_cast<uint64_t>(v));
   }
-  for (const double v : system.d) add(std::bit_cast<uint64_t>(v));
   for (const RowKind kind : system.kinds) add(static_cast<uint64_t>(kind));
   for (const unsigned char pinned : system.pinned) add(pinned);
   add(std::bit_cast<uint64_t>(system.dual_regularization));
@@ -229,6 +228,11 @@ class Riccati final : public KktSolver {
   Arenas arenas_;
   riccati::RowTape tape_;
   bool tape_relax_ = false;  // `relax` when the tape was started.
+  // Regularized dynamics scale the rows that are left over by D^1/2, and all
+  // stages before inherit them. Nothing else on the tape depends on D: other
+  // regularized rows never join the exact ones.
+  bool tape_has_d_ = false;
+  Eigen::VectorXd tape_d_;  // D of the last factorization.
 #ifndef NDEBUG
   uint64_t rows_digest_ = 0;  // Of the last complete factorization.
 #endif
@@ -369,6 +373,7 @@ absl::Status Riccati::Analyze(const KktSystem& system) {
   arenas_.vectors.Reserve(vectors);
   arenas_.indices.Reserve(indices);
   tape_.Reserve(taped_numbers, taped_indices);
+  tape_d_.resize(system.num_rows());
 
   m_.resize(std::max(max_n * max_n, max_plain));
   m2_.resize(max_n * max_n);
@@ -422,7 +427,8 @@ FactorResult Riccati::DoFactor(const KktSystem& system) {
   eigen_assert(!system.same_rows || digest == rows_digest_);
   rows_digest_ = digest;
 #endif
-  PivotStatus status = FactorAll(false, system.same_rows);
+  PivotStatus status = FactorAll(
+      false, system.same_rows && (!tape_has_d_ || tape_d_ == system.d));
   if (status == PivotStatus::kNotPositive && is_suspicious()) {
     // It may be roundoff. With J' D^-1 J added, the Hessian is positive
     // definite only if it is on the null space of the rows. But that term may
@@ -445,7 +451,10 @@ FactorResult Riccati::DoFactor(const KktSystem& system) {
 }
 
 PivotStatus Riccati::FactorStages(bool relax, bool same_rows) {
-  tape_.Rewind(same_rows && relax == tape_relax_);
+  const bool keep = same_rows && relax == tape_relax_;
+  tape_.Rewind(keep);
+  tape_has_d_ = keep && tape_has_d_;
+  tape_d_ = system_->d;
   tape_relax_ = relax_ = relax;
   measured_stage_ = -1;
   met_exact_rows_ = false;
@@ -1098,6 +1107,7 @@ PivotStatus Riccati::Smooth(Index k) {
   p_new.topLeftCorner(nx, nx) = p.leftCols(nx);
   p_new.bottomLeftCorner(np_, nx) = p.rightCols(np_).transpose();
   p_new.bottomRightCorner(np_, np_) = p_pp_;
+  if (ng > 0) tape_has_d_ = true;
   e.rightCols(nz) = g;
   e_size.rightCols(nz) = g_size;
   // Prefers rows with a large D: v = D^1/2 y is huge where it is small.

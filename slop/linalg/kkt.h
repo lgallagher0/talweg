@@ -75,8 +75,9 @@ struct KktSystem {
   double dual_regularization = 0.0;
 
   // A promise that since the last Factor() with the same solver, only hessian,
-  // low_rank and diagonal have changed. Riccati then keeps what it did to the
-  // rows, which saves time when a Hessian is shifted several times.
+  // low_rank, diagonal and d have changed. Riccati then keeps what it did to
+  // the rows, which saves time when a Hessian is shifted several times and in
+  // the iterations of a QP.
   bool same_rows = false;
 
   // Factor() may return kFailed instead of starting something that would

@@ -132,8 +132,10 @@ bool ShiftedQp::IsPositiveOnNullSpace(const QpProblem& qp, double shift) {
     kkt_.d[i] = 1e12;
   }
   FactorStatus status = kkt_solver_->Factor(kkt_).status;
+  kkt_.same_rows = true;
   if (status == FactorStatus::kSingular) {
     kkt_.dual_regularization = 1e-8;
+    kkt_.same_rows = false;
     status = kkt_solver_->Factor(kkt_).status;
   }
   return status == FactorStatus::kOk;
@@ -164,6 +166,7 @@ bool ShiftedQp::TryShift(const QpProblem& qp, double shift) {
 }
 
 bool ShiftedQp::IsConvex(const QpProblem& qp) {
+  kkt_.same_rows = false;
   if (!convex_matrix_) return TryShift(qp, 0.0);
   Load(qp);
   return IsPositive(kZeroCurvature * size_, 0.0) || TryShift(qp, 0.0);
@@ -176,6 +179,8 @@ bool ShiftedQp::Convexify(const QpProblem& qp) {
   constexpr double kPrecision = 4.0;
   shift_ = 0.0;
   weight_ = 0.0;
+  // Others have used the solver since the last QP. Only the shift changes here.
+  kkt_.same_rows = false;
   // Zero curvature is fine, since convex solvers regularize. sum_ stays without
   // this shift.
   if (convex_matrix_ && IsPositive(kZeroCurvature * size_, 0.0)) return true;
