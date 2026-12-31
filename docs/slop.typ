@@ -61,7 +61,7 @@ A robot arm’s tracking cost and clearance constraints both need the positions 
 Setting `config.threads` above one lets independent stages run concurrently. Each stage has its own cache. User callbacks must be safe to call in parallel. The backward Riccati pass runs on one thread. With 16 threads, the arm problem ran 2.2 times as fast and the humanoid 1.3 times as fast.
 ][
 == Choosing the time grid
-In a continuous-time model, each running stage holds one control constant over an interval. Users can take several integration steps within that interval. A finer integration grid improves the simulation without adding controls to the optimization problem.
+A robot can pass through an obstacle between control updates. slop can check clearance along the path while holding the control fixed. Section 3 shows how to choose where to check.
 
 == Reusing a solution
 In model predictive control and #link("https://github.com/lgallagher0/talweg/blob/745bf38/examples/mhe.cc")[moving horizon estimation], the time window advances with each new measurement. `ShiftHorizon` shifts the previous states, controls and multipliers to give the next solve a starting point. The solver can reuse its workspace while dimensions, sparsity and bound types stay fixed.
@@ -70,10 +70,10 @@ In model predictive control and #link("https://github.com/lgallagher0/talweg/blo
 #pagebreak()
 #pair[
 = Computing a step
-Each iteration evaluates derivatives and builds a local model. FilterSqp solves a quadratic program and checks cost and constraint violation. Differential dynamic programming (Ddp) simulates the dynamics as it tries a step.
+Each iteration builds a local model. FilterSqp solves a quadratic program. DDP simulates the dynamics as it tries a step.
 
 == Constraints
-Methods that solve directly for changes in variables $x$ and multipliers $lambda$ use the system
+A Newton step in variables $x$ and multipliers $lambda$ solves
 $ mat(H, J^top; J, -D) vec(Delta x, Delta lambda) = -vec(nabla_x L, h). $
 Here $H$ models curvature, $J$ is the constraint Jacobian, $L$ is the Lagrangian and $h$ contains the constraint residuals.
 
@@ -86,30 +86,35 @@ Each constraint contributes one diagonal entry to $D$. An exact constraint contr
 
 *Bundle adjustment and other block-sparse problems.* The Schur solver identifies small, mutually independent blocks from the derivative pattern. In bundle adjustment it eliminates 3D points and solves the smaller system for camera parameters. If a constraint links two points, slop retains enough variables to avoid eliminating them together.
 
-== Sampling a trajectory
-Over four seconds, 20 intervals give the controller a new input every 0.2 seconds. With five integration steps per interval, the integrator advances every 0.04 seconds. The default sampling rule checks constraints at each step.
+][
+= Optimal control transcription
+In multiple shooting, the optimizer chooses boundary states and a constant control for each interval. The predicted end state must match the next interval’s initial state.
 
-#figure(image("pictures/steps_inside_intervals.svg",width:100%,alt:"A path crosses an obstacle between control updates."),caption:[Checking intermediate states reveals a collision that the endpoints miss. The control grid stays fixed.])
+Supply a discrete transition with `StageBuilder`, or use `Phase` to integrate a rate or acceleration. Each phase has its own duration and interval spacing.
+
+== Controls, integration and sampling
+#figure(image("pictures/steps_inside_intervals.svg",width:100%,alt:"Two paths with the same three control intervals. Only the lower path checks clearance inside each interval."),caption:[Both paths use three controls. Checks at the circles miss the obstacle. The squares mark additional checks at states computed by the integrator.])
+
+Increase `intervals` to let the control change more often. Increase `steps` to refine the simulation with the control held fixed. By default (`points = 0`), slop checks constraints at every step. To sample costs and constraints less often, set `points` to a positive divisor of `steps`.
+
+== Integration schemes
+The default is RK4. Alternatives include Euler, semi-implicit Euler for mechanical systems and fifth-order Radau IIA for stiff dynamics. Radau solves for three collocation states inside each step. These add no optimization variables. By default, slop also samples costs and constraints there.
+]
+#v(2pt)
+#pair[
+#plot(1, "Single-thread time ratios. Above 1, slop was faster. Ticks show problems and dots show geometric means.")
+
 ][
 = Benchmark comparisons
-We timed solvers on an AMD EPYC 9R14 (x86-64) running Ubuntu 24.04 on AWS. We counted solutions and objective evaluations separately on an Apple M4.
+We timed solvers on AMD EPYC 9R14 (x86-64) on AWS. We counted solutions and objective evaluations separately on an Apple M4.
 
-#plot(1, "Single-thread times relative to slop on AMD EPYC 9R14 (x86-64). Above 1, slop was faster. Ticks show individual problems and dots show geometric means. Counts include only matching solutions.")
+IPOPT and FATROP ran against slop’s InteriorPoint preset. Aligator ran against InteriorPoint and ProximalAl on the same suite. Ceres ran against LevenbergMarquardt.
 
-We compared IPOPT and FATROP with slop’s InteriorPoint preset and Ceres with LevenbergMarquardt. Both Aligator rows use the same benchmark suite. The slop preset changes from InteriorPoint (12 matching costs) to ProximalAl (26).
+For constrained problems we paired solutions whose objectives differed by at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 9).
 
-The first three rows use tuning problems. We paired constrained solves when the objective difference was at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 8).
+The first three rows use tuning problems. On small nonlinear programs IPOPT took 8.62 times as long on average. On large programs the ratio fell to 1.02, with individual ratios from 0.2 to 7.
 
-
-== Reading the time ratios
-A ratio of two means that the other solver took twice as long as slop. Each problem contributes equally to the geometric mean, regardless of how long it took to solve.
-
-The largest difference came on small nonlinear programs. IPOPT took 8.62 times as long on average. On large programs the ratio fell to 1.02. The dots hide considerable variation. On individual large problems, the ratio ranged from 0.2 to 7.
-
-== Which runs count?
-The rows for a given problem family can cover different cases. On the robot benchmarks, slop matched IPOPT’s final cost on nine problems and FATROP’s on ten. Dividing the two ratios would compare different sets of trajectories.
-
-We report solution counts separately so that a solver gets credit for finding a solution even when another solver fails or converges to a different local minimum.
+Counts include only matching solutions. For example, slop matched IPOPT’s cost on nine robot problems and FATROP’s on ten.
 ]
 
 #pagebreak()
