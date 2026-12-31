@@ -170,12 +170,13 @@ at an early exit. Check the status and residuals before using a plan.
 Project commands again if applying the returned gains to a different state.
 
 This prototype requires a fully specified initial state, Euclidean states,
-no shared decision parameters and no fixed state bounds. Use an AL equality
-row for a terminal target. Keep the preset's line search without corrections,
-exact dynamics and no restoration. The [lane change](../examples/box_ddp.cc)
-combines input limits with a speed-dependent lateral acceleration limit.
-Run `tools/tw time box_ddp 201` to compare against ordinary DDP on the same
-starts. The argument sets the number of timed solves per case and method.
+no shared decision parameters and no equal bounds on the first state. Set a
+terminal target with equal state bounds or an AL equality row. Keep the preset's
+line search without corrections, exact dynamics and no restoration. The [lane
+change](../examples/box_ddp.cc) combines input limits with a speed-dependent
+lateral acceleration limit. Run `tools/tw time box_ddp 201` to compare against
+ordinary DDP on the same starts. The argument sets the number of timed solves
+per case and method.
 
 ### Step computation
 

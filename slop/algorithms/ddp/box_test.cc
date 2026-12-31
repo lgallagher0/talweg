@@ -1,3 +1,8 @@
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
 #include "gtest/gtest.h"
 #include "slop/core/allocation_test_util.h"
 #include "slop/problem/autodiff.h"
@@ -134,6 +139,77 @@ TEST(BoxDdp, ScalarRolloutAndGaps) {
       EXPECT_NEAR(result.solution.control_bound_multipliers(k)[0], 3., 1e-8);
     }
   }
+}
+
+// A cart goes from 0 to 1 and stops. The velocity at half time is given too.
+// Both targets are equal state bounds, or rows.
+TEST(BoxDdp, EqualBoundsOnLaterStates) {
+  constexpr int kSteps = 10;
+  constexpr double kLimit = 0.85;
+  std::vector<SolveResult> results;
+  for (bool rows : {false, true}) {
+    const auto running = [] {
+      StageBuilder stage(Euclidean(2), 1);
+      stage.SetDynamics(Autodiff(2, [](auto&& x, auto&& u, auto&& y) {
+        y[0] = x[0] + 0.25 * x[1];
+        y[1] = x[1] + 0.25 * u[0];
+      }));
+      stage.SetControlBounds({.lower = -kLimit, .upper = kLimit});
+      stage.AddResidual("effort", Autodiff(1, [](auto&&, auto&& u, auto&& y) {
+                          y[0] = u[0];
+                        }));
+      return stage;
+    };
+    StageBuilder middle = running(), goal(Euclidean(2), 0);
+    if (rows) {
+      middle.AddConstraint(
+          "speed",
+          Autodiff(1, [](auto&& x, auto&&, auto&& y) { y[0] = x[1] - 0.9; }),
+          Equal(0.));
+      goal.AddConstraint("goal",
+                         Autodiff(2,
+                                  [](auto&& x, auto&&, auto&& y) {
+                                    y[0] = x[0] - 1.;
+                                    y[1] = x[1];
+                                  }),
+                         Equal(0.));
+    } else {
+      middle.SetStateBounds({.lower = Eigen::Vector2d(-kInfinity, 0.9),
+                             .upper = Eigen::Vector2d(kInfinity, 0.9)});
+      goal.SetStateBounds(Equal(Eigen::Vector2d(1., 0.)));
+    }
+    OcpProblem p(Eigen::VectorXd::Zero(2));
+    p.AddStages(*running().Build(), kSteps / 2);
+    p.AddStages(*middle.Build(), 1);
+    p.AddStages(*running().Build(), kSteps / 2 - 1);
+    p.AddStages(*goal.Build(), 1);
+    auto solver = Solver::Create(std::move(p), Box());
+    ASSERT_TRUE(solver.ok()) << solver.status();
+    results.push_back(solver->Solve(solver->MakeTrajectory()));
+    const SolveResult& result = results.back();
+    ASSERT_EQ(result.status, SolveStatus::kConverged);
+    double largest = 0.;
+    for (int k = 0; k < kSteps; ++k) {
+      largest = std::max(largest, std::abs(result.solution.control(k)[0]));
+    }
+    EXPECT_EQ(largest, kLimit);  // Active, and never beyond.
+    EXPECT_NEAR(result.solution.state(kSteps / 2)[1], 0.9, 1e-5);
+    EXPECT_NEAR(result.solution.state(kSteps)[0], 1., 1e-5);
+    EXPECT_NEAR(result.solution.state(kSteps)[1], 0., 1e-5);
+  }
+  EXPECT_NEAR(results[0].objective, results[1].objective, 1e-4);
+  EXPECT_TRUE(results[0].solution.x.isApprox(results[1].solution.x, 1e-4));
+}
+
+TEST(BoxDdp, RejectEqualBoundsOnTheFirstState) {
+  StageBuilder stage(Euclidean(1), 1);
+  stage.AddResidual(
+      "effort", Autodiff(1, [](auto&&, auto&& u, auto&& y) { y[0] = u[0]; }));
+  stage.SetControlBounds({.upper = 1.});
+  stage.SetStateBounds(Equal(0.));
+  OcpProblem p(Eigen::VectorXd::Zero(1));
+  p.AddStages(*stage.Build(), 1);
+  EXPECT_FALSE(Solver::Create(std::move(p), Box()).ok());
 }
 
 TEST(BoxDdp, RejectBarrier) {

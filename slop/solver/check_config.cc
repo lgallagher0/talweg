@@ -87,9 +87,12 @@ ProblemTraits GetTraits(const OcpProblem& problem) {
   };
   for (Index k = 0; k < problem.num_stages(); ++k) {
     const StageStructure& s = problem.stage(k).structure();
-    traits.box_compatible &= s.state->is_euclidean() &&
-                             (s.x_lower.size() == 0 || s.x_upper.size() == 0 ||
-                              !(s.x_lower.array() == s.x_upper.array()).any());
+    // Equal bounds fix entries of the first state, which the box sweep does not
+    // know about. On later states they are part of the augmented Lagrangian.
+    const bool fixes_first =
+        k == 0 && s.x_lower.size() > 0 && s.x_upper.size() > 0 &&
+        (s.x_lower.array() == s.x_upper.array()).any();
+    traits.box_compatible &= s.state->is_euclidean() && !fixes_first;
     for (const ConstraintGroup& group : s.constraints) {
       traits.groups.push_back(group.name);
       for (Index i = 0; i < group.lower.size(); ++i) {
