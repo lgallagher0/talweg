@@ -216,40 +216,14 @@ has its own copy of the cached data. For continuous dynamics use
 
 ### Dynamics derivatives
 
-With a templated transition function, `stage.SetDynamics(slop::Autodiff(nx, transition))`
-provides both the Jacobian and second derivatives. Here `nx` is the number
-of stored coordinates in the next state. For continuous models, wrap the
-rate function with `Autodiff` as in the [pendulum](../examples/pendulum.cc).
-The integrator propagates the derivatives through its steps.
+`Autodiff` supplies first and second derivatives for discrete transitions
+and continuous rates. The built-in integrators propagate both through
+each step.
 
-For Euclidean states, the solver needs the Hessian of the dynamics
-weighted by the current multipliers. With stage variables
-$x_k,u_k,p$ collected in $v$ and dynamics multipliers $\lambda$, the
-contribution is
-
-```math
- \nabla_v^2 (\lambda^\top F_k(v))
-   = \sum_i \lambda_i\,\nabla_v^2 F_{k,i}(v).
-```
-
-The result is one symmetric matrix per stage. Its dimension is the sum
-of the state tangent dimension, control dimension and parameter count.
-slop uses the lower triangle of a dense block. The full trajectory retains
-its [block-sparse structure](../slop/core/stored_matrix.h).
-[Autodiff](../slop/problem/autodiff.h) accumulates the weighted entries
-directly, so you never need to store a three-dimensional tensor.
-
-A custom [`StageTerm`](../slop/problem/terms.h) can compute this weighted
-sum directly. Override `has_hessian()` to return true and add the lower
-triangle in `AddHessian`. For a complete custom stage, implement
-[`Stage::LagrangianHessian`](../slop/problem/stage.h) to combine the cost,
-dynamics and constraint contributions. An empty multiplier vector means
-the solver does not need that contribution.
-
-Use `Stage::NewPoint` to update a custom cache and `Stage::StepAccepted`
-to record accepted changes. To investigate rejected trials or inspect
-a quadratic subproblem, attach an [observer](methods.md#observers) to the
-solver. Its callbacks work across presets.
+For dynamics and other nonlinear constraints, slop accumulates the
+multiplier-weighted Hessian $\sum_i \lambda_i \nabla^2 c_i$ in a dense
+block per stage. The full trajectory remains block sparse. Custom terms
+add the lower triangle in [`StageTerm::AddHessian`](../slop/problem/terms.h).
 
 ### Initial guesses
 
