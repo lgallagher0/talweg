@@ -42,6 +42,10 @@ Filter SQP with DDP on the staged problem.
     </label>
   </div>
   <div class="algorithms" role="group" aria-label="Algorithm"></div>
+  <div id="rollout-options" hidden>
+    <label><input type="checkbox" id="gradual"> Close gaps gradually (FDDP)</label>
+    <label><input type="checkbox" id="boxes"> Hard control bounds (Box-DDP)</label>
+  </div>
   <div aria-live="polite">
     <div id="route"></div>
     <div id="note"></div>
@@ -58,7 +62,7 @@ Filter SQP with DDP on the staged problem.
 </div>
 ```
 
-[Step computation](guide/methods.md#step-computation) ·
+[DDP variants](guide/methods.md#ddp-variants) · [Step computation](guide/methods.md#step-computation) ·
 [Wheel inspired by Uno](https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png)
 
 ```{dropdown} How a solve works

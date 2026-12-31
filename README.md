@@ -78,7 +78,7 @@ auto config = slop::presets::Ddp();
 config.curvature = slop::GaussNewton{};
 ```
 
-[How a solve works](docs/internals.md) · [Wheel inspired by Uno](https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png)
+[DDP variants](docs/methods.md#ddp-variants) · [How a solve works](docs/internals.md) · [Wheel inspired by Uno](https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png)
 
 The optimal control algorithms draw on [FATROP](https://github.com/meco-group/fatrop),
 [acados](https://docs.acados.org/) and
