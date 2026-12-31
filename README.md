@@ -59,7 +59,7 @@ large general problems and power flow it is about even with IPOPT. acados is two
 to four times as fast at one SQP step per control sample, and Ceres is faster on
 pose graphs on a sphere.
 See [more results](docs/benchmarks.md#how-slop-compares) and the
-[draft paper](docs/slop.pdf).
+[paper](docs/slop.pdf).
 
 ![Time of IPOPT, FATROP, acados, Aligator and Ceres divided by the time of slop](docs/pictures/ratios.svg)
 
