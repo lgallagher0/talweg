@@ -1,18 +1,26 @@
 # Examples
 
-Each program is complete, prints its result and is run by every `tools/tw check`.
-`tools/tw run example_nlp` builds and runs the first one.
+Follow the [build instructions](../README.md#build) first. Run these commands
+from the repository root. For Python, activate the environment and set
+`PYTHONPATH` as shown in the build instructions.
 
-| Program | What it shows |
-| --- | --- |
-| [pendulum.cc](pendulum.cc) | Optimal control in continuous time. Its core is in the [README](../README.md) |
-| [nlp.cc](nlp.cc) | A small nonlinear program with bounds and constraints, derivatives by automatic differentiation |
-| [swing_up.cc](swing_up.cc) | Optimal control of a pendulum by three methods, with one line changed |
-| [continuous_time.cc](continuous_time.cc) | The pendulum from an equation of motion, a cost per second and a limit at all times, on three grids |
-| [mpc.cc](mpc.cc) | Model predictive control: measure, solve from the last plan, apply, shift |
-| [robust_fit.cc](robust_fit.cc) | Least squares with a robust loss and a constraint |
-| [observer.cc](observer.cc) | An observer of your own that collects data for a plot |
-| [find_package](find_package) | `pendulum.cc` as a project of its own that uses an installed slop |
+```sh
+cmake --build build/release --target example_nlp
+./build/release/examples/example_nlp
+python examples/python/nlp.py
+```
 
-[python](python) has `pendulum`, `nlp`, `robust_fit`, `continuous_time` and `mpc` in Python.
-They print the same numbers, which `tools/tw test python -p python` checks.
+Replace `nlp` with another example name to run it.
+
+| Example | What to look for | Source |
+| --- | --- | --- |
+| `nlp` | A four-variable objective with a product constraint and a fixed squared norm | [C++](nlp.cc) · [Python](python/nlp.py) |
+| `robust_fit` | The effect of a Huber loss on two outliers | [C++](robust_fit.cc) · [Python](python/robust_fit.py) |
+| `pendulum` | A terminal angle and speed enforced after four seconds | [C++](pendulum.cc) · [Python](python/pendulum.py) |
+| `continuous_time` | How the integration scheme and control grid affect a motion | [C++](continuous_time.cc) · [Python](python/continuous_time.py) |
+| `mpc` | Replanning from a measured state while reusing the previous trajectory | [C++](mpc.cc) · [Python](python/mpc.py) |
+| `swing_up` | Three solvers applied to the same control problem | [C++](swing_up.cc) |
+| `observer` | Recording cost and distance to the solution at every iteration | [C++](observer.cc) |
+
+The [standalone CMake project](find_package) shows how to link an application
+against an installed copy of slop.

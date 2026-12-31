@@ -1,57 +1,42 @@
 # slop
 
-```{include} ../README.md
-:start-after: "# slop"
-:end-before: "Documentation:"
-```
+**Shared Library for Optimization Problems**
+
+slop solves nonlinear programs, nonlinear least squares problems and optimal
+control problems in C++ and Python.
+
+[Build slop and run your first example](getting_started.md)
 
 ```{raw} html
-<a class="viewer" data-auto href="visuals/index.html#go2_jump"><img src="_static/posters/go2_jump.jpg" width="1280" height="720" alt="A robot with four legs in the middle of a jump"></a>
+<a class="viewer" data-auto href="visuals/index.html#go2_jump"><img src="_static/posters/go2_jump.jpg" width="1280" height="720" alt="Go2 jumping forward with ground reaction forces marked at its feet"></a>
 ```
 
-A jump of 25 cm by a quadruped, planned by slop with whole-body dynamics and limited
-torques. The arrows are the forces of the ground. Six more motions are in the
-[gallery](gallery.md). The robot is a Unitree Go2; its model has a
-[license of its own](gallery.md#models-and-licenses).
+The Go2 robot jumps forward 25 cm. Given the contact schedule, slop computes
+the joint torques and ground forces that produce the jump.
+[Explore the motion gallery](gallery.md).
 
-## A small program
+## What are you solving?
 
-A pendulum swings up with a motor that is too weak to lift it directly:
+| Problem | Example |
+| --- | --- |
+| [Nonlinear program](guide/problems.md#nonlinear-programs) | Minimize a polynomial on a sphere with bounds on each variable. |
+| [Least squares](guide/problems.md#least-squares) | Fit an exponential curve to noisy measurements with two outliers. |
+| [Optimal control](guide/problems.md#optimal-control) | Swing a pendulum upright with a limit on motor torque. |
 
-```{literalinclude} ../examples/pendulum.cc
-:language: cpp
-:start-at: "// A pendulum."
-:end-at: "solver->Solve"
-:dedent: 2
-```
-
-[Getting started](getting_started.md) builds and runs it, in C++ and in Python, and
-explains its output.
-
-## Contents
-
-- [Getting started](getting_started.md): build, install, a first program.
-- [Overview](overview.md): the problems that slop solves, as formulas with the calls
-  that state them, and which method to start with.
-- [Stating problems](guide/problems.md): functions, derivatives, structure, guesses.
-- [Methods](guide/methods.md): how to change one, warm starts, when a solve ends, what to
-  do when it fails.
-- [Benchmarks](guide/benchmarks.md): comparisons with IPOPT, Uno, FATROP, acados,
-  Aligator and Ceres.
-- [Internals](guide/internals.md): how the solver is built, and why.
-- [Gallery](gallery.md): seven motions in 3D.
-- [Limits and license](about.md).
+The [solver guide](guide/methods.md) explains how to choose an algorithm,
+check convergence and reuse a solution when the inputs change.
 
 ```{toctree}
 :hidden:
 
 getting_started
 overview
+gallery
 ```
 
 ```{toctree}
 :hidden:
-:caption: Guide
+:caption: Guides
 
 guide/problems
 guide/methods
@@ -61,9 +46,8 @@ guide/internals
 
 ```{toctree}
 :hidden:
-:caption: More
+:caption: Project
 
-gallery
 about
 Source on GitHub <https://github.com/lgallagher0/talweg>
 ```

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Motions planned by slop</title>
+<title>slop | Interactive motion gallery</title>
 <style>
   html, body { margin: 0; height: 100%; }
   body { background: #dde3e9; color: #1c2733; overflow: hidden;
@@ -33,14 +33,14 @@
 </script>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="The motion in 3D. Arrow keys turn it."></canvas>
+<canvas id="view" tabindex="0" aria-label="3D trajectory. Drag or use the arrow keys to rotate the view."></canvas>
 <div id="text"><h1></h1><p id="caption"></p><p id="status"></p><p id="note"></p>
-<p id="licences"><a href="LICENCES.md">Robot models and licences</a></p></div>
+<p id="licences"><a href="LICENCES.md">Model credits and licenses</a></p></div>
 <div id="controls">
-  <select id="scene" aria-label="Scene"></select>
+  <select id="scene" aria-label="Select a motion"></select>
   <button id="play">Pause</button>
-  <label>Time <input id="time" type="range" min="0" max="1" step="0.001" value="0"></label>
-  <label id="plans">Iteration <input id="plan" type="range" min="0" step="1"></label>
+  <label>Playback time <input id="time" type="range" min="0" max="1" step="0.001" value="0"></label>
+  <label id="plans">Solver iteration <input id="plan" type="range" min="0" step="1"></label>
 </div>
 <script type="module">
 // Shows motions/<name>.json with the robots in models/. With ?record=1 it draws
@@ -306,8 +306,7 @@ async function open(name) {
   $('plan').value = data.iterates.length;
 }
 
-const pace = slower => slower === 1 ? 'Real time' :
-  slower > 1 ? `${slower}x slower than real time` : `${1 / slower}x faster than real time`;
+const pace = slower => slower === 1 ? 'Real time' : `${1 / slower}× speed`;
 
 // Either plan number `plan`, all of it at once, or the answer at time s in [0, 1].
 // Returns what to write: under the title, and below.

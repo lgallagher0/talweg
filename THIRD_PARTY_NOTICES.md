@@ -1,36 +1,36 @@
 # Third-party notices
 
-slop is under the [MIT licence](LICENSE). This file lists what in this repository
-comes from others, or was made from something that does. Robot models and three.js
-have their notices beside them, in [visuals/LICENCES.md](visuals/LICENCES.md), so
-that the folder can be served on its own.
+The [MIT license](LICENSE) covers slop. The table identifies third-party
+source code, model files and data in this repository. The
+[viewer credits](visuals/LICENCES.md) also travel with the standalone gallery.
 
-The libraries that slop links are not part of this repository. `tools/deps.sh`
-downloads some of them, and `cmake --install` copies those into the package. Whoever
-passes on a package or a binary also has to keep to their licences, which the
-[README](README.md#license) names.
+The build downloads additional libraries through `tools/deps.sh`. The
+installed package includes copies of those libraries. See the
+[dependency list](README.md#license) and retain the relevant license
+notices when redistributing packages or binaries.
 
-| Files | Source | Licence |
+| Files | Source | License |
 | --- | --- | --- |
 | `third_party/ceres_jet/` | [Ceres Solver](https://github.com/ceres-solver/ceres-solver) 2.2.0, unmodified | BSD-3-Clause, [below](#ceres-solver) |
-| `visuals/models/`, `visuals/pictures/` | Meshes of Panda, UR5, G1 and Go2 | Apache-2.0, BSD, MPL-2.0: [visuals/LICENCES.md](visuals/LICENCES.md) |
+| `visuals/models/`, `visuals/pictures/` | Robot meshes for Panda, UR5, G1 and Go2 | Apache-2.0, BSD, MPL-2.0: [visuals/LICENCES.md](visuals/LICENCES.md) |
 | `visuals/three/` | [three.js](https://threejs.org) 0.188.0 | MIT: [visuals/LICENCES.md](visuals/LICENCES.md) |
-| `bench/ocp/problems/contact.py` | Three tasks of [IMPACT](https://github.com/JonasPflaume/IMPACT), written again in CasADi | MIT, [below](#mit) |
-| `bench/ocp/problems/classics.py` | Definitions and reference objectives of [OptimalControlProblems.jl](https://github.com/control-toolbox/OptimalControlProblems.jl), written again in CasADi | MIT, [below](#mit) |
-| `bench/ocp/problems/robots.py` | Four problems of [sip_examples](https://github.com/joaospinto/sip_examples), written again in CasADi. They go back to [trajax](https://github.com/google/trajax) (Apache-2.0), from which nothing was taken | MIT, [below](#mit) |
-| `bench/nlp/references.json`, sizes in `bench/nlp/cutest/problems.json` | Objectives and sizes in the logs of [nonlinear_optimization_solver_benchmark](https://github.com/cvanaret/nonlinear_optimization_solver_benchmark) | MIT, [below](#mit) |
+| `bench/ocp/problems/contact.py` | Three tasks from [IMPACT](https://github.com/JonasPflaume/IMPACT), implemented in CasADi | MIT, [below](#mit) |
+| `bench/ocp/problems/classics.py` | Definitions and reference objectives of [OptimalControlProblems.jl](https://github.com/control-toolbox/OptimalControlProblems.jl), implemented in CasADi | MIT, [below](#mit) |
+| `bench/ocp/problems/robots.py` | Four problems from [sip_examples](https://github.com/joaospinto/sip_examples), implemented in CasADi. The original formulations trace to [trajax](https://github.com/google/trajax) (Apache-2.0). No trajax source code is included | MIT, [below](#mit) |
+| `bench/nlp/references.json`, sizes in `bench/nlp/cutest/problems.json` | Reference objectives and problem sizes from [nonlinear_optimization_solver_benchmark](https://github.com/cvanaret/nonlinear_optimization_solver_benchmark) | MIT, [below](#mit) |
 | `bench/nlp/opf/problems.json`, `bench/nlp/opf/networks.json` | Names, sizes and objectives of [PGLib-OPF](https://github.com/power-grid-lib/pglib-opf) v23.07 | CC BY 4.0, [below](#pglib-opf) |
 | `bench/least_squares/nist.txt` | [NIST Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) | Public domain |
 
-These use others' work without containing it:
+## Benchmark sources
 
-- `bench/nlp/cutest/` names problems of the [CUTEst](https://github.com/ralna/CUTEst)
-  collection, with their sizes, parameters and known objectives. The problem files
-  themselves are not here. The four in `sif_files/` were written for slop.
-- `bench/ocp/capsules.json` holds capsules fitted to the meshes of Panda, UR5, Go2 and
-  G1 in [example-robot-data](https://github.com/Gepetto/example-robot-data).
-- `bench/ocp/problems/proxddp.py` follows the descriptions of problems in
-  [aligator-bench](https://github.com/Simple-Robotics/aligator-bench).
+- The [CUTEst](https://github.com/ralna/CUTEst) metadata in `bench/nlp/cutest/`
+  records names, dimensions, parameters and reference objectives. Users
+  supply the CUTEst collection separately. The four SIF files under
+  `sif_files/` are original slop problems.
+- The collision capsules in `bench/ocp/capsules.json` approximate Panda,
+  UR5, Go2 and G1 meshes from [example-robot-data](https://github.com/Gepetto/example-robot-data).
+- The models in `bench/ocp/problems/proxddp.py` implement problem descriptions
+  from [aligator-bench](https://github.com/Simple-Robotics/aligator-bench).
 
 ## Ceres Solver
 
@@ -92,9 +92,13 @@ SOFTWARE.
 
 ## PGLib-OPF
 
-Power Grid Lib - Optimal Power Flow v23.07, by the IEEE PES Task Force on Benchmarks for
-Validation of Emerging Power System Algorithms ([paper](https://arxiv.org/abs/1908.02788)),
-under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The case files name the
-authors of each network. They are not here: `bench/nlp/opf/fetch.sh` downloads them. We
-took names, sizes and objectives from the tables in `BASELINE.md`, selected some of the
-cases and divided them into two halves.
+The IEEE PES Task Force on Benchmarks for Validation of Emerging Power
+System Algorithms publishes Power Grid Lib – Optimal Power Flow v23.07
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See the [dataset paper](https://arxiv.org/abs/1908.02788) and the individual
+case files for network authorship.
+
+slop extracts case names, sizes and objective values from the upstream
+`BASELINE.md` tables and divides selected cases into tuning and holdout
+sets. [The download script](bench/nlp/opf/fetch.sh) retrieves the network
+files separately.

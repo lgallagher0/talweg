@@ -1,99 +1,69 @@
-# Gallery
+# Motion gallery
 
-Seven motions planned by slop, all with the preset `InteriorPoint`. A click on a picture
-opens it in 3D, which loads up to 3 MB. Drag, or press the arrow keys, to turn the view.
+Select a motion to play it in 3D. Drag to rotate the view, scroll to zoom,
+or pause and move the time slider. Where an iteration slider appears, move
+it left to inspect earlier trajectories. The rightmost position plays the
+final motion.
 
-| Motion | Iterations | Time |
-| --- | --- | --- |
-| [A jump forward](#a-jump-forward) | 27 | 0.17 s |
-| [A step forward](#a-step-forward) | 12 | 0.18 s |
-| [Flying between spheres](#flying-between-spheres) | 37 | 0.028 s |
-| [One metre ahead on one leg](#one-metre-ahead-on-one-leg) | 2,226 in 8 solves | 1.4 s |
-| [A pendulum with a weak motor](#a-pendulum-with-a-weak-motor) | 23 | 0.002 s |
+## Pendulum swing-up
 
-Each answer passes a separate check of the optimality conditions at 1e-6. The times are
-from one run on an Apple M4 that was also doing other work. `visuals/make.py` in the
-[repository](https://github.com/lgallagher0/talweg/blob/main/visuals/make.py) solves the
-problems again. *Reaching between bars* and *Two arms swap sides* were solved with an
-earlier version of slop, so they have no numbers here.
-
-## Reaching between bars
+The motor has four seconds to bring the pendulum upright and stop it. The torque limit rules out a direct lift. Move the iteration slider to compare the initial guess with the final swing.
 
 ```{raw} html
-<a class="viewer" href="visuals/index.html#arm_shelf"><img src="_static/posters/arm_shelf.jpg" width="1280" height="720" loading="lazy" alt="A robot arm with its hand between two bars of a rack"></a>
+<a class="viewer" href="visuals/index.html#pendulum"><img src="_static/posters/pendulum.jpg" width="1280" height="720" loading="lazy" alt="Pendulum swing-up"></a>
 ```
 
-A Panda arm takes its hand out of one compartment of a rack and into the one below, in
-2.5 seconds and with limited torques. The guess leads straight through the bars, so the
-solver has to find the way around them by itself. The slider "Iteration" shows how the
-plan changes. The pale posts are decoration; the problem has only the bars.
+## Reaching into a shelf
 
-## A jump forward
+The gripper must move from one opening to another. A straight path intersects a bar, so the arm first withdraws the gripper. The vertical posts provide visual context.
 
 ```{raw} html
-<a class="viewer" href="visuals/index.html#go2_jump"><img src="_static/posters/go2_jump.jpg" width="1280" height="720" loading="lazy" alt="A robot with four legs in the middle of a jump"></a>
+<a class="viewer" href="visuals/index.html#arm_shelf"><img src="_static/posters/arm_shelf.jpg" width="1280" height="720" loading="lazy" alt="Reaching into a shelf"></a>
 ```
 
-A Unitree Go2 jumps 25 cm ahead and turns a little. The model is that of the whole body,
-and in the air no force can correct the motion: the legs have to give the body the right
-speed and rotation before. The times of take-off and landing are given. The
-arrows are the forces of the ground on the feet.
+## Two arms changing places
 
-## A step forward
+The arms exchange positions under a beam. Each arm limits the space available to the other. The model requires at least 25 mm of separation.
 
 ```{raw} html
-<a class="viewer" href="visuals/index.html#g1_step"><img src="_static/posters/g1_step.jpg" width="1280" height="720" loading="lazy" alt="A humanoid robot with one foot in the air"></a>
+<a class="viewer" href="visuals/index.html#arms_cross"><img src="_static/posters/arms_cross.jpg" width="1280" height="720" loading="lazy" alt="Two arms changing places"></a>
 ```
 
-A Unitree G1 with 23 joints moves its weight to the right foot, puts the left one down
-25 cm ahead and comes to rest over both. Each stage is large, with the angles and speeds
-of all joints as states, and the forces have to stay inside the friction cones and the
-edges of the soles. Which foot stands when is given.
+## Quadrotor obstacle course
 
-## Two arms swap sides
+The quadrotor flies around six spheres and turns 120 degrees. Drag the view to see the vertical clearance. The floor serves as a visual reference.
 
 ```{raw} html
-<a class="viewer" href="visuals/index.html#arms_cross"><img src="_static/posters/arms_cross.jpg" width="1280" height="720" loading="lazy" alt="Two robot arms that reach past each other under a beam"></a>
+<a class="viewer" href="visuals/index.html#quadrotor"><img src="_static/posters/quadrotor.jpg" width="1280" height="720" loading="lazy" alt="Quadrotor obstacle course"></a>
 ```
 
-Two UR5 arms face each other and exchange the places of their hands. A beam keeps them from
-passing one above the other, and they have to stay 25 mm apart. The
-guess goes through poses that are free of collisions, in which both arms draw back; the
-solver makes one motion out of them that obeys the limits.
+## Go2 long jump
 
-## Flying between spheres
+The quadruped jumps forward 25 cm with limits on joint torque. The model specifies when each foot is in contact. Watch the force arrows disappear during flight and return at landing.
 
 ```{raw} html
-<a class="viewer" href="visuals/index.html#quadrotor"><img src="_static/posters/quadrotor.jpg" width="1280" height="720" loading="lazy" alt="The path of a quadrotor between six spheres, from above"></a>
+<a class="viewer" href="visuals/index.html#go2_jump"><img src="_static/posters/go2_jump.jpg" width="1280" height="720" loading="lazy" alt="Go2 long jump"></a>
 ```
 
-A quadrotor flies 5 m through three rows of spheres and turns by 120 degrees, in 2.4
-seconds. It can only push along its own axis, so it has to tilt to go sideways. The guess
-is a straight line through the spheres. The ground is decoration.
+## G1 walking step
 
-## One metre ahead on one leg
+Before the robot can lift one foot, it has to shift its weight. Watch the ground forces change as the supporting leg takes the load.
 
 ```{raw} html
-<a class="viewer" href="visuals/index.html#hopper"><img src="_static/posters/hopper.jpg" width="1280" height="720" loading="lazy" alt="A box on one leg, with the path of its foot"></a>
+<a class="viewer" href="visuals/index.html#g1_step"><img src="_static/posters/g1_step.jpg" width="1280" height="720" loading="lazy" alt="G1 walking step"></a>
 ```
 
-Nobody tells this robot when to touch the ground. That a force acts only where the foot
-touches is a constraint too, a product that has to be zero, and slop has no special
-treatment for it. The product is allowed to be large at first and then less
-and less, in eight solves that each start from the answer before. The first two stopped
-without converging; the last one did converge.
+## One-meter hop
 
-## A pendulum with a weak motor
+The hopper travels one meter. In this model the timing of ground contact is part of the optimization. Follow the foot to see when it pushes off and lands.
 
 ```{raw} html
-<a class="viewer" href="visuals/index.html#pendulum"><img src="_static/posters/pendulum.jpg" width="1280" height="720" loading="lazy" alt="A pendulum standing upright at the end of its path"></a>
+<a class="viewer" href="visuals/index.html#hopper"><img src="_static/posters/hopper.jpg" width="1280" height="720" loading="lazy" alt="One-meter hop"></a>
 ```
-
-The program of [Getting started](getting_started.md#a-first-program). The motor has about
-half the torque that it takes to hold the pendulum level. Time runs to the right.
 
 ## Models and licenses
 
-The meshes of the Panda, Go2, G1 and UR5 belong to others. Their licenses, and what was
-changed, are in [LICENCES.md](https://github.com/lgallagher0/talweg/blob/main/visuals/LICENCES.md).
-The quadrotor, the hopper and the pendulum are our own drawings.
+The [generation script](https://github.com/lgallagher0/talweg/blob/main/visuals/make.py)
+solves the models and exports the trajectories. The browser plays the saved
+states with three.js. The [model credits](https://github.com/lgallagher0/talweg/blob/main/visuals/LICENCES.md)
+list the sources, mesh edits and licenses for each robot.
