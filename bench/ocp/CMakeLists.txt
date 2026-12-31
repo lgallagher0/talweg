@@ -85,23 +85,21 @@ target_link_libraries(bench_compiled_stage
 slop_test(bench_compiled_stage_test
             "${CMAKE_CURRENT_SOURCE_DIR}/compiled_stage_test.cc"
             bench_compiled_stage)
-if(SLOP_SOLVER)
-  bench_ocp_program(run_ocp_slop bench_compiled_stage bench_slop_config)
-  bench_ocp_program(run_mpc_slop bench_compiled_stage bench_slop_config)
-  add_library(bench_loop STATIC closed_loop.cc)
-  target_link_libraries(bench_loop PUBLIC bench_compiled_stage slop
-                                   PRIVATE slop_options)
-  slop_test(bench_closed_loop_test
-              "${CMAKE_CURRENT_SOURCE_DIR}/closed_loop_test.cc" bench_loop)
-  # `tw run bench_closed_loop -p release`
-  bench_ocp_program(bench_closed_loop bench_loop bench_slop_config)
-  # `tw run bench_evaluation -p release`
-  bench_ocp_program(bench_evaluation bench_compiled_stage slop)
-  bench_ocp_program(compare_ocp_riccati bench_compiled_stage bench_slop_config)
-  slop_test(bench_check_ocp_test
-              "${CMAKE_CURRENT_SOURCE_DIR}/check_ocp_test.cc"
-              bench_compiled_stage bench_checker slop)
-endif()
+bench_ocp_program(run_ocp_slop bench_compiled_stage bench_slop_config)
+bench_ocp_program(run_mpc_slop bench_compiled_stage bench_slop_config)
+add_library(bench_loop STATIC closed_loop.cc)
+target_link_libraries(bench_loop PUBLIC bench_compiled_stage slop
+                                 PRIVATE slop_options)
+slop_test(bench_closed_loop_test
+            "${CMAKE_CURRENT_SOURCE_DIR}/closed_loop_test.cc" bench_loop)
+# `tw run bench_closed_loop -p release`
+bench_ocp_program(bench_closed_loop bench_loop bench_slop_config)
+# `tw run bench_evaluation -p release`
+bench_ocp_program(bench_evaluation bench_compiled_stage slop)
+bench_ocp_program(compare_ocp_riccati bench_compiled_stage bench_slop_config)
+slop_test(bench_check_ocp_test
+            "${CMAKE_CURRENT_SOURCE_DIR}/check_ocp_test.cc"
+            bench_compiled_stage bench_checker slop)
 
 # All runners that this machine has.
 set(RUNNERS "")
