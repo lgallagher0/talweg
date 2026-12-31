@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - run: pip install --no-deps --only-binary :all: -r site/requirements.txt
+      - run: 'pip install --no-deps --only-binary :all: -r site/requirements.txt'
       - run: SPHINX_BUILD=sphinx-build tools/site.sh
       - uses: actions/upload-pages-artifact@v5
         with:
