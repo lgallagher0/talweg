@@ -325,6 +325,12 @@ absl::Status OcpEvaluator::Setup() {
   if (absl::Status status = problem_.Validate(); !status.ok()) return status;
   flat_ = FlattenStructure(problem_);
   if (absl::Status status = SetUpInfo(flat_); !status.ok()) return status;
+  if (!options_.fix_later_states) {
+    for (size_t k = 1; k < info_.ocp->stages.size(); ++k) {
+      const StageOffsets& s = info_.ocp->stages[k];
+      std::fill_n(info_.fixed.begin() + s.x, s.nx, 0);
+    }
+  }
   for (const Index j : problem_.initial_fixed()) info_.initial[j] = 1;
   Index point = 0;
   stages_.reserve(problem_.num_stages());

@@ -51,6 +51,15 @@ bool PenalizesBounds(const SolverConfig& config, const ProblemInfo& info) {
   return false;
 }
 
+// A rollout cannot keep a later state where it is, only leave a gap before it.
+// With exact dynamics the whole gap then has to close in every step. So where
+// constraints are penalized, a state with equal bounds is one of them.
+bool FixesLaterStates(const SolverConfig& config) {
+  return !(std::holds_alternative<NonlinearRollout>(config.step) &&
+           IsAugmentedLagrangian(config.equalities) &&
+           IsAugmentedLagrangian(config.inequalities));
+}
+
 // Whether every variable that is not fixed lies strictly inside its bounds.
 bool IsInside(const ProblemInfo& info, const Eigen::VectorXd& x) {
   for (Index j = 0; j < info.num_steps; ++j) {
@@ -166,7 +175,9 @@ struct Solver::Impl {
 template <typename Problem>
 absl::Status Solver::Impl::Create(Problem problem, const SolverConfig& given) {
   absl::StatusOr<std::unique_ptr<Evaluator>> made = MakeEvaluator(
-      std::move(problem), {.pool = pool.get(), .ledger = &ledger});
+      std::move(problem), {.pool = pool.get(),
+                           .ledger = &ledger,
+                           .fix_later_states = FixesLaterStates(given)});
   if (!made.ok()) return made.status();
   evaluator = *std::move(made);
   const OcpProblem* ocp = evaluator->ocp_problem();
@@ -258,7 +269,9 @@ absl::Status Solver::Impl::ProblemChanged(bool* rebuilt) {
   absl::Status status = ToStatus(CheckConfig(*problem, config));
   if (!status.ok()) return status;
   absl::StatusOr<std::unique_ptr<Evaluator>> next =
-      MakeEvaluator(problem, {.pool = pool.get(), .ledger = &ledger});
+      MakeEvaluator(problem, {.pool = pool.get(),
+                              .ledger = &ledger,
+                              .fix_later_states = FixesLaterStates(config)});
   if (!next.ok()) return next.status();
   if (evaluator->TakeProblem(next->get())) return absl::OkStatus();
   // Everything else refers to the evaluator or was built for its sizes.

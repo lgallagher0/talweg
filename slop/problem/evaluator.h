@@ -72,6 +72,9 @@ struct EvaluatorOptions {
   // Hessians always do.
   FiniteDifferenceScheme differences = FiniteDifferenceScheme::kCentral;
   TimeLedger* ledger = nullptr;  // Not owned. Null turns timing off.
+  // Whether equal bounds on a state after the first one make it `fixed`. If
+  // not, they stay bounds, which a penalty can hold.
+  bool fix_later_states = true;
 };
 
 // Turns an Nlp or OcpProblem into the problem described by ProblemInfo.
