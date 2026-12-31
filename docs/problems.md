@@ -153,6 +153,7 @@ problem.AddStage(goal.Build())
 | Grid setting | What changes |
 | --- | --- |
 | `intervals` | Each interval adds a state and a control. The control stays constant within the interval. |
+| `scheme` | Selects the integrator. The default is `kRk4`. |
 | `steps` | The integrator advances this many times per interval. |
 | `points` | Selects where to evaluate costs and constraints. A positive count must divide `steps`. |
 | `spacing` | Sets relative interval lengths. The default gives equal lengths. |
@@ -165,12 +166,24 @@ default `points = 0` to check intermediate states. Increase `intervals` if
 the controller needs to change direction more often. Validate the resulting
 motion by simulating it on a finer grid.
 
-The default integrator is RK4. The [continuous-time example](../examples/continuous_time.cc)
-also uses Radau IIA of order five. With the default sampling, Radau evaluates
-terms at its internal collocation points. [`Phase`](../slop/problem/phase.h)
-integrates running costs over time. Soft penalties apply once per sample,
-so doubling the sample count can change their total weight. Add terminal
-constraints explicitly, even if a similar bound applies throughout the phase.
+Choose the integrator with `scheme`.
+
+| Scheme | Order | Use |
+| --- | --- | --- |
+| `kEuler` | 1 | Fine grids |
+| `kSemiImplicitEuler` | 1 | Mechanical systems. Requires `SetAcceleration`. |
+| `kRk4` | 4 | Most problems |
+| `kRadau5` | 5 | Stiff dynamics. The rate must supply a Jacobian. |
+
+`kRadau5` is Radau IIA collocation. It solves for three states inside each
+step, so they do not become variables in the optimization. With the default
+sampling, costs and constraints are also evaluated at those states. The
+[continuous-time example](../examples/continuous_time.cc) compares it with RK4.
+
+[`Phase`](../slop/problem/phase.h) integrates running costs over time. Soft
+penalties apply once per sample, so doubling the sample count can change their
+total weight. Add terminal constraints explicitly, even if a similar bound
+applies throughout the phase.
 
 ### Discrete dynamics
 
