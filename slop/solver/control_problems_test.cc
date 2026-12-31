@@ -199,5 +199,55 @@ TEST(ControlProblemsTest, RestorationKeepsTheInitialState) {
   }
 }
 
+// A cart on a rail swings a pole up, from a guess that turns it at an even pace
+// without force. The end is fixed by its bounds. Ddp once took that as a gap to
+// close in every step, and restoration of FilterSqp crept along for hundreds of
+// iterations.
+TEST(ControlProblemsTest, SwingsUpACartPole) {
+  constexpr int kSteps = 80;
+  const auto move = [](auto&& x, auto&& u, auto&& next) {
+    using std::cos, std::sin;
+    constexpr double kStep = 4.0 / kSteps;
+    const auto s = sin(x[1]);
+    const auto c = cos(x[1]);
+    const auto a = (u[0] + 0.15 * s * x[3] * x[3] + 0.3 * 9.81 * s * c) /
+                   (1.0 + 0.3 * s * s);
+    next[2] = x[2] + kStep * a;
+    next[3] = x[3] - kStep * 2.0 * (a * c + 9.81 * s);
+    next[0] = x[0] + kStep * next[2];
+    next[1] = x[1] + kStep * next[3];
+  };
+  StageBuilder swing(Euclidean(4), 1);
+  swing.SetDynamics(Autodiff(4, move));
+  swing.AddResidual(
+      "effort",
+      Autodiff(1, [](auto&&, auto&& u, auto&& out) { out[0] = u[0]; }),
+      LeastSquares{});
+  swing.SetControlBounds({.lower = -8.0, .upper = 8.0});
+  Eigen::VectorXd limit = Eigen::VectorXd::Constant(4, kInfinity);
+  limit[0] = 1.0;
+  swing.SetStateBounds({.lower = -limit, .upper = limit});
+  const Eigen::VectorXd upright = Eigen::Vector4d(0.0, std::numbers::pi, 0, 0);
+  StageBuilder goal(Euclidean(4), 0);
+  goal.SetStateBounds(Equal(upright));
+
+  for (const Case& method :
+       {Case{"Ddp", presets::Ddp()}, Case{"FilterSqp", presets::FilterSqp()}}) {
+    SCOPED_TRACE(method.name);
+    OcpProblem problem(Eigen::VectorXd::Zero(4));
+    problem.AddStages(*swing.Build(), kSteps);
+    problem.AddStages(*goal.Build(), 1);
+    absl::StatusOr<Solver> solver =
+        Solver::Create(std::move(problem), method.config);
+    ASSERT_TRUE(solver.ok()) << solver.status();
+    Trajectory guess = solver->MakeTrajectory();
+    for (Index k = 1; k <= kSteps; ++k) guess.state(k) = upright * k / kSteps;
+    const SolveResult result = solver->Solve(guess);
+    EXPECT_EQ(result.status, SolveStatus::kConverged);
+    EXPECT_LT((result.solution.state(kSteps) - upright).norm(), 1e-5);
+    EXPECT_LT(result.stats.iterations, 100);
+  }
+}
+
 }  // namespace
 }  // namespace slop
