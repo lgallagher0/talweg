@@ -89,6 +89,9 @@ in discrete time.
 
 The transition and running constraints apply for $k=0,\ldots,N-1$.
 States, controls and parameters can also have direct bounds.
+[FreeInitialState](guide/problems.md#free-initial-state) removes some or all
+rows of the initial equation. In [moving horizon estimation](guide/methods.md#moving-horizon-estimation)
+a prior on the first state enters the objective instead.
 
 | Part of the model | What it contributes | slop interface |
 | --- | --- | --- |

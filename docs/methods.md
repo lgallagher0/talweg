@@ -247,6 +247,39 @@ Use `SetLimits` to adjust the budget between solves. In C++, the overload
 the time limit between evaluations and between factorizations, so a single one
 can overrun it.
 
+## Moving horizon estimation
+
+The [C++](../examples/mhe.cc) and [Python](../examples/python/mhe.py)
+examples estimate a drifting sensor bias from the last five readings.
+The state is the bias and the control slot holds an unknown disturbance.
+With four intervals there are five states and four disturbances.
+
+| Term | Where to put it | Example |
+| --- | --- | --- |
+| Arrival cost | Residual at stage zero only | `x[0] - prior` |
+| Measurement error | Residual at every stage, including the terminal one | `x[k] - reading[k]` |
+| Process noise | Residual at each running stage | `sqrt(2) * w[k]` |
+| State transition | Dynamics at each running stage | `x[k+1] = x[k] + w[k]` |
+
+Call [`FreeInitialState()`](problems.md#free-initial-state) so the readings
+can move the start away from the prior. The residuals are divided by their
+standard deviations. For this staged problem, `InteriorPoint` selects
+[Riccati](internals.md#riccati-recursion) automatically.
+
+After a successful solve, `solution.state(4)` estimates the current bias.
+`solution.state(0)` estimates the oldest bias using the entire window.
+Shift the guess with `solution.ShiftHorizon()` and update the readings
+between solves. The stages stay in place so the arrival cost stays at
+stage zero. Shifting the guess alone does not update the prior.
+
+To avoid counting overlapping readings twice, update the prior using only
+the departing reading. Here the prior and measurement each have variance
+one, so their means receive equal weight. The posterior variance is one
+half. Adding the process variance of one half restores the prior variance
+to one for the next window. This gives `prior = (prior + oldest_reading) / 2`.
+Other noise models need their own arrival update. Both programs check each
+current estimate against a Kalman filter that processes every reading once.
+
 ## Observers
 
 Attach `ProgressPrinter` for an iteration log. For custom reporting, implement

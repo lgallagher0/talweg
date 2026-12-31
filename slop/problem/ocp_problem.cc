@@ -274,7 +274,7 @@ Trajectory OcpProblem::MakeTrajectory() const {
   for (const auto& stage : stages_) {
     sizes.push_back(stage->structure().state->point_size());
   }
-  Trajectory result(layout(), sizes, initial_fixed_);
+  Trajectory result(layout(), sizes, initial_fixed_, all_free_);
   for (Index k = 0; k < num_stages(); ++k) {
     if (sizes[k] == initial_state_.size()) result.state(k) = initial_state_;
   }

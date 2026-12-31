@@ -17,14 +17,16 @@ namespace slop {
 // Stages in order, and the initial state.
 class OcpProblem {
  public:
-  // Every entry of the first state is fixed to `initial_state`, a point.
+  // By default the first state is fixed to the point `initial_state`.
   explicit OcpProblem(Eigen::VectorXd initial_state);
 
   // Appends `count` clones of `stage`.
   void AddStages(const Stage& stage, Index count);
   void AddStage(std::unique_ptr<Stage> stage);
 
-  // Frees some step coordinates of the first state, or all of them.
+  // Call before MakeTrajectory or Solver::Create. Listed step coordinates
+  // accumulate. With no arguments the entire start stays free across shifts.
+  // The constructor point still seeds MakeTrajectory. Stage bounds apply.
   void FreeInitialState(const std::vector<Index>& step_coordinates);
   void FreeInitialState();
 

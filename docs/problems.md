@@ -137,6 +137,30 @@ add one stage for each control interval, then append a terminal stage.
 [The pendulum](../examples/pendulum.cc) has two state variables and one
 control. Its terminal stage fixes both the angle and the angular velocity.
 
+### Free initial state
+
+By default, the constructor fixes the entire first state. Suppose a cart
+starts at position 1 and you want to choose its launch velocity to minimize
+the effort of reaching a target. With state `[position, velocity]`, write
+
+```python
+problem = slop.OcpProblem([1.0, 0.0])
+problem.FreeInitialState([1])  # Velocity starts at a guess of zero.
+```
+
+The C++ call is `problem.FreeInitialState({1});`. Indices are zero-based
+[tangent coordinates](#manifolds). Repeated calls free additional coordinates.
+To optimize the whole starting state, call `problem.FreeInitialState()` with
+no arguments. This also frees new coordinates if a horizon shift changes
+the state dimension.
+
+Choose the free coordinates before creating a trajectory or solver. The
+constructor still needs a valid point to seed `MakeTrajectory()`. Change
+`guess.state(0)` to try another starting guess. `SetInitialState` changes
+the reference for fixed coordinates. Stage bounds and constraints still apply.
+For an uncertain starting point, add a residual at stage zero as in
+[moving horizon estimation](methods.md#moving-horizon-estimation).
+
 ### Continuous dynamics
 
 Use `Phase::SetRate` for a first-order differential equation, or
