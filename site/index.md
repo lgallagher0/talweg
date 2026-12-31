@@ -41,10 +41,6 @@ Compare the C++ below the wheel with the iLQR preset.
     </label>
     <div id="note"></div>
   </div>
-  <div id="rollout-option" hidden>
-    <label><input type="checkbox" id="gradual"> Close gaps gradually (FDDP)</label>
-    <div id="gap-note"></div>
-  </div>
   <div aria-live="polite">
     <div id="route"></div>
     <div id="availability"></div>
@@ -63,6 +59,11 @@ Compare the C++ below the wheel with the iLQR preset.
 ```{raw} html
   <div class="credit">Inspired by <a href="https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png">Uno’s algorithm wheel</a>.</div>
   <pre hidden></pre>
+  <details id="rollout-option" hidden>
+    <summary>Advanced settings</summary>
+    <label><input type="checkbox" id="gradual"> Close gaps gradually (FDDP)</label>
+    <div id="gap-note"></div>
+  </details>
   <p id="description"></p>
   <small>Compatibility assumes equalities, inequalities and all requested derivatives.
   Sparse examples omit Schur elimination. A valid configuration can still fail to converge.</small>

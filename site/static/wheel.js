@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const backend = find('#backend');
   const layout = find('#layout');
   const filter = examples.find(e => e.preset === 'FilterSqp');
-  let current = filter;
+  let current = examples.find(e => e.name === 'DDP');
   const gradual = find('#gradual');
   let variables = size.valueAsNumber;
   let selected;
@@ -37,7 +37,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateRollout() {
     const rollout = selected[2] === 'rollout';
     find('#rollout-option').hidden = !rollout;
-    if (!rollout) gradual.checked = false;
+    if (!rollout) {
+      gradual.checked = false;
+      find('#rollout-option').open = false;
+    }
     find('#gap-note').textContent = gradual.checked ?
         'Keep the initial state guesses and reduce the gaps between predicted and guessed states over successive iterations.' :
         'By default, slop simulates the initial controls to get a consistent trajectory.';
@@ -188,7 +191,6 @@ document.addEventListener('DOMContentLoaded', () => {
       note += ' Above 60% independently eliminable variables the preset can use Schur instead.';
     }
     find('#note').textContent = note;
-    size.closest('label').hidden = !(qp || (ldl && !dense));
     if (!allowed.length) return labels[solver];
     const name = active === 'Interior' ? 'Interior point → ' + inner : names[active];
     return (qp ? 'QP → ' : '') + name + (override ? ' (override)' : ' (default)');
@@ -237,15 +239,12 @@ document.addEventListener('DOMContentLoaded', () => {
     find('#wheel-name').setAttribute('font-size', short.length > 10 ? 20 : 27);
     find('#wheel-title').textContent = name + ' solver settings';
     find('#route').textContent = name + ' → ' + route;
-    find('#availability').textContent = ocp ?
-        (current.preset === 'ProximalAl' && selected[2] === 'linear' ?
-            'Like Aligator’s ProxDDP, Proximal AL penalizes gaps in the dynamics. Here it uses a linear step.' : '') :
+    find('#availability').textContent = ocp ? '' :
         'DDP and iLQR need stages.' + (layout.value === 'sparse' ? ' Full BFGS needs a dense or staged layout.' : '');
     find('#reset').textContent = 'Reset to ' + current.name;
     find('#reset').disabled = !custom;
     find('pre').textContent = snippet();
-    find('#description').textContent = match?.text || 'Changes from ' + current.name +
-        ' appear in the code above.';
+    find('#description').textContent = match?.text || '';
     find('#explanation').textContent = message ||
         'Select a white wedge to switch. Select an amber or gray wedge to see why it’s unavailable.';
   }
@@ -254,6 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
     current = example;
     selected = presetValues = base();
     gradual.checked = false;
+    find('#rollout-option').open = false;
     override = '';
     render(message);
   }
@@ -298,7 +298,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
   gradual.onchange = () => render();
-  size.oninput = () => { if (size.checkValidity()) render('Size affects defaults, not compatibility.'); };
+  size.oninput = () => {
+    if (!size.checkValidity()) return;
+    const bySize = selected[1] === 'qp' || (selected[1] === 'ldl' && layout.value !== 'dense');
+    render(bySize ? 'Size affects the default solver. The same choices remain available.' :
+        'The variable count does not affect this solver choice.');
+  };
   size.onchange = () => { if (!size.checkValidity()) size.value = variables; };
   reset(current);
   for (const selector of ['.model', '.solver-choice', '.key', '.feedback', 'pre']) find(selector).hidden = false;

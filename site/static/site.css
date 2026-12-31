@@ -53,7 +53,14 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
 #solver-explorer #solver-wheel .option:is(:hover, :focus-visible) path {
   stroke: #2059aa; stroke-width: 3px;
 }
-#solver-explorer pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#solver-explorer pre {
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px;
+  background: var(--color-background-secondary); border-left: 3px solid #096955;
+  font-size: 14px; line-height: 1.55;
+}
+#solver-explorer #description:empty { display: none; }
+#solver-explorer #rollout-option summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+#solver-explorer #rollout-option[open] summary { margin-bottom: 6px; }
 #solver-explorer .key span { display: inline-block; margin: 0 5px; font-size: 13px; }
 #solver-explorer .key span::before {
   content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px;
@@ -72,7 +79,6 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
   #solver-explorer #size, #solver-explorer select, #solver-explorer button { font-size: 12px; }
 }
 #solver-explorer .solver-choice.fixed:not([hidden]) { grid-template-columns: 1fr; }
-#solver-explorer .model label:first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 #solver-explorer #gradual { accent-color: #096955; vertical-align: middle; }
 #solver-explorer #rollout-option { margin-bottom: 12px; }
 #solver-explorer .credit { font-size: 13px; text-align: center; margin: 6px 0; }

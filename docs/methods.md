@@ -132,11 +132,15 @@ config.curvature = slop::GaussNewton{};
 
 By default DDP simulates the initial controls to obtain a consistent sequence
 of states. If the guess includes useful states that disagree with the dynamics,
-let the rollout reduce these gaps over successive iterations.
+use the FDDP option to reduce these gaps over successive iterations.
 
 ```cpp
 config.step = slop::NonlinearRollout{.close_gaps_gradually = true};
 ```
+
+On staged problems, `ProximalAl` penalizes gaps in the dynamics, much like
+Aligator’s ProxDDP. It takes a linear step and also works on general nonlinear
+programs. The FDDP option applies only to nonlinear rollouts.
 
 ### Step computation
 
