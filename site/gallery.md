@@ -13,6 +13,22 @@ The motor has four seconds to bring the pendulum upright and stop it. The torque
 <a class="viewer" href="visuals/index.html#pendulum"><img src="_static/posters/pendulum.jpg" width="1280" height="720" loading="lazy" alt="Pendulum swing-up"></a>
 ```
 
+## Cart-pole swing-up
+
+A force on the cart has four seconds to bring the pole upright and stop both. The joint has no motor, and the cart can move one meter to each side. Move the iteration slider to see how the plan changes from the initial guess.
+
+```{raw} html
+<a class="viewer" href="visuals/index.html#cart_pole"><img src="_static/posters/cart_pole.jpg" width="1280" height="720" loading="lazy" alt="Cart-pole swing-up"></a>
+```
+
+## Double pendulum swing-up
+
+This is the same cart with a second link on the end of the first. One force has to bring both links upright. In this motion the force and the position of the cart both reach their limits.
+
+```{raw} html
+<a class="viewer" href="visuals/index.html#double_pendulum"><img src="_static/posters/double_pendulum.jpg" width="1280" height="720" loading="lazy" alt="Double pendulum swing-up"></a>
+```
+
 ## Reaching into a shelf
 
 The gripper must move from one opening to another. A straight path intersects a bar, so the arm first withdraws the gripper. The vertical posts provide visual context.

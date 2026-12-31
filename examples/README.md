@@ -21,6 +21,7 @@ Replace `nlp` with another example name to run it.
 | `mpc` | Replanning from a measured state while reusing the previous trajectory | [C++](mpc.cc) · [Python](python/mpc.py) |
 | `mhe` | Estimating a drifting bias with a free start and an arrival cost | [C++](mhe.cc) · [Python](python/mhe.py) |
 | `swing_up` | Three solvers applied to the same control problem | [C++](swing_up.cc) |
+| `cart_pole` | A cart on a short rail swings up one link, then two, with a limit on the force | [C++](cart_pole.cc) |
 | `observer` | Recording cost and distance to the solution at every iteration | [C++](observer.cc) |
 
 The [standalone CMake project](find_package) shows how to link an application

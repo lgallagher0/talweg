@@ -15,7 +15,7 @@ Source information was checked on December 30, 2026.
 | `models/go2.json` | Unitree Go2 | BSD-3-Clause and MPL-2.0 | [unitree_ros](https://github.com/unitreerobotics/unitree_ros/blob/master/LICENSE) and the package manifest specify BSD. The mesh README in `go2_description` specifies [MPL-2.0](https://mozilla.org/MPL/2.0/). Both notices apply here. |
 | `three/` | three.js 0.188.0 | MIT | [three.js](https://threejs.org) file headers. jsDelivr supplied the two minified files. |
 
-The viewer draws the quadrotor, hopper and pendulum using original geometry.
+The viewer draws the quadrotor, hopper, pendulum and cart using original geometry.
 
 ## Panda
 

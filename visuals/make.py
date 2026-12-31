@@ -80,8 +80,8 @@ class Scene:
 
   @property
   def entry(self):
-    if self.problem == 'readme_pendulum':
-      made = readme_pendulum()
+    if self.problem in EXAMPLES:
+      made = EXAMPLES[self.problem]()
       return registry.Entry(made.name, made, made.scheme, False,
                             library=made.name)
     return registry.entries()[self.problem]
@@ -92,29 +92,71 @@ def readme_pendulum():
   """examples/pendulum.cc, so that the picture beside it shows the same
   iterations. The benchmark's own pendulum has another scale of the cost and
   another form of the goal."""
-  x, u, none = ca.SX.sym('x', 2), ca.SX.sym('u'), ca.SX.sym('u', 0)
-  length, empty = 0.08, ca.SX.zeros(0, 1)  # Of an interval, with two steps.
-  rate = ca.Function('rate', [x, u], [ca.vertcat(x[1], u - 9.81 * ca.sin(x[0]))])
-  step, end = length / 2, x
+  x, u = ca.SX.sym('x', 2), ca.SX.sym('u')
+  return swing_up('readme_pendulum', x, u, ca.vertcat(x[1], u - 9.81 * ca.sin(x[0])),
+                  goal=[np.pi, 0.0], intervals=50, most=5.0)
+
+
+@functools.lru_cache(None)
+def cart_pole(links):
+  """examples/cart_pole.cc."""
+  cart, mass, length, n = 1.0, 0.3, CART_POLE_LINK, 1 + links
+  x, u = ca.SX.sym('x', 2 * n), ca.SX.sym('u')
+  q, v = x[:n], x[n:]
+  inertia, force = ca.SX.zeros(n, n), ca.SX.zeros(n)
+  inertia[0, 0], force[0] = cart + links * mass, u
+  for i in range(1, n):
+    moment = (n - i) * mass * length
+    inertia[0, i] = inertia[i, 0] = moment * ca.cos(q[i])
+    force[0] += moment * ca.sin(q[i]) * v[i]**2
+    force[i] = -moment * 9.81 * ca.sin(q[i])
+    for j in range(1, n):
+      both = (n - max(i, j)) * mass * length**2
+      inertia[i, j] = both * ca.cos(q[i] - q[j])
+      force[i] -= both * ca.sin(q[i] - q[j]) * v[j]**2
+  goal = np.array([0.0] + links * [np.pi] + n * [0.0])
+  return swing_up(f'cart_pole_{links}', x, u, ca.vertcat(v, ca.solve(inertia, force)),
+                  goal=goal, intervals=80, most=8.0, rail=1.0, turn=True)
+
+
+def swing_up(name, x, u, rate, goal, intervals, most, rail=None, turn=False):
+  """From rest at zero to `goal` in 4 s, with two steps per interval. `most` limits
+  the control and `rail` the first state. The guess is rest, or with `turn` a
+  straight line to the goal."""
+  nx, length, empty = x.numel(), 4.0 / intervals, ca.SX.zeros(0, 1)
+  rate = ca.Function('rate', [x, u], [rate])
+  step, points = length / 2, [x]
   for _ in range(2):
-    a = rate(end, u)
-    b = rate(end + step / 2 * a, u)
-    c = rate(end + step / 2 * b, u)
-    d = rate(end + step * c, u)
-    end = end + step / 6 * (a + 2 * b + 2 * c + d)
+    start = points[-1]
+    a = rate(start, u)
+    b = rate(start + step / 2 * a, u)
+    c = rate(start + step / 2 * b, u)
+    d = rate(start + step * c, u)
+    points.append(start + step / 6 * (a + 2 * b + 2 * c + d))
+  # The limits of the state also hold between the two steps.
+  between = empty if rail is None else points[1][0]
   kinds = [
-      model.StageKind('swing', 2, 1, ca.SX.sym('k'), ca.vertcat(x, u),
-                      end, np.sqrt(length) * u, None, empty),
-      model.StageKind('goal', 2, 0, ca.SX.sym('k'), ca.vertcat(x, none), None,
-                      empty, None, empty)]
-  stages, goal = model.Stages(), [np.pi, 0.0]
-  for _ in range(50):
-    stages.add(0, u_lower=-5.0, u_upper=5.0, c_lower=[], c_upper=[],
-               x_guess=0.0, u_guess=0.0)
-  stages.add(1, x_lower=goal, x_upper=goal, c_lower=[], c_upper=[], x_guess=0.0,
-             u_guess=0.0)
-  built = model.Built(kinds, [stages.data(kinds, [0.0, 0.0])], [rate, None], length)
-  return model.Staged('readme_pendulum', 'visuals', lambda: built)
+      model.StageKind('swing', nx, 1, ca.SX.sym('k'), ca.vertcat(x, u),
+                      points[-1], np.sqrt(length) * u, None, between),
+      model.StageKind('goal', nx, 0, ca.SX.sym('k'), x, None, empty, None, empty)]
+  limit = np.full(nx, np.inf)
+  limit[0] = rail or np.inf
+  most_between = [] if rail is None else [rail]
+  stages = model.Stages()
+  for k in range(intervals):
+    stages.add(0, x_lower=-limit, x_upper=limit, u_lower=-most, u_upper=most,
+               c_lower=[-r for r in most_between], c_upper=most_between,
+               x_guess=np.multiply(goal, turn * k / intervals), u_guess=0.0)
+  stages.add(1, x_lower=goal, x_upper=goal, c_lower=[], c_upper=[],
+             x_guess=np.multiply(goal, turn), u_guess=0.0)
+  built = model.Built(kinds, [stages.data(kinds, np.zeros(nx))], [rate, None], length)
+  return model.Staged(name, 'visuals', lambda: built)
+
+
+CART_POLE_LINK = 0.5  # Metres.
+EXAMPLES = {'readme_pendulum': readme_pendulum,
+            'cart_pole_1': lambda: cart_pole(1),
+            'cart_pole_2': lambda: cart_pole(2)}
 
 
 def tidy(array, digits=4):
@@ -299,6 +341,41 @@ def pendulum_motion(scene, states, controls):
                   touches=lambda *_: [0])
 
 
+def cart_pole_motion(scene, states, controls):
+  """A cart on a rail between two stops. The links swing in front of it."""
+  del scene, controls
+  links, high, front = len(states[0]) // 2 - 1, 1.25, -0.11
+  width, link = 0.26, [0, 0, -CART_POLE_LINK]
+  parts = [shape(0, 'box', '#5f7f9f', at=[0, 0, 0], size=[width, 0.14, 0.1]),
+           shape(0, 'rod', '#26323f', start=[0, 0, 0], end=[0, front, 0], radius=0.022)]
+  for i in range(1, 1 + links):
+    parts += [shape(i, 'rod', '#e07a10' if i == 1 else '#8c98a5', start=[0, 0, 0],
+                    end=link, radius=0.014),
+              shape(i, 'ball', '#26323f', at=link, radius=0.045)]
+
+  def joints(x):
+    """The cart's joint and the ends of the links."""
+    points = [np.array([x[0], front, high])]
+    for angle in x[1:1 + links]:
+      points.append(points[-1] + CART_POLE_LINK * np.array(
+          [np.sin(angle), 0, -np.cos(angle)]))
+    return points
+
+  def pose(x, _=0):
+    return [[tidy([x[0], 0, high, 0, 0, 0, 1])] + [
+        tidy([*p, 0, np.sin(-a / 2), 0, np.cos(a / 2)])
+        for p, a in zip(joints(x), x[1:1 + links])]]
+  tip = lambda x, _=0: tidy(joints(x)[-1])
+  end = 1.0 + width / 2  # Where the side of the cart is at the limit.
+  bar = capsules.Capsule('', (-end, 0, high), (end, 0, high), 0.015)
+  stops = [capsules.Capsule('', (s * (end + 0.02), 0, high - 0.08),
+                            (s * (end + 0.02), 0, high + 0.08), 0.02) for s in (-1, 1)]
+  return dict(models=[dict(bodies=1 + links, shapes=parts)], posts=rods([bar, *stops]),
+              frames=[pose(x) for x in states], traces=[[tip(x) for x in states]],
+              ghosts=11), dict(pose=pose, hands=lambda x, _: [tip(x)],
+                               touches=lambda *_: [0])
+
+
 def legged_motion(scene, states, controls):
   """A legged robot, and the forces of the ground on its feet."""
   name = scene.entry.library
@@ -366,6 +443,18 @@ SCENES = {
          'The pendulum swings back to gain speed before rising.'),
         dict(position=[3.5, -4.5, 2.4], target=[1.45, 0.0, 1.2]),
         pendulum_motion, slower=0.5, iterates=40, iterates_seconds=3.0),
+    'cart_pole': Scene(
+        'cart_pole_1', 'Cart-pole swing-up',
+        ('Snapshots of one plan over time.',
+         'The pole swings to the left before it rises.'),
+        dict(position=[0.05, -3.85, 1.5], target=[-0.3, 0.0, 1.05]),
+        cart_pole_motion, iterates=40, iterates_seconds=3.0),
+    'double_pendulum': Scene(
+        'cart_pole_2', 'Double pendulum swing-up',
+        ('Snapshots of one plan over time.',
+         'Both links end upright and at rest.'),
+        dict(position=[0.1, -5.2, 1.8], target=[-0.25, 0.0, 1.27]),
+        cart_pole_motion, iterates=40, iterates_seconds=3.0),
 }
 
 

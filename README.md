@@ -102,6 +102,7 @@ inspect trial steps and subproblems across algorithms.
 | Minimize a cost subject to equations and bounds | `NlpBuilder` and `InteriorPoint` | [C++](examples/nlp.cc) · [Python](examples/python/nlp.py) |
 | Fit a curve when some measurements are outliers | `AddResidual` and `LevenbergMarquardt` | [C++](examples/robust_fit.cc) · [Python](examples/python/robust_fit.py) |
 | Choose a sequence of controls | `OcpProblem` and `InteriorPoint` | [C++](examples/pendulum.cc) · [Python](examples/python/pendulum.py) |
+| Swing up a cart-pole or a double pendulum | `Phase` and `InteriorPoint` | [C++](examples/cart_pole.cc) |
 | Estimate a drifting bias from noisy readings | `FreeInitialState` and moving horizon estimation | [C++](examples/mhe.cc) · [Python](examples/python/mhe.py) |
 
 [Documentation](https://lgallagher0.github.io/talweg/) · [Examples](examples/README.md) · [Benchmarks](docs/benchmarks.md)
