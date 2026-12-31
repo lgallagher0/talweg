@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["pymupdf==2.3"]
 # ///
-"""Recover the eight vector plots from the December 2026 paper.
+"""Combine the relabeled timing summary with seven original vector plots.
 
 From a clone with the original commit in its history, run
     uv run docs/pictures/paper.py
@@ -10,6 +10,7 @@ From a clone with the original commit in its history, run
 The second command alone rebuilds the paper from the checked-in plots.
 Use --svg DIR to also export individual drawings for editing.
 
+pictures/summary.pdf is the revised first plot, with both slop presets named.
 This copies published artwork. It cannot recover the underlying measurements.
 results.py draws separate summary charts from results.json for benchmarks.md.
 See docs/benchmarks.md for instructions on collecting new measurements.
@@ -47,7 +48,9 @@ def main():
       doc.update_object(stream, "<<>>")
       doc.update_stream(stream, b"/F Do")
       page.set_contents(stream)
-    doc.select(range(first, len(doc)))
+    doc.select(range(first + 1, len(doc)))
+    with pymupdf.open(DOCS / "pictures" / "summary.pdf") as summary:
+      doc.insert_pdf(summary, start_at=0)
     doc.set_metadata({})
     doc.save(DOCS / "plots.pdf", garbage=4, deflate=True, no_new_id=True)
     if args.svg:

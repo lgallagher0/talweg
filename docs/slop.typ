@@ -80,11 +80,11 @@ Here $H$ models curvature, $J$ is the constraint Jacobian, $L$ is the Lagrangian
 Each constraint contributes one diagonal entry to $D$. An exact constraint contributes zero. An augmented Lagrangian penalty $rho$ contributes $1/rho$. A barrier with slack $s$ and bound multiplier $z$ contributes $s/z$. When both apply to a row, the entries add. The merit function likewise combines the objective, barrier and penalty terms.
 
 == Matrix structure
-*General programs.* slop can factor the sparse system directly with $L D L^top$. The same option works for trajectories and least squares.
+*General nonlinear programs.* slop supports dense and sparse $L D L^top$ factorization. The LDL solver defaults to dense factors for dense layouts and small problems. For larger sparse problems it uses MUMPS.
 
-*Trajectories.* A Riccati recursion works backwards through the stages. At each stage it uses the exact constraints to remove dependent controls and passes any remaining constraints back. For independent exact rows, the free controls and initial state span the feasible directions. The Cholesky tests on these pivots tell us whether curvature is positive in every such direction.
+*Optimal control and moving horizon estimation.* In both problems, dynamics couple adjacent stages. Riccati recursion works backward through these stages. At each stage it eliminates dependent controls and passes any remaining constraints to the preceding stage.
 
-*Camera fits.* A Schur complement removes independent 3D points before solving for the cameras. If a constraint links two points, slop keeps enough points in the reduced system to avoid eliminating a coupled pair. It finds these links from the derivative pattern.
+*Bundle adjustment and other block-sparse problems.* The Schur solver identifies small, mutually independent blocks from the derivative pattern. In bundle adjustment it eliminates 3D points and solves the smaller system for camera parameters. If a constraint links two points, slop retains enough variables to avoid eliminating them together.
 
 == Sampling a trajectory
 Over four seconds, 20 intervals give the controller a new input every 0.2 seconds. With five integration steps per interval, the integrator advances every 0.04 seconds. The default sampling rule checks constraints at each step.
@@ -92,11 +92,13 @@ Over four seconds, 20 intervals give the controller a new input every 0.2 second
 #figure(image("pictures/steps_inside_intervals.svg",width:100%,alt:"A path crosses an obstacle between control updates."),caption:[Checking intermediate states reveals a collision that the endpoints miss. The control grid stays fixed.])
 ][
 = Benchmark comparisons
-We measured elapsed time on AWS Linux. We counted solutions and objective evaluations separately on a Mac.
+We timed solvers on an AMD EPYC 9R14 (x86-64) running Ubuntu 24.04 on AWS. We counted solutions and objective evaluations separately on an Apple M4.
 
-#plot(1, "Single-thread time of each solver divided by slop’s time on AWS Linux. Above 1, slop was faster. Ticks show individual problems and dots show geometric means. Counts include only matching solutions.")
+#plot(1, "Single-thread times relative to slop on AMD EPYC 9R14 (x86-64). Above 1, slop was faster. Ticks show individual problems and dots show geometric means. Counts include only matching solutions.")
 
-We used InteriorPoint unless indicated and LevenbergMarquardt against Ceres. The first three rows use tuning problems. We paired constrained solves when the objective difference was at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 8).
+We compared IPOPT and FATROP with slop’s InteriorPoint preset and Ceres with LevenbergMarquardt. Both Aligator rows use the same benchmark suite. The slop preset changes from InteriorPoint (12 matching costs) to ProximalAl (26).
+
+The first three rows use tuning problems. We paired constrained solves when the objective difference was at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 8).
 
 
 == Reading the time ratios
@@ -139,26 +141,26 @@ A control problem has one stage per time interval. Each stage links the current 
 
 On the Mac, IPOPT solved all 25 control problems we set aside. InteriorPoint solved 23 and FATROP solved 22. On Linux the counts were 23, 24 and 23 respectively. A difference of one or two solves tells us little about which solver will work best on a new problem.
 
-#plot(3, "Cold starts on Linux. FATROP finished sooner on 10 of 76 control problems and 2 of 10 robot problems where the final costs agreed.")
+#plot(3, "Cold starts on AMD EPYC 9R14 (x86-64). FATROP finished sooner on 10 of 76 control problems and 2 of 10 robot problems where the final costs agreed.")
 
 #plot(4, "Time per iteration on a pendulum, excluding user functions. At 8,000 stages, slop took 8.2 ms, IPOPT 26 ms and FATROP 37 ms.")
 
 The pendulum has just two states. On dense stages with 8 to 60 states, FATROP \[3\] factored and solved the linear system 1.4 to 2 times as fast as slop. On the robot problems the two took about the same time per iteration. InteriorPoint needed fewer iterations on average.
 
 == When the answers differ
-On 45 problems adapted from Aligator’s benchmarks, Aligator solved 43. On those 43, it found a lower cost than InteriorPoint 23 times and a higher cost 8 times. Only the remaining 12 appear in their timing comparison in Figure 3.
+On 45 problems adapted from Aligator’s benchmarks, Aligator solved 43. On those 43, it found a lower cost than InteriorPoint 23 times and a higher cost 8 times. The remaining 12 cases give the InteriorPoint ratio in Figure 3. With ProximalAl, costs matched on 26 cases.
 
 Changing the preset helped on the 16 throwing problems. ProximalAl matched Aligator’s cost on all 16 and finished sooner on 9. InteriorPoint matched it on 5.
 ]
 
 #pagebreak()
-#plot(5, "Warm starts on AWS Linux. The height of each curve gives the fraction of problems solved within the time on the horizontal axis. We excluded the first solve of each sequence from the timings.")
+#plot(5, "Warm starts on AMD EPYC 9R14 (x86-64). The height of each curve gives the fraction of problems solved within the time on the horizontal axis. We excluded the first solve of each sequence from the timings.")
 
 #pair[
 = Model predictive control
 At each sample, a controller solves a slightly different problem. We recorded three sequences with disturbances and replayed the same states for every solver. For a warm start, slop can reuse the previous trajectory, multipliers and barrier parameter.
 
-#results([InteriorPoint with warm starts on Linux.],
+#results([InteriorPoint with warm starts on AMD EPYC 9R14.],
   [Sequence], [Samples], [Median], [Slowest], table.hline(stroke: .35pt),
   [Arm], [40], [2.45 ms], [3.57 ms],
   [Quadrotor], [60], [0.45 ms], [2.39 ms],
@@ -185,13 +187,13 @@ InteriorPoint was also sensitive to the curvature choice in Section 1. On the sa
 
 We chose a case where all four reached a cost of 0.2079 from the same guess. FilterSqp took 15 iterations, Ddp 38, ProximalAl 39 and InteriorPoint 44.
 
-#plot(7, "Speedup of InteriorPoint on Linux as more threads evaluate the stages. The Riccati recursion runs on one thread.")
+#plot(7, "Speedup of InteriorPoint on AMD EPYC 9R14 (x86-64) as more threads evaluate the stages. The Riccati recursion runs on one thread.")
 
 Stage evaluation took 79% of the arm’s time and 33% of the humanoid’s. With 16 threads, the full solves ran 2.2 and 1.3 times as fast. Iteration counts and objectives stayed the same.
 ]
 
 #pagebreak()
-#plot(6, "Total solve time for Ceres and slop on AWS Linux, excluding setup. Both used the same Ceres cost functions. We compiled slop for the test CPU and used Ubuntu’s Ceres 2.2.0 package, which may favor slop.")
+#plot(6, "Total solve time for Ceres and slop on AMD EPYC 9R14 (x86-64), excluding setup. Both used the same Ceres cost functions. We compiled slop for the test CPU and used Ubuntu’s Ceres 2.2.0 package, which may favor slop.")
 
 #pair[
 = Least squares
@@ -221,7 +223,7 @@ We set IPOPT’s tolerances to match and disabled bound relaxation. With its def
 == Hardware and timing
 We used a shared Apple M4 for Table 1 and Figure 4. We counted first attempts, including timeouts. We fixed two FilterSqp bugs after scoring the grids.
 
-We measured elapsed time on AWS c7a.4xlarge instances with AMD EPYC 9R14 processors, Ubuntu 24.04, GCC 13.3 and OpenBLAS 0.3.26. Each pair ran on the same host. We used one thread unless stated.
+We measured elapsed time on AWS c7a.4xlarge instances with AMD EPYC 9R14 processors (x86-64), Ubuntu 24.04, GCC 13.3 and OpenBLAS 0.3.26. Each pair ran on the same host. We used one thread unless stated.
 
 For control problems we took the best of five runs against FATROP and three against IPOPT. Power flow ran once. We used medians for Aligator and Ceres, excluding a disturbed single-thread bundle run.
 
