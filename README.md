@@ -1,8 +1,55 @@
 # slop
 
-**Shared Library for Optimization Problems** is a C++20 library with Python bindings.
-Use it to minimize a nonlinear function, fit a model to data, or plan a trajectory
-subject to constraints.
+**Shared Library for Optimization Problems**
+
+slop is a C++20 library with Python bindings for developing and using
+nonlinear optimization algorithms, with particular support for optimal control.
+
+## Why slop?
+
+You can experiment with an optimization algorithm and still use a linear
+solver specialized for optimal control. For example, switching from differential
+dynamic programming (DDP) to iterative LQR changes how the algorithm approximates
+curvature. The dynamics, constraint handling and Riccati solver stay the same.
+
+```cpp
+auto config = slop::presets::Ddp();
+config.curvature = slop::GaussNewton{};  // iterative LQR
+```
+
+Like [Uno](https://github.com/cvanaret/Uno), slop lets you compose an algorithm
+from interchangeable parts. Its support for optimal control draws on
+[FATROP](https://github.com/meco-group/fatrop), [acados](https://acados.org/)
+and [Aligator](https://github.com/Simple-Robotics/aligator).
+
+Each green box represents a choice in the solver configuration. For example,
+`FilterSqp` and `FunnelSqp` compute the same kind of step but use different
+rules to accept or reject it.
+
+![Solver components, with step computation, application and acceptance arranged from left to right](docs/pictures/parts.svg)
+
+## One problem, three algorithms
+
+The [swing-up example](examples/swing_up.cc) finds the torques that swing
+a pendulum upright and bring it to rest. Each call uses the same dynamics, torque limits and
+initial guess.
+
+```cpp
+Solve(slop::presets::InteriorPoint());
+Solve(slop::presets::ProximalAl());
+Solve(slop::presets::FilterSqp());
+```
+
+The model preserves the order of the stages and the equations connecting
+them. An interior-point method can use Riccati recursion to solve its linear
+systems, just as a control-specific method like DDP can. For a fixed number
+of states and controls per stage, the cost of this recursion grows linearly
+with the horizon.
+
+See [the solver guide](docs/methods.md) for other presets and
+[the benchmarks](docs/benchmarks.md) for comparisons with IPOPT.
+
+## Examples
 
 | Task | Start with | Examples |
 | --- | --- | --- |

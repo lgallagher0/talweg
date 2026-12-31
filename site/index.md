@@ -1,11 +1,13 @@
 # slop
 
-**Shared Library for Optimization Problems**
-
-slop solves nonlinear programs, nonlinear least squares problems and optimal
-control problems in C++ and Python.
+```{include} ../README.md
+:start-after: "# slop"
+:end-before: "## Examples"
+```
 
 [Build slop and run your first example](getting_started.md)
+
+## Motion gallery
 
 ```{raw} html
 <a class="viewer" data-auto href="visuals/index.html#go2_jump"><img src="_static/posters/go2_jump.jpg" width="1280" height="720" alt="Go2 jumping forward with ground reaction forces marked at its feet"></a>
