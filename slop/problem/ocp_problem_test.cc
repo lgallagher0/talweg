@@ -61,6 +61,26 @@ TEST(OcpProblemTest, FreeingBeforeAddingStages) {
   EXPECT_THAT(problem.initial_fixed(), ElementsAre(1));
 }
 
+TEST(OcpProblemTest, ShiftDistinguishesFreeStartFromNamedCoordinates) {
+  for (bool all_free : {false, true}) {
+    OcpProblem problem(Eigen::Vector2d::Zero());
+    if (all_free) {
+      problem.FreeInitialState();
+    } else {
+      problem.FreeInitialState({0, 1});
+    }
+    problem.AddStages(TestStage(2, 3, 1), 1);
+    problem.AddStages(TestStage(3, 3, 1), 2);
+    problem.AddStages(TestStage(3, 0, 0), 1);
+    Trajectory guess = problem.MakeTrajectory();
+    guess.lambda = Eigen::VectorXd::Ones(OcpOffsets(problem.layout()).num_rows);
+    guess.ShiftHorizon();
+    ASSERT_TRUE(problem.ShiftHorizon(nullptr, nullptr, &guess).ok());
+    EXPECT_EQ(guess.initial_multipliers().size(), all_free ? 0 : 1);
+    EXPECT_EQ(guess.lambda.size(), OcpOffsets(problem.layout()).num_rows);
+  }
+}
+
 TEST(OcpProblemTest, MakeTrajectory) {
   Trajectory guess = Make().MakeTrajectory();
   EXPECT_EQ(guess.x.size(), 3 * 3 + 2 + 1);

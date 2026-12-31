@@ -322,7 +322,7 @@ void BindControlProblems(nb::module_& m) {
             new (self) OcpProblem(initial_state.value);
           },
           "initial_state"_a,
-          "Every entry of the first state is fixed to initial_state.")
+          "The first state is fixed to initial_state by default.")
       .def(
           "AddStages",
           [](OcpProblem& self, const Stage& stage, Index count) {
@@ -346,7 +346,8 @@ void BindControlProblems(nb::module_& m) {
             }
           },
           "step_coordinates"_a = nb::none(),
-          "Frees some step coordinates of the first state, or all of them.")
+          "Free the listed tangent coordinates, or all if omitted, before "
+          "creating the solver. The initial point still seeds MakeTrajectory.")
       .def("SetParameterBounds", &OcpProblem::SetParameterBounds, "bounds"_a)
       .def("Validate", [](const OcpProblem& self) { Check(self.Validate()); })
       .def("num_stages", &OcpProblem::num_stages)

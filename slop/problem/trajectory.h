@@ -25,9 +25,10 @@ class Trajectory {
   Trajectory() = default;
   explicit Trajectory(Eigen::VectorXd guess) : x(std::move(guess)) {}
   // `point_sizes` holds the point size of each stage's state, `initial_fixed`
-  // the step coordinate of each initial row.
+  // the step coordinate of each initial row. With `all_free`, even new
+  // coordinates introduced by a horizon shift are free.
   Trajectory(OcpLayout layout, absl::Span<const Index> point_sizes,
-             std::vector<Index> initial_fixed);
+             std::vector<Index> initial_fixed, bool all_free = false);
 
   Eigen::VectorXd x;       // Points, in the order of OcpLayout.
   Eigen::VectorXd lambda;  // One per row. Empty means unknown.
@@ -110,6 +111,7 @@ class Trajectory {
     OcpOffsets offsets;
     std::vector<StagePoints> stages;
     std::vector<Index> initial_fixed;
+    bool all_free;
   };
   const OcpOffsets& offsets() const { return shape_->offsets; }
   Index num_parameters() const {

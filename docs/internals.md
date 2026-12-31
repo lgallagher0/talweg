@@ -41,6 +41,12 @@ coordinates, the initial residual is `x₀ − initial_state` and each dynamics
 residual is `F(xₖ, uₖ) − xₖ₊₁`. For other states use the manifold's difference
 operation. These signs matter when importing multipliers or checking a warm start.
 
+Only the tangent coordinates in `initial_fixed()` contribute
+initial rows, in sorted order. A fully free start has zero initial rows.
+The trajectory distinguishes `FreeInitialState()` from a list naming every
+current coordinate. Only the former frees new coordinates when shifting to
+a larger state.
+
 ### Continuous-time states
 
 For a step starting at $b$, [the integrator](../slop/problem/manifold_interval.cc)
@@ -81,9 +87,11 @@ recover the state Jacobian. Start a new chart at the next step.
 The dynamics at stage *k* depend on the current state and control, and
 constrain the next state. The [Riccati solver](../slop/riccati) uses this
 ordering to eliminate variables backward from the terminal stage. At each
-stage it computes how the control step depends on the state step. A forward
-pass recovers the trajectory. For fixed stage dimensions, the work grows
-linearly with the number of stages.
+stage it computes how the control step depends on the state step. The backward
+pass leaves the first state and shared parameters for a final small system.
+Freeing the first state removes initial equations from that system and
+leaves the stage recursion intact. A forward pass recovers the trajectory.
+For fixed stage dimensions, the work grows linearly with the number of stages.
 
 A Riccati solve can also return feedback gains. Each matrix has one row per
 control and one column per state step coordinate. Inspect `result.gains`

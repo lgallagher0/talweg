@@ -50,6 +50,19 @@ def cart(num_steps=10):
 
 class ResultTest(unittest.TestCase):
 
+  def test_launch_velocity(self):
+    problem = cart()
+    problem.FreeInitialState([1])
+    solver = slop.Solver.Create(problem, slop.presets.InteriorPoint())
+    guess = solver.MakeTrajectory()
+    np.testing.assert_array_equal(guess.state(0), [1.0, 0.0])
+    result = solver.Solve(guess)
+    self.assertEqual(result.status, slop.SolveStatus.Converged)
+    position, speed = result.solution.state(0)
+    self.assertAlmostEqual(position, 1.0)
+    self.assertLess(speed, -0.1)
+    self.assertEqual(len(result.solution.initial_multipliers()), 1)
+
   def test_reads_everything(self):
     solver = slop.Solver.Create(cart(), slop.presets.InteriorPoint())
     result = solver.Solve(solver.MakeTrajectory())

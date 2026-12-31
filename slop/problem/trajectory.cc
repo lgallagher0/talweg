@@ -7,7 +7,8 @@
 namespace slop {
 
 Trajectory::Trajectory(OcpLayout layout, absl::Span<const Index> point_sizes,
-                       std::vector<Index> initial_fixed) {
+                       std::vector<Index> initial_fixed, bool all_free) {
+  eigen_assert(!all_free || initial_fixed.empty());
   eigen_assert(point_sizes.size() == layout.stages.size());
   eigen_assert(static_cast<Index>(initial_fixed.size()) ==
                layout.num_initial_rows);
@@ -25,7 +26,8 @@ Trajectory::Trajectory(OcpLayout layout, absl::Span<const Index> point_sizes,
       Shape{.layout = std::move(layout),
             .offsets = std::move(offsets),
             .stages = std::move(stages),
-            .initial_fixed = std::move(initial_fixed)});
+            .initial_fixed = std::move(initial_fixed),
+            .all_free = all_free});
 }
 
 void Trajectory::CopyStage(const Trajectory& from, Index k, Index to) {
@@ -90,14 +92,15 @@ void Trajectory::ShiftHorizon() {
     // Entries that were free stay free.
     std::vector<Index> fixed;
     for (Index i = 0; i < layout.stages[0].num_states; ++i) {
-      if (i >= sizes[0].num_states ||
+      if ((!shape_->all_free && i >= sizes[0].num_states) ||
           std::binary_search(shape_->initial_fixed.begin(),
                              shape_->initial_fixed.end(), i)) {
         fixed.push_back(i);
       }
     }
     layout.num_initial_rows = static_cast<Index>(fixed.size());
-    *this = Trajectory(std::move(layout), point_sizes, std::move(fixed));
+    *this = Trajectory(std::move(layout), point_sizes, std::move(fixed),
+                       shape_->all_free);
     if (old.lambda.size() > 0) lambda.setZero(offsets().num_rows);
     if (old.z.size() > 0) z.setZero(offsets().num_steps);
     parameters() = old.parameters();
