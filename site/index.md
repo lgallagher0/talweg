@@ -16,9 +16,9 @@
 
 ## Composing an algorithm
 
-Start with the pendulum above. Keep Filter SQP selected and change the
-problem layout to see how slop solves the quadratic program. Then compare
-Filter SQP with DDP on the staged problem.
+A solver step is one proposed change to the variables. In the pendulum
+example it updates the whole trajectory at once. Try switching from a
+staged problem to a dense one with the same number of variables.
 
 ```{raw} html
 <div id="solver-explorer">
@@ -37,15 +37,23 @@ Filter SQP with DDP on the staged problem.
         <option value="both">Scalar + least squares</option>
       </select>
     </label>
-    <label>Step variables
-      <select id="size"><option>40</option><option selected>242</option><option>600</option></select>
+    <label><span id="unit">Time intervals</span>
+      <input id="size" type="number" min="1" max="1000000" required value="80">
     </label>
   </div>
+  <div id="dimensions"></div>
   <div class="algorithms" role="group" aria-label="Algorithm"></div>
-  <div aria-live="polite">
-    <div id="route"></div>
+  <div class="solver-choice" hidden>
+    <label><span id="solver-label"></span>
+      <select id="backend"></select>
+    </label>
     <div id="note"></div>
   </div>
+  <div aria-live="polite">
+    <div id="route"></div>
+    <div id="availability"></div>
+  </div>
+  <div class="key" hidden><span>Selected</span> <span>Override</span> <span>Other methods</span> <span>Unavailable for this layout</span></div>
 ```
 
 ```{raw} html
