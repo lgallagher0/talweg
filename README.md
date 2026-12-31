@@ -20,6 +20,11 @@ to solve the linear systems that arise at each iteration. You can supply
 exact second derivatives of the dynamics and share expensive calculations,
 such as forward kinematics, across costs and constraints at each knot.
 
+**Optimize on [manifolds](docs/problems.md#manifolds).** Represent a pose
+with a position and a unit quaternion. The solver takes six-dimensional
+steps and preserves the unit length of the quaternion. You can use the
+same representation for parameter estimation and trajectory optimization.
+
 **Start with tuned defaults.** We use a [benchmark suite](docs/benchmarks.md)
 spanning nonlinear programs, least squares and optimal control to tune
 the presets. We check solutions independently and compare running times

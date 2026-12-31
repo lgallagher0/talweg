@@ -64,11 +64,63 @@ the model, solving linear systems and solving quadratic programs.
 
 ### Hessians
 
-For a least squares cost, Gauss–Newton builds curvature from the residual
-Jacobian. This saves work when the residuals are nearly zero at the solution.
-Exact Hessians also account for the curvature of residuals, constraints and
-dynamics where those derivatives are available. A nonlinear constraint can
-matter even at a feasible point if its multiplier is large.
+Choose `config.curvature` according to the derivatives you have and the
+structure you want to preserve.
+
+| Model | C++ setting | What the solver uses |
+| --- | --- | --- |
+| Exact Hessian | `slop::ExactHessian{}` | Second derivatives of the objective, constraints and dynamics, weighted by the current multipliers where applicable. |
+| Gauss–Newton | `slop::GaussNewton{}` | Residual Jacobians and the Hessian of any scalar cost that supplies one. Omits second derivatives of residuals, constraints and dynamics. |
+| BFGS | `slop::QuasiNewton{}` | A dense approximation of the Lagrangian Hessian, or one dense block per stage for optimal control. |
+| L-BFGS | `slop::LBfgs{}` | A low-rank correction built from recent steps and gradient changes. The default history holds six pairs. |
+| Zero curvature | `slop::ZeroCurvature{}` | A linear model, as in `Slp`. |
+
+#### BFGS and L-BFGS
+
+Both methods estimate curvature from changes in the Lagrangian gradient
+after accepted steps. Use them when second derivatives are expensive.
+
+- **BFGS** preserves the stage structure of a control problem, so it works
+  with Riccati recursion. Full BFGS also works with dense NLPs. A general
+  sparse NLP layout has no space for the dense update.
+- **L-BFGS** works with sparse NLPs. On a control problem its update couples
+  stages, so use an LDL factorization in place of Riccati. The SQP backend
+  expands the low-rank update into a dense matrix for the QP.
+
+```cpp
+auto stagewise = slop::presets::InteriorPoint();
+stagewise.curvature = slop::QuasiNewton{};
+
+auto limited = slop::presets::InteriorPoint();
+limited.curvature = slop::LBfgs{.memory = 10};
+limited.subproblem = slop::Ldl{};
+```
+
+The default BFGS update uses damping to preserve positive definiteness.
+Both configurations also support symmetric rank-one (SR1) updates, which
+allow indefinite curvature. Set `.update = slop::SecantUpdate::kSr1` in
+either initializer, before `.memory` if present.
+
+#### Dynamics Hessians
+
+`InteriorPoint`, `FilterSqp`, `FunnelSqp`, `ProximalAl`, `Ddp` and `Newton`
+request dynamics curvature by default on compatible control problems.
+`Slqp` uses it in the quadratic step after the linear program. `Slp` uses
+only first derivatives. `LevenbergMarquardt` defaults to Gauss–Newton and
+also accepts `ExactHessian`.
+
+To measure the effect of the dynamics Hessian alone, keep the second
+derivatives of costs and constraints enabled.
+
+```cpp
+auto config = slop::presets::InteriorPoint();
+config.curvature = slop::ExactHessian{.dynamics = false};
+```
+
+See [Dynamics derivatives](problems.md#dynamics-derivatives) for automatic
+differentiation and the matrix layout.
+
+#### DDP and iterative LQR
 
 To try iterative LQR on a control problem, change the curvature in `Ddp`.
 

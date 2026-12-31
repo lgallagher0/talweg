@@ -203,7 +203,15 @@ Inside `Evaluate`, the term reads `kinematics_(shared).hand`. Each stage
 has its own copy of the cached data. For continuous dynamics use
 `Phase::Share` to share work at intermediate evaluation points as well.
 
-For second-order methods the solver needs the Hessian of the dynamics
+### Dynamics derivatives
+
+With a templated transition function, `stage.SetDynamics(slop::Autodiff(nx, transition))`
+provides both the Jacobian and second derivatives. Here `nx` is the number
+of stored coordinates in the next state. For continuous models, wrap the
+rate function with `Autodiff` as in the [pendulum](../examples/pendulum.cc).
+The integrator propagates the derivatives through its steps.
+
+For Euclidean states, the solver needs the Hessian of the dynamics
 weighted by the current multipliers. With stage variables
 $x_k,u_k,p$ collected in $v$ and dynamics multipliers $\lambda$, the
 contribution is
@@ -212,6 +220,13 @@ contribution is
  \nabla_v^2 (\lambda^\top F_k(v))
    = \sum_i \lambda_i\,\nabla_v^2 F_{k,i}(v).
 ```
+
+The result is one symmetric matrix per stage. Its dimension is the sum
+of the state tangent dimension, control dimension and parameter count.
+slop uses the lower triangle of a dense block. The full trajectory retains
+its [block-sparse structure](../slop/core/stored_matrix.h).
+[Autodiff](../slop/problem/autodiff.h) accumulates the weighted entries
+directly, so you never need to store a three-dimensional tensor.
 
 A custom [`StageTerm`](../slop/problem/terms.h) can compute this weighted
 sum directly. Override `has_hessian()` to return true and add the lower
@@ -225,19 +240,12 @@ to record accepted changes. To investigate rejected trials or inspect
 a quadratic subproblem, attach an [observer](methods.md#observers) to the
 solver. Its callbacks work across presets.
 
-### Initial guesses and rotations
+### Initial guesses
 
 Start with `solver.MakeTrajectory()`. Fill `state(k)`, `control(k)` and
 `parameters()` with estimates in the model's units. For a path around an
 obstacle, initialize the states on the side you intend to pass. Different
 initial paths can lead to different local minima.
-
-`Phase` and `Integrate` require Euclidean states. For rotations, define a
-discrete transition on a [manifold](../slop/problem/manifold.h).
-`UnitQuaternion` stores four entries in *(x, y, z, w)* order and takes a
-three-dimensional rotation step in the body frame. Initialize it with a
-unit quaternion. Express orientation limits through a constraint on the
-rotation instead of component bounds.
 
 ### Parallel evaluation
 
@@ -245,3 +253,36 @@ The default is one thread. In C++, raise `config.threads` only if your
 functions can run concurrently. slop can evaluate separate stages or
 variable blocks in parallel. Keep Python models that use CasADi on one
 thread. Use each solver instance from one calling thread at a time.
+
+## Manifolds
+
+A pose in three dimensions takes seven numbers to store and six to update.
+The position uses three coordinates. A unit quaternion uses four coefficients,
+but a rotation has only three degrees of freedom. slop computes the optimization
+step in these six independent directions.
+
+```cpp
+auto pose = slop::Product({slop::Euclidean(3), slop::UnitQuaternion()});
+slop::StageBuilder stage(pose, /*num_controls=*/6);
+```
+
+Use the same `pose` with `NlpBuilder::AddVariables` for a pose estimation
+problem. In Python, build it with
+`slop.Product([slop.Euclidean(3), slop.UnitQuaternion()])`.
+
+A [`Manifold`](../slop/problem/manifold.h) defines how to apply a tangent
+step to a point (`Integrate`) and how to recover the step between two points
+(`Difference`). For a quaternion $q$, a body-frame rotation vector
+$\delta\theta$ gives the update $q^+ = q\,\exp(\delta\theta)$.
+Initialize the quaternion to unit length in $(x,y,z,w)$ order. The identity
+rotation is $(0,0,0,1)$. Express orientation limits as constraints on the
+rotation. Bounds on individual quaternion coefficients are unsupported.
+
+For discrete dynamics, `StageBuilder::SetDynamics` takes a transition that
+returns the next point. With `Autodiff`, write the function in the stored
+coordinates. slop converts the derivatives to tangent coordinates.
+The [rigid-body test](../slop/problem/builder_test.cc) compares these
+derivatives with finite differences.
+
+`Phase` and the time integrator `slop::Integrate` require Euclidean states.
+For a quaternion state, supply the discrete transition yourself.
