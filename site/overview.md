@@ -23,47 +23,48 @@ of a vector function $c$.
 Inequalities hold component by component. Equal lower and upper bounds give
 an equation. An infinite bound leaves that side unrestricted.
 
-In the [HS71 example](guide/problems.md#nonlinear-programs), $z$ has four
-entries, each between 1 and 5. One constraint limits their product from
-below. The other fixes their squared norm.
-
-```math
-\begin{aligned}
- f(z) &= z_0 z_3(z_0+z_1+z_2)+z_2,\\
- c(z) &= \begin{bmatrix}z_0z_1z_2z_3\\z^\top z\end{bmatrix},
- & c_{\min} &= \begin{bmatrix}25\\40\end{bmatrix},
- & c_{\max} &= \begin{bmatrix}+\infty\\40\end{bmatrix}.
-\end{aligned}
-```
-
 `NlpBuilder` associates each term with the variable blocks it reads.
 The solver can use those dependencies to store a sparse Jacobian.
 
 ## Nonlinear least squares
 
-Keep the same constraints and write the objective in terms of residuals.
-For measurements $y_i$ and model predictions $h_i(z)$, define
-$r_i(z)=h_i(z)-y_i$. Each $r_i$ can be a vector.
+The objective can combine a general scalar cost $f$ with any number of
+residual blocks $r_i$. The bounds and constraints above still apply.
 
 ```math
- f(z) = \frac12 \sum_{i=1}^{m} w_i\,\rho_i\!\left(\|r_i(z)\|_2^2\right).
+ \min_z \quad f(z) + \frac12 \sum_{i=1}^{m}
+ w_i\,\rho_i\!\left(\|r_i(z)\|_2^2\right).
 ```
 
-Ordinary least squares uses $\rho_i(s)=s$. A robust loss such as Huber
-reduces the influence of large errors. The loss applies to a whole residual
-block, so it matters which measurements you group together.
+Use `AddObjective` for $f$ and `AddResidual` for each $r_i$. For example,
+a robot can minimize travel time while tracking a reference path. Travel
+time is a scalar cost. The differences between actual and desired positions
+are residuals.
 
-For ordinary least squares with unit weights, stack the residuals into $r$
-and write $J=\partial r/\partial z$. The objective Hessian is
+With $f=0$ and $\rho_i(s)=s$, this is weighted nonlinear least squares.
+A robust loss such as Huber reduces the influence of outliers. As in
+[Ceres](https://ceres-solver.readthedocs.io/latest/nnls_modeling.html),
+each loss applies to the squared norm of one residual block.
+
+### When to use Levenberg–Marquardt
+
+Start with `LevenbergMarquardt` when residuals account for most of the
+objective. The preset uses an augmented Lagrangian for nonlinear equality
+and inequality constraints. In the [curve fit](guide/problems.md#least-squares),
+for example, the residuals measure fit to noisy data while an equation
+fixes the initial value of the curve.
+
+For a mixed objective with unit weights and identity losses, stack the residuals into $r$
+and let $J$ be the residual Jacobian. The objective Hessian is
 
 ```math
- \nabla^2 f(z)=J^\top J + \sum_j r_j(z)\,\nabla^2 r_j(z).
+ \nabla^2 f(z) + J^\top J + \sum_j r_j(z)\,\nabla^2 r_j(z).
 ```
 
-Gauss–Newton retains $J^\top J$. Supplying residuals through `AddResidual`
-lets you choose this approximation without rewriting the objective. The
-[curve fit](guide/problems.md#least-squares) estimates three coefficients
-while enforcing the exact starting value of the curve.
+The Gauss–Newton approximation drops the last sum. slop retains the Hessian
+of $f$ when supplied. Only the residuals contribute to the $J^\top J$ term
+that LM uses to scale its damping. If the general cost dominates, start
+with `InteriorPoint` or `FilterSqp`.
 
 ## Discrete-time optimal control
 
@@ -120,76 +121,45 @@ of length $T$, a typical problem is
 \min_{x(\cdot),u(\cdot),p}\quad &
  \Phi(x(T),p)+\int_0^T L(x(t),u(t),p)\,dt\\
 \text{subject to}\quad &
- x(0)=\bar x,\quad \dot x(t)=f(x(t),u(t),p),\\
+ x(0)=\bar x,\quad \dot x(t)=f_{\mathrm{dyn}}(x(t),u(t),p),\\
 & a\le g(x(t),u(t),p)\le b,\\
 & a_T\le g_T(x(T),p)\le b_T.
 \end{aligned}
 ```
 
-`Phase` describes the rate, running cost and path constraints.
-`Phase::AddStages` converts them to the discrete problem above using
-multiple shooting. The optimizer chooses a state at each knot and a
-control for each interval. A dynamics equality requires the integrated
-state at the end of one interval to match the next knot.
+### Discretizing the running cost
 
-### From an interval to a stage
-
-Take an interval of length $h_k=t_{k+1}-t_k$. Hold $u_k$ constant and
-split the interval into $m$ integration steps. Write $\Psi$ for one step of
-the chosen integrator and $X_{k,j}$ for an intermediate state.
+`Phase::AddStages` creates one stage per control interval. The outer sum
+below runs over intervals $k$. The inner sum approximates the integral
+within one interval, where the control $u_k$ stays fixed.
 
 ```math
-\begin{aligned}
- X_{k,0} &= x_k,\\
- X_{k,j+1} &= \Psi_{h_k/m}(X_{k,j},u_k,p),\quad 0\le j<m,\\
- F_k(x_k,u_k,p) &= X_{k,m}.
-\end{aligned}
+ \min_{x,u,p}\quad \Phi(x_N,p)
+ +\sum_{k=0}^{N-1}
+ \underbrace{\sum_{j=0}^{m} w_{k,j}\,L(x_{k,j},u_k,p)}
+ _{\ell_k(x_k,u_k,p)}.
 ```
 
-The integrator computes the intermediate states from $x_k$ and $u_k$.
-They introduce no extra shooting variables. Quadrature converts the
-running cost to a stage cost. With sample points $X_{k,j}$ and weights
-$w_{k,j}$ that include the time increments,
+Here $x_{k,j}$ is the state after $j$ integration steps in interval $k$.
+For the default RK4 grid with $m$ steps per interval, the weights $w_{k,j}$
+include the step duration and give each endpoint half weight.
 
-```math
- \ell_k(x_k,u_k,p) = \sum_j w_{k,j}L(X_{k,j},u_k,p)
- \approx \int_{t_k}^{t_{k+1}} L(x(t),u_k,p)\,dt.
-```
+![Three control intervals with one integration step above and five below. Circles mark knot states and squares mark intermediate states.](guide/pictures/steps_inside_intervals.svg)
 
-The stage also checks path constraints at selected points. A trajectory can
-satisfy the bounds at both ends of an interval and still cross an obstacle
-in between.
+Both paths use three controls. In the lower diagram, follow the middle
+interval from $x_1$ to $x_2$.
 
-![Intermediate samples reveal an obstacle between two shooting nodes.](guide/pictures/steps_inside_intervals.svg)
+- **First circle.** The solver chooses the starting state $x_{1,0}=x_1$
+  and the control $u_1$.
+- **Four squares.** The integrator computes $x_{1,1}$ through $x_{1,4}$.
+  Each contributes to the cost and gives another point to check clearance.
+- **Next circle.** The dynamics constraint requires the integrated endpoint
+  $x_{1,5}$ to match the next knot state $x_2$.
 
-Increase `steps` for finer integration and, with default sampling, more
-constraint checks. Increase `intervals` to give the optimizer more independent
-control values. Use `points` to adjust sampling separately. The final
-state needs its own terminal stage.
-
-### Example with a fixed integration step
-
-The [pendulum tutorial](getting_started.md) minimizes effort over four
-seconds. Its state is angle and angular velocity, $x=(\theta,\omega)$.
-
-```math
- \dot\theta=\omega,\quad \dot\omega=u-9.81\sin\theta,\quad
- L(x,u)=\tfrac12 u^2.
-```
-
-The initial state is $(0,0)$, the terminal state is $(\pi,0)$ and
-$-5\le u\le5$. Since torque is constant over each interval, the stage
-cost is exactly $h_k u_k^2/2$.
-
-| Grid | Independent torques | Knot states | Time between control changes | Integration step |
-| --- | ---: | ---: | ---: | ---: |
-| 50 intervals, 2 steps each | 50 | 51 | 80 ms | 40 ms |
-| 25 intervals, 4 steps each | 25 | 26 | 160 ms | 40 ms |
-
-Both grids take 100 integration steps. The first lets the motor change torque
-twice as often. It has $51\times2+50=152$ scalar decision variables and
-$50\times2+2=102$ dynamics and initial-state equations. The terminal state
-is fixed by bounds.
+Increasing `steps` adds intermediate states without adding control variables.
+Increasing `intervals` lets the control change more often. Use `points` to
+choose a different sampling frequency for costs and path constraints.
+Specify final conditions on the terminal stage.
 
 See [Modeling problems](guide/problems.md#optimal-control) for the code and
-[Choosing a solver](guide/methods.md) for ways to change the algorithm.
+[Choosing a solver](guide/methods.md) for the numerical methods.
