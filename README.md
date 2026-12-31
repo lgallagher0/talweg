@@ -65,20 +65,20 @@ See [more results](docs/benchmarks.md#how-slop-compares) and the
 
 ## Composing an algorithm
 
-A preset selects the components shown in green. You can replace one at a
-time. For example, `FilterSqp` and `FunnelSqp` differ only in how they decide
-whether to accept a trial step.
+The wheel shows six choices in the DDP preset for the pendulum above.
+DDP uses Riccati recursion to compute feedback gains. On this grid, SQP
+also uses Riccati recursion, inside its [quadratic program](docs/methods.md#step-computation).
 
-![Solver components, with step computation, application and acceptance arranged from left to right](docs/pictures/parts.svg)
+![DDP uses an exact Hessian, Riccati recursion, nonlinear rollout, line search, a merit function and an augmented Lagrangian for inequalities](docs/pictures/wheel.svg)
 
-Differential dynamic programming (DDP) uses a nonlinear rollout and a
-Riccati recursion. To try iterative LQR, keep both and change the curvature
-approximation.
+To switch from DDP to iterative LQR, change just the curvature model.
 
 ```cpp
 auto config = slop::presets::Ddp();
 config.curvature = slop::GaussNewton{};
 ```
+
+[How a solve works](docs/internals.md) · [Wheel inspired by Uno](https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png)
 
 The optimal control algorithms draw on [FATROP](https://github.com/meco-group/fatrop),
 [acados](https://docs.acados.org/) and

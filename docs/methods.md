@@ -142,9 +142,22 @@ config.step = slop::NonlinearRollout{.close_gaps_gradually = true};
 
 An equality-constrained step solves the Karush–Kuhn–Tucker (KKT) equations.
 The matrix layout determines which factorization can exploit its structure.
-For example, Riccati recursion uses the fact that the dynamics connect
-neighboring stages. SQP instead solves a subproblem with explicit linearized
-inequalities. Its active constraints can change during the subproblem.
+Riccati recursion exploits the coupling between neighboring stages.
+DDP uses it to compute feedback gains. SQP can use it inside the quadratic
+program (QP) that determines the step.
+
+For an optimal control problem with more than 100 scalar step variables,
+slop's default QP solver uses an interior-point method and solves each
+Newton system by Riccati recursion. For 100 or fewer, slop selects DAQP.
+The count includes state increments, controls and shared parameters.
+
+To use Riccati inside SQP even on a small control problem, select the
+interior-point QP solver explicitly.
+
+```cpp
+auto config = slop::presets::FilterSqp();
+config.subproblem = slop::QpSolver{.backend = slop::QpBackendType::kInterior};
+```
 
 If `FilterSqp` struggles with contact constraints written as bounds on
 products, try PIQP for its subproblems. For models without stages, `kInterior`

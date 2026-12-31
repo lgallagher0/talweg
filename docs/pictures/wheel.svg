@@ -1,0 +1,122 @@
+<svg id="solver-wheel" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 760" width="760" height="760" role="img" aria-labelledby="wheel-title" font-family="Helvetica Neue,Arial,sans-serif" text-anchor="middle">
+<title id="wheel-title">Six solver settings for DDP</title>
+<style>#solver-wheel .option path{fill:#f0f4f3}#solver-wheel .option text{fill:#536461;font-size:17px}#solver-wheel .chosen path{fill:#096955}#solver-wheel .chosen text{fill:white;font-weight:600}</style>
+<circle cx="380" cy="380" r="376" fill="white"/>
+<path d="M167.59,84.40 A364 364 0 0 1 592.41,84.40L562.06,126.63 A312 312 0 0 0 197.94,126.63Z" fill="#cfe6dd"/>
+<path id="wheel-label0" d="M184.27,110.60 A333 333 0 0 1 575.73,110.60" fill="none"/>
+<text font-size="18" font-weight="600" fill="#133f35">
+<textPath href="#wheel-label0" startOffset="50%">Curvature</textPath>
+</text>
+<g class="option chosen" data-choice="exact">
+<path d="M199.55,129.16 A309 309 0 0 1 264.90,93.24L345.73,294.62 A92 92 0 0 0 326.28,305.32Z"/>
+<text transform="translate(283.17,203.86) rotate(61.2)" y="6">Exact Hessian</text>
+</g>
+<g class="option" data-choice="gn">
+<path d="M267.60,92.17 A309 309 0 0 1 339.83,73.62L368.04,288.78 A92 92 0 0 0 346.54,294.30Z"/>
+<text transform="translate(330.01,185.31) rotate(75.6)" y="6">Gauss–Newton</text>
+</g>
+<g class="option" data-choice="bfgs">
+<path d="M342.72,73.26 A309 309 0 0 1 417.28,73.26L391.10,288.67 A92 92 0 0 0 368.90,288.67Z"/>
+<text transform="translate(380.00,179.00) rotate(-90.0)" y="6">BFGS</text>
+</g>
+<g class="option" data-choice="lbfgs">
+<path d="M420.17,73.62 A309 309 0 0 1 492.40,92.17L413.46,294.30 A92 92 0 0 0 391.96,288.78Z"/>
+<text transform="translate(429.99,185.31) rotate(-75.6)" y="6">L-BFGS</text>
+</g>
+<g class="option" data-choice="zero">
+<path d="M495.10,93.24 A309 309 0 0 1 560.45,129.16L433.72,305.32 A92 92 0 0 0 414.27,294.62Z"/>
+<text transform="translate(476.83,203.86) rotate(-61.2)" y="6">Zero</text>
+</g>
+<path d="M595.49,86.64 A364 364 0 0 1 726.77,490.67L677.23,474.86 A312 312 0 0 0 564.71,128.55Z" fill="#cfe6dd"/>
+<path id="wheel-label1" d="M575.73,110.60 A333 333 0 0 1 696.70,482.90" fill="none"/>
+<text font-size="18" font-weight="600" fill="#133f35">
+<textPath href="#wheel-label1" startOffset="50%">Step solver</textPath>
+</text>
+<g class="option chosen" data-choice="riccati">
+<path d="M562.80,130.87 A309 309 0 0 1 617.16,181.92L450.61,321.02 A92 92 0 0 0 434.43,305.83Z"/>
+<text transform="translate(517.59,233.48) rotate(-46.8)" y="6">Riccati</text>
+</g>
+<g class="option" data-choice="ldl">
+<path d="M619.01,184.16 A309 309 0 0 1 658.97,247.12L463.06,340.44 A92 92 0 0 0 451.16,321.69Z"/>
+<text transform="translate(549.71,272.30) rotate(-32.4)" y="6">LDLᵀ</text>
+</g>
+<g class="option" data-choice="cholesky">
+<path d="M660.21,249.75 A309 309 0 0 1 683.25,320.67L470.29,362.34 A92 92 0 0 0 463.43,341.22Z"/>
+<text transform="translate(571.16,317.89) rotate(-18.0)" y="6">Cholesky</text>
+</g>
+<g class="option" data-choice="qp">
+<path d="M683.80,323.53 A309 309 0 0 1 688.48,397.95L471.84,385.34 A92 92 0 0 0 470.45,363.19Z"/>
+<text transform="translate(580.60,367.38) rotate(-3.6000000000000014)" y="6">QP → Riccati</text>
+</g>
+<g class="option" data-choice="lp">
+<path d="M688.30,400.86 A309 309 0 0 1 674.32,474.10L467.63,408.02 A92 92 0 0 0 471.79,386.21Z"/>
+<text transform="translate(577.44,417.66) rotate(10.799999999999997)" y="6">LP</text>
+</g>
+<path d="M725.59,494.29 A364 364 0 0 1 523.98,714.31L503.41,666.56 A312 312 0 0 0 676.22,477.97Z" fill="#cfe6dd"/>
+<path id="wheel-label2" d="M514.80,697.57 A345 345 0 0 0 708.11,486.61" fill="none"/>
+<text font-size="18" font-weight="600" fill="#133f35">
+<textPath href="#wheel-label2" startOffset="50%">Step application</textPath>
+</text>
+<g class="option" data-choice="linear">
+<path d="M673.42,476.87 A309 309 0 0 1 608.80,587.68L448.12,441.83 A92 92 0 0 0 467.36,408.84Z"/>
+<text transform="translate(553.63,481.26) rotate(30.25)" y="6">Linear step</text>
+</g>
+<g class="option chosen" data-choice="rollout">
+<path d="M606.83,589.83 A309 309 0 0 1 502.07,663.86L416.35,464.52 A92 92 0 0 0 447.54,442.47Z"/>
+<text transform="translate(496.01,544.14) rotate(54.75)" y="6">Nonlinear rollout</text>
+</g>
+<path d="M520.47,715.80 A364 364 0 0 1 210.80,702.28L234.97,656.24 A312 312 0 0 0 500.40,667.83Z" fill="#cfe6dd"/>
+<path id="wheel-label3" d="M218.03,684.62 A345 345 0 0 0 514.80,697.57" fill="none"/>
+<text font-size="18" font-weight="600" fill="#133f35">
+<textPath href="#wheel-label3" startOffset="50%">Step size</textPath>
+</text>
+<g class="option chosen" data-choice="line">
+<path d="M499.39,665.00 A309 309 0 0 1 413.75,687.15L390.05,471.45 A92 92 0 0 0 415.55,464.85Z"/>
+<text transform="translate(430.33,574.60) rotate(75.5)" y="6">Line search</text>
+</g>
+<g class="option" data-choice="trust">
+<path d="M410.85,687.46 A309 309 0 0 1 322.47,683.60L362.87,470.39 A92 92 0 0 0 389.19,471.54Z"/>
+<text transform="translate(371.23,580.81) rotate(272.5)" y="6">Trust region</text>
+</g>
+<g class="option" data-choice="damping">
+<path d="M319.61,683.04 A309 309 0 0 1 236.22,653.51L337.19,461.43 A92 92 0 0 0 362.02,470.23Z"/>
+<text transform="translate(312.90,569.47) rotate(289.5)" y="6">LM damping</text>
+</g>
+<path d="M207.43,700.49 A364 364 0 0 1 20.78,438.82L72.10,430.42 A312 312 0 0 0 232.08,654.71Z" fill="#cfe6dd"/>
+<path id="wheel-label4" d="M39.25,433.97 A345 345 0 0 0 218.03,684.62" fill="none"/>
+<text font-size="18" font-weight="600" fill="#133f35">
+<textPath href="#wheel-label4" startOffset="50%">Acceptance</textPath>
+</text>
+<g class="option chosen" data-choice="merit">
+<path d="M233.65,652.14 A309 309 0 0 1 160.00,596.98L314.50,444.60 A92 92 0 0 0 336.43,461.03Z"/>
+<text transform="translate(259.50,540.88) rotate(306.8333333333333)" y="6">Merit function</text>
+</g>
+<g class="option" data-choice="filter">
+<path d="M157.96,594.90 A309 309 0 0 1 104.52,519.98L297.98,421.68 A92 92 0 0 0 313.89,443.98Z"/>
+<text transform="translate(216.36,496.72) rotate(324.5)" y="6">Filter</text>
+</g>
+<g class="option" data-choice="funnel">
+<path d="M103.22,517.38 A309 309 0 0 1 75.04,429.78L289.20,394.82 A92 92 0 0 0 297.59,420.90Z"/>
+<text transform="translate(188.66,441.56) rotate(342.1666666666667)" y="6">Funnel</text>
+</g>
+<path d="M20.19,435.06 A364 364 0 0 1 164.51,86.64L195.29,128.55 A312 312 0 0 0 71.59,427.19Z" fill="#cfe6dd"/>
+<path id="wheel-label5" d="M51.10,432.09 A333 333 0 0 1 184.27,110.60" fill="none"/>
+<text font-size="18" font-weight="600" fill="#133f35">
+<textPath href="#wheel-label5" startOffset="50%">Inequalities</textPath>
+</text>
+<g class="option" data-choice="direct">
+<path d="M74.58,426.90 A309 309 0 0 1 77.45,317.18L289.92,361.30 A92 92 0 0 0 289.07,393.96Z"/>
+<text transform="translate(179.07,374.74) rotate(361.5)" y="6">Direct</text>
+</g>
+<g class="option" data-choice="barrier">
+<path d="M78.06,314.33 A309 309 0 0 1 120.06,212.93L302.61,330.26 A92 92 0 0 0 290.10,360.45Z"/>
+<text transform="translate(194.30,303.08) rotate(382.5)" y="6">Barrier</text>
+</g>
+<g class="option chosen" data-choice="al">
+<path d="M121.65,210.49 A309 309 0 0 1 197.20,130.87L325.57,305.83 A92 92 0 0 0 303.08,329.53Z"/>
+<text transform="translate(234.20,241.64) rotate(403.5)" y="6">Augmented Lagrangian</text>
+</g>
+<circle cx="380" cy="380" r="86" fill="#103e35"/>
+<text x="380" y="365" font-size="15" letter-spacing="3" fill="#b9dfd2">slop</text>
+<text id="wheel-name" x="380" y="404" fill="white" font-weight="600" font-size="27">DDP</text>
+</svg>

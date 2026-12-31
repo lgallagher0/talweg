@@ -31,7 +31,7 @@ html_theme = 'furo'
 html_title = 'slop'
 html_static_path = ['static']
 html_css_files = ['site.css']
-html_js_files = ['viewer.js']
+html_js_files = ['viewer.js', 'wheel.js']
 html_show_sourcelink = html_copy_source = False
 
 

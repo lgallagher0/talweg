@@ -10,3 +10,38 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
   outline: 3px solid var(--color-brand-primary); }
 @media (min-width: 40.01em) { a.viewer[data-auto]::after { display: none; } }
 @media (max-width: 40em) { iframe.viewer { aspect-ratio: 1; } }
+
+/* Solver choices on the homepage. */
+#solver-explorer .model:not([hidden]), #solver-explorer .algorithms {
+  display: grid; gap: 6px; margin: 12px 0;
+  grid-template-columns: 1.1fr 1.35fr .85fr;
+}
+#solver-explorer .algorithms { grid-template-columns: repeat(4, 1fr); }
+#solver-explorer button:last-child { grid-column: span 2; }
+#solver-explorer label { font-size: 13px; font-weight: 600; min-width: 0; }
+#solver-explorer select, #solver-explorer button {
+  font: inherit; font-size: 14px; padding: 9px 3px; cursor: pointer;
+  color: inherit; background: var(--color-background-primary);
+  border: 1px solid #96b7ac; border-radius: 6px;
+}
+#solver-explorer select { display: block; width: 100%; margin-top: 5px; }
+#solver-explorer button:disabled { opacity: .4; cursor: default; }
+#solver-explorer button[aria-pressed=true], #solver-explorer button:enabled:hover {
+  background: #096955; color: white;
+}
+#solver-explorer #route { font-weight: 600; text-align: center; }
+#solver-explorer #note { text-align: center; font-size: 14px; margin: 4px 0; }
+#solver-explorer pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#solver-wheel {
+  display: block; margin: auto; width: 100%; max-width: 540px; height: auto;
+  border-radius: 50%; background: white;
+}
+#solver-wheel .unavailable { opacity: .35; }
+@media (max-width: 520px) {
+  #solver-explorer .model:not([hidden]) { grid-template-columns: 1fr 1fr; }
+  #solver-explorer label:last-child {
+    display: flex; align-items: center; grid-column: span 2; gap: 10px;
+  }
+  #solver-explorer label:last-child select { width: 90px; }
+  #solver-explorer select, #solver-explorer button { font-size: 12px; }
+}
