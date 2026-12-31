@@ -35,15 +35,13 @@
 #v(8pt)
 #grid(columns: (1fr, 284pt), gutter: 12pt, [
 = Composing a solver
-Three methods in slop exploit the links between successive states in a trajectory.
+*Related work.* slop builds on #link("https://arxiv.org/pdf/2406.13454")[Uno’s] approach to assembling solvers from interchangeable components \[1\]. For optimal control, slop draws on three approaches to exploiting the links between successive states.
 
-Like #link("https://arxiv.org/pdf/2303.16746")[FATROP], slop’s interior-point method uses Riccati recursion to solve the Newton system.
-
-In sequential quadratic programming (SQP), slop can use the recursion inside the quadratic subproblem, as in #link("https://arxiv.org/pdf/1910.13753")[acados].
+Like #link("https://arxiv.org/pdf/2303.16746")[FATROP], slop uses Riccati recursion to solve the Newton system in an interior-point method. As in #link("https://arxiv.org/pdf/1910.13753")[acados], it can also use that recursion inside the quadratic subproblems of sequential quadratic programming (SQP).
 
 In differential dynamic programming (DDP), slop and #link("https://simple-robotics.github.io/publications/proxddp-tro-2025/")[Aligator’s ProxDDP] use the backward pass to compute feedback gains for a nonlinear rollout.
 
-Each slop preset fills in the six sectors of Figure 1. To try iterative LQR (iLQR), change one DDP setting.
+*Changing a preset.* Each preset fills in the six sectors of Figure 1. To try iterative LQR (iLQR), change one DDP setting.
 
 #text(size: 8.5pt)[
 ```cpp
@@ -134,7 +132,7 @@ We used 429 small problems and 123 larger ones from CUTEst, plus 29 power grids 
   [FilterSqp], [199/206], [37/54], [5/14],
   [IPOPT], [190/206], [46/54], [13/14])
 
-The time limits were 20 seconds for small problems, 60 for large ones and 600 for power flow. One small problem, #emph[model], had appeared during development.
+The time limits were 20 seconds for small problems, 60 for large ones and 600 for power flow.
 
 #plot(2, "Objective evaluations on the Mac. At 1, each curve gives the fraction of problems where the solver tied or beat every other solver. At 2, it gives the fraction solved with at most twice the fewest evaluations.")
 
@@ -150,7 +148,7 @@ On power grids, slop used up to 2.1 times as much memory as IPOPT. Both solved a
 = Optimal control
 Both slop’s InteriorPoint and FATROP exploit the stage structure. IPOPT \[2\] treats the same equations as a general sparse system.
 
-Where final costs agreed, FATROP took 1.26 times as long as InteriorPoint (76 problems) and IPOPT took 2.41 times as long (81 problems). These are geometric means. We had seen all the problems during development.
+Where final costs agreed, FATROP took 1.26 times as long as InteriorPoint (76 problems) and IPOPT took 2.41 times as long (81 problems). These are geometric means.
 
 Of the 25 control problems set aside for testing, IPOPT solved 25 on the Mac, InteriorPoint 23 and FATROP 22. On Linux the counts were 23, 24 and 23 respectively.
 
@@ -158,7 +156,7 @@ Of the 25 control problems set aside for testing, IPOPT solved 25 on the Mac, In
 
 #plot(4, "Time per iteration on a pendulum, excluding user functions. At 8,000 stages, slop took 8.2 ms, IPOPT 26 ms and FATROP 37 ms.")
 
-The pendulum has just two states. On dense stages with 8 to 60 states, FATROP \[3\] factored and solved the linear system 1.4 to 2 times as fast as slop. On the robot problems the two took about the same time per iteration. InteriorPoint needed fewer iterations on average.
+FATROP and acados use BLASFEO for dense linear algebra. slop uses its own dense kernels for the Riccati recursion. On dense stages with 8 to 60 states, FATROP \[3\] factored and solved the linear system 1.4 to 2 times as fast as slop. On the robot problems the two took about the same time per iteration. InteriorPoint needed fewer iterations on average.
 
 == When the answers differ
 On 45 problems adapted from Aligator’s benchmarks, Aligator solved 43. On those 43, it found a lower cost than InteriorPoint 23 times and a higher cost 8 times. The remaining 12 cases give the InteriorPoint ratio in Figure 3. With ProximalAl, costs matched on 26 cases.
@@ -222,28 +220,25 @@ With outliers in 5% of the data and robust losses, slop reached the target soone
 == Adding constraints
 On eight problems with constraints such as fixed distances, we tried enforcing equalities directly and using an augmented Lagrangian. Final costs agreed to $10^(-10)$. Direct enforcement was up to 2.2 times as fast on streets and rings and up to 12% slower on pose graphs. Ceres only supports bounds, so we compared the two slop settings.
 
-== Stopping too early
-On 27 NIST regression problems, small residuals sometimes let slop stop before it found four correct digits. Tightening the tolerance from $10^(-6)$ to $10^(-10)$ raised the count from 19 to 25 for the first set of starting points and from 23 to 27 for the second.
+#heading(level: 2, numbering: none)[Software and data]
+#text(size: 9.5pt)[
+#link("https://github.com/lgallagher0/talweg")[Source code] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/benchmarks.md")[Protocol and summary data] · #link("https://github.com/lgallagher0/talweg/blob/c305440874148a9975d42970fbb0fa3c69d6fb87/docs/slop.pdf")[Full derivations, tables and NIST regression results].
+]
 ][
 = Experimental protocol
-The library developers ran the comparisons. We split the small problems by a hash of the name, so related problems can appear in both sets. For larger problems we split by family or system. Earlier versions of slop had run on all the control problems.
+The library developers ran the comparisons. We split the small problems by a hash of the name, so related problems can appear in both sets. For larger problems we split by family or system. Earlier versions of slop had run on one small test problem (_model_) and on all the control problems.
 
 == Accuracy
 For constrained problems, an independent checker recomputed feasibility, stationarity and complementarity in the original units. Each had to pass a tolerance of $10^(-6)$. As in IPOPT, we divided the last two errors by $max(1, "mean" abs(lambda) / 100)$. We accepted infeasibility reports only on problems known to be infeasible.
 
-We set IPOPT’s tolerances to match and disabled bound relaxation. With its defaults, IPOPT reported convergence on all 14 held-back grids but missed our test on every one. FATROP 1.1.8 relaxes bounds by $10^(-8)$ and offers no way to turn that off.
+We set IPOPT’s tolerances to match and disabled bound relaxation. With its defaults, IPOPT reported convergence on all 14 held-back grids but missed our test on every one. FATROP 1.1.8 uses a fixed bound relaxation of $10^(-8)$.
 
 == Hardware and timing
-We used a shared Apple M4 for Table 1 and Figure 4. We counted first attempts, including timeouts. We fixed two FilterSqp bugs after scoring the grids.
+We used a shared Apple M4 for Table 1 and Figure 4. We counted first attempts, including timeouts. The grid results precede two FilterSqp fixes.
 
 We measured elapsed time on AWS c7a.4xlarge instances with AMD EPYC 9R14 processors (x86-64), Ubuntu 24.04, GCC 13.3 and OpenBLAS 0.3.26. Each pair ran on the same host. We used one thread unless stated.
 
 For control problems we took the best of five runs against FATROP and three against IPOPT. Power flow ran once. We used medians for Aligator and Ceres, excluding a disturbed single-thread bundle run.
-
-== Software and data
-#text(size: 9.5pt)[
-#link("https://github.com/lgallagher0/talweg")[Source code] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/benchmarks.md")[Protocol and summary data] · #link("https://github.com/lgallagher0/talweg/blob/c305440874148a9975d42970fbb0fa3c69d6fb87/docs/slop.pdf")[Full derivations, tables and references].
-]
 ]
 
 
