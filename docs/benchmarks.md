@@ -5,23 +5,67 @@ performance. Run both from the repository root. The scripts write raw results
 to `bench/raw/`. Record the commit, CPU, compiler, options and problem set
 with any results you publish.
 
+## How slop compares
+
+- `InteriorPoint` solves about as many general problems and power flows as IPOPT, in
+  about the same time on large ones, with up to twice the memory on power flow.
+- On control problems it is faster than FATROP and IPOPT on average. On the Mac it
+  solves 88 of 90 small and medium ones, FATROP 80 and IPOPT 90. On Linux the counts
+  are 89, 81 and 88.
+- acados is faster at one SQP step per control sample, Ceres on pose graphs on a sphere.
+- `FilterSqp` solves 9 of 29 power flows and 107 of 350 runs with contact and obstacles.
+  Use `InteriorPoint` there. It solves 29 and 248, IPOPT 28 and 253.
+
+![Time of IPOPT, FATROP, acados, Aligator and Ceres divided by the time of slop](pictures/ratios.svg)
+
+![Median time of slop, acados and FATROP on three robots](pictures/mpc.svg)
+
 ## Reference results
 
-These counts come from development runs on several revisions. The nonlinear
-problems were used for tuning. Use the counts to put a new run in context.
-They do not measure performance on unseen problems or a single release.
+These counts are from December 30 and 31, 2026, on a Mac with Apple silicon.
+The solvers were newer than the ones in this repository so far.
+The tuning problems were used to choose the presets. The held-back problems
+were run once, afterwards. Except for one small CUTEst problem, the held-back
+nonlinear and power flow problems had not been used before. Earlier versions
+of slop ran on the held-back control problems during development.
 
-| Suite | Problems | slop InteriorPoint | IPOPT with strict bounds |
-| --- | ---: | ---: | ---: |
-| Small CUTEst | 223 | 217 | 215 |
-| Large sparse CUTEst | 69 | 60 | 57 |
-| AC power flow | 15 | 15 | 15 |
-| Small and medium control | 90 | 89 | 90 |
-| Robot control | 10 | 10 | 10 |
-| Three recorded MPC sequences with warm starts | 152 | 152 | 152 |
+| Suite | slop InteriorPoint, tuning | IPOPT, tuning | slop InteriorPoint, held back | IPOPT, held back |
+| --- | ---: | ---: | ---: | ---: |
+| Small CUTEst | 218 of 223 | 215 of 223 | 193 of 206 | 190 of 206 |
+| Large sparse CUTEst | 60 of 69 | 57 of 69 | 44 of 54 | 46 of 54 |
+| AC power flow | 15 of 15 | 15 of 15 | 14 of 14 | 13 of 14 |
+| Small and medium control | 65 of 65 | 65 of 65 | 23 of 25 | 25 of 25 |
+| Robot control | 7 of 7 | 7 of 7 | 3 of 3 | 3 of 3 |
+| Contact and obstacles, runs | 190 of 256 | 185 of 256 | 58 of 94 | 68 of 94 |
+| Three recorded MPC sequences with warm starts | 152 of 152 | 152 of 152 | | |
 
-Each solver column counts solutions that passed the independent checks
-[described below](#compare-results).
+IPOPT uses strict bounds. Each column counts solutions that passed the
+independent checks [described below](#compare-results).
+
+The times in the graphs are from an AWS c7a.4xlarge with an AMD EPYC 9R14, compiled
+with GCC 13.3 for that processor, on one thread. The first graph shows geometric
+means over problems where both solvers reached the same objective, or over all
+samples for one step. Control problems include both halves. General problems and
+power flow are from the tuning half. [results.json](pictures/results.json) has the numbers and
+[results.py](pictures/results.py) draws them.
+
+- On small CUTEst problems the ratio is mostly IPOPT's fixed cost per solve. The
+  medians are 2.5 ms and 0.24 ms.
+- The second graph uses `InteriorPoint` and acados with exact Hessians. Medians
+  cover the solved samples.
+- For cold starts, acados uses the best of 48 settings on the tuning problems.
+  Eighteen of the 90 small and medium problems have free parameters, which it does not support.
+- For one step, acados uses exact Hessians on the arm and quadruped and projected ones
+  on the quadrotor. Its first control is as accurate as that of `FilterSqp` on the arm,
+  less accurate on the quadrotor and more accurate on the quadruped.
+- FATROP's warm start gets no multipliers, because its C interface takes none.
+- IPOPT comes from the CasADi 3.8.2 package, linked to the same OpenBLAS as slop.
+- Aligator gets no second derivatives of the dynamics from our runner. It
+  solved 43 of 45 problems and both presets solved all. On those 43 its cost was
+  lower than InteriorPoint's on 23 and higher on 8, and lower than ProximalAl's
+  on 11 and higher on 6.
+- Ceres is Ubuntu's package, which was not compiled for this processor. Its rows
+  compare the time until the cost is within `1e-9` of the best.
 
 ## Choose a suite
 

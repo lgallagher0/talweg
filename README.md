@@ -51,6 +51,18 @@ augmented Lagrangian took 70 and SQP took 12. Each SQP iteration includes a
 quadratic program. To compare running times, use `result.stats.seconds.total()`.
 An [observer](examples/observer.cc) can record progress at each iteration.
 
+## Performance
+
+`InteriorPoint` is on average faster than IPOPT and FATROP on control problems.
+It solves 88 or 89 of the 90, depending on the machine, and IPOPT 88 to 90. On
+large general problems and power flow it is about even with IPOPT. acados is two
+to four times as fast at one SQP step per control sample, and Ceres is faster on
+pose graphs on a sphere.
+See [more results](docs/benchmarks.md#how-slop-compares) and the
+[draft paper](docs/slop.pdf).
+
+![Time of IPOPT, FATROP, acados, Aligator and Ceres divided by the time of slop](docs/pictures/ratios.svg)
+
 ## Composing an algorithm
 
 A preset selects the components shown in green. You can replace one at a

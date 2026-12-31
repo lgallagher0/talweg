@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="693" viewBox="0 0 480 693" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
+<title>Time of other solvers divided by slop's</title>
+<desc>IPOPT 3.14.19 against InteriorPoint, Small CUTEst: 8.62; IPOPT 3.14.19 against InteriorPoint, Large sparse CUTEst: 1.02; IPOPT 3.14.19 against InteriorPoint, AC power flow: 1.1; IPOPT 3.14.19 against InteriorPoint, Small and medium control: 2.41; IPOPT 3.14.19 against InteriorPoint, Robot control: 3.62; FATROP 1.1.8 against InteriorPoint, Small and medium control: 1.26; FATROP 1.1.8 against InteriorPoint, Robot control: 1.11; acados 0.6.2, cold start against InteriorPoint, Small and medium control: 6.02; acados 0.6.2, cold start against InteriorPoint, Robot control: 13.2; acados 0.6.2, one step per sample against FilterSqp, Robot arm MPC: 0.39; acados 0.6.2, one step per sample against FilterSqp, Quadrotor MPC: 0.48; acados 0.6.2, one step per sample against FilterSqp, Quadruped MPC: 0.23; Aligator 0.19.1 against InteriorPoint, Arms and quadrupeds: 2.41; Aligator 0.19.1 against ProximalAl, Arms and quadrupeds: 1.3; Ceres 2.2.0 against LevenbergMarquardt, Bundle adjustment, street: 0.99; Ceres 2.2.0 against LevenbergMarquardt, Bundle adjustment, ring: 1.63; Ceres 2.2.0 against LevenbergMarquardt, Pose graphs, grid: 0.97; Ceres 2.2.0 against LevenbergMarquardt, Pose graphs, sphere: 0.67</desc>
+<rect x="0.5" y="0.5" width="479" height="692" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="16.0" y="26.0" text-anchor="start" fill="#2c2c2c" font-weight="600">Time of the other solver divided by slop's</text>
+<text x="16.0" y="50.0" text-anchor="start" fill="#5f5e5a" >(number of problems)</text>
+<text x="293.0" y="50.0" text-anchor="end" fill="#5f5e5a" >slop slower</text>
+<text x="309.0" y="50.0" text-anchor="start" fill="#5f5e5a" >slop faster</text>
+<path d="M241.6 78.0 L241.6 655.0" stroke="#e4e4e0" stroke-width="1"/>
+<text x="241.6" y="72.0" text-anchor="middle" fill="#5f5e5a" font-size="12">0.25</text>
+<path d="M271.3 78.0 L271.3 655.0" stroke="#e4e4e0" stroke-width="1"/>
+<text x="271.3" y="72.0" text-anchor="middle" fill="#5f5e5a" font-size="12">0.5</text>
+<path d="M301.0 78.0 L301.0 655.0" stroke="#5f5e5a" stroke-width="1.5"/>
+<text x="301.0" y="72.0" text-anchor="middle" fill="#5f5e5a" font-size="12">1</text>
+<path d="M330.8 78.0 L330.8 655.0" stroke="#e4e4e0" stroke-width="1"/>
+<text x="330.8" y="72.0" text-anchor="middle" fill="#5f5e5a" font-size="12">2</text>
+<path d="M360.5 78.0 L360.5 655.0" stroke="#e4e4e0" stroke-width="1"/>
+<text x="360.5" y="72.0" text-anchor="middle" fill="#5f5e5a" font-size="12">4</text>
+<path d="M390.3 78.0 L390.3 655.0" stroke="#e4e4e0" stroke-width="1"/>
+<text x="390.3" y="72.0" text-anchor="middle" fill="#5f5e5a" font-size="12">8</text>
+<path d="M420.0 78.0 L420.0 655.0" stroke="#e4e4e0" stroke-width="1"/>
+<text x="420.0" y="72.0" text-anchor="middle" fill="#5f5e5a" font-size="12">16</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="105.0" text-anchor="start" fill="#2c2c2c" font-weight="600">IPOPT 3.14.19 <tspan font-weight="400" fill="#5f5e5a">against InteriorPoint</tspan></text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="126.0" text-anchor="start" fill="#2c2c2c" >Small CUTEst <tspan fill="#5f5e5a">(203)</tspan></text>
+<path d="M301.0 121.5 L393.5 121.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="393.5" cy="121.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="126.0" text-anchor="end" fill="#2c2c2c" >8.62</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="147.0" text-anchor="start" fill="#2c2c2c" >Large sparse CUTEst <tspan fill="#5f5e5a">(56)</tspan></text>
+<path d="M301.0 142.5 L301.9 142.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="301.9" cy="142.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="147.0" text-anchor="end" fill="#2c2c2c" >1.02</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="168.0" text-anchor="start" fill="#2c2c2c" >AC power flow <tspan fill="#5f5e5a">(14)</tspan></text>
+<path d="M301.0 163.5 L305.1 163.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="305.1" cy="163.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="168.0" text-anchor="end" fill="#2c2c2c" >1.10</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="189.0" text-anchor="start" fill="#2c2c2c" >Small and medium control <tspan fill="#5f5e5a">(81)</tspan></text>
+<path d="M301.0 184.5 L338.8 184.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="338.8" cy="184.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="189.0" text-anchor="end" fill="#2c2c2c" >2.41</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="210.0" text-anchor="start" fill="#2c2c2c" >Robot control <tspan fill="#5f5e5a">(9)</tspan></text>
+<path d="M301.0 205.5 L356.2 205.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="356.2" cy="205.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="210.0" text-anchor="end" fill="#2c2c2c" >3.62</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="237.0" text-anchor="start" fill="#2c2c2c" font-weight="600">FATROP 1.1.8 <tspan font-weight="400" fill="#5f5e5a">against InteriorPoint</tspan></text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="258.0" text-anchor="start" fill="#2c2c2c" >Small and medium control <tspan fill="#5f5e5a">(76)</tspan></text>
+<path d="M301.0 253.5 L311.0 253.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="311.0" cy="253.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="258.0" text-anchor="end" fill="#2c2c2c" >1.26</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="279.0" text-anchor="start" fill="#2c2c2c" >Robot control <tspan fill="#5f5e5a">(10)</tspan></text>
+<path d="M301.0 274.5 L305.5 274.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="305.5" cy="274.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="279.0" text-anchor="end" fill="#2c2c2c" >1.11</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="306.0" text-anchor="start" fill="#2c2c2c" font-weight="600">acados 0.6.2, cold start <tspan font-weight="400" fill="#5f5e5a">against InteriorPoint</tspan></text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="327.0" text-anchor="start" fill="#2c2c2c" >Small and medium control <tspan fill="#5f5e5a">(50)</tspan></text>
+<path d="M301.0 322.5 L378.1 322.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="378.1" cy="322.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="327.0" text-anchor="end" fill="#2c2c2c" >6.02</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="348.0" text-anchor="start" fill="#2c2c2c" >Robot control <tspan fill="#5f5e5a">(8)</tspan></text>
+<path d="M301.0 343.5 L411.7 343.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="411.7" cy="343.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="348.0" text-anchor="end" fill="#2c2c2c" >13.2</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="375.0" text-anchor="start" fill="#2c2c2c" font-weight="600">acados 0.6.2, one step per sample <tspan font-weight="400" fill="#5f5e5a">against FilterSqp</tspan></text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="396.0" text-anchor="start" fill="#2c2c2c" >Robot arm MPC <tspan fill="#5f5e5a">(39)</tspan></text>
+<path d="M301.0 391.5 L260.7 391.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="260.7" cy="391.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="396.0" text-anchor="end" fill="#2c2c2c" >0.39</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="417.0" text-anchor="start" fill="#2c2c2c" >Quadrotor MPC <tspan fill="#5f5e5a">(59)</tspan></text>
+<path d="M301.0 412.5 L269.6 412.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="269.6" cy="412.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="417.0" text-anchor="end" fill="#2c2c2c" >0.48</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="438.0" text-anchor="start" fill="#2c2c2c" >Quadruped MPC <tspan fill="#5f5e5a">(51)</tspan></text>
+<path d="M301.0 433.5 L238.0 433.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="238.0" cy="433.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="438.0" text-anchor="end" fill="#2c2c2c" >0.23</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="465.0" text-anchor="start" fill="#2c2c2c" font-weight="600">Aligator 0.19.1 <tspan font-weight="400" fill="#5f5e5a">against InteriorPoint</tspan></text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="486.0" text-anchor="start" fill="#2c2c2c" >Arms and quadrupeds <tspan fill="#5f5e5a">(12)</tspan></text>
+<path d="M301.0 481.5 L338.8 481.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="338.8" cy="481.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="486.0" text-anchor="end" fill="#2c2c2c" >2.41</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="513.0" text-anchor="start" fill="#2c2c2c" font-weight="600">Aligator 0.19.1 <tspan font-weight="400" fill="#5f5e5a">against ProximalAl</tspan></text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="534.0" text-anchor="start" fill="#2c2c2c" >Arms and quadrupeds <tspan fill="#5f5e5a">(26)</tspan></text>
+<path d="M301.0 529.5 L312.3 529.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="312.3" cy="529.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="534.0" text-anchor="end" fill="#2c2c2c" >1.30</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="561.0" text-anchor="start" fill="#2c2c2c" font-weight="600">Ceres 2.2.0 <tspan font-weight="400" fill="#5f5e5a">against LevenbergMarquardt</tspan></text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="582.0" text-anchor="start" fill="#2c2c2c" >Bundle adjustment, street <tspan fill="#5f5e5a">(4)</tspan></text>
+<path d="M301.0 577.5 L300.6 577.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="300.6" cy="577.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="582.0" text-anchor="end" fill="#2c2c2c" >0.99</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="603.0" text-anchor="start" fill="#2c2c2c" >Bundle adjustment, ring <tspan fill="#5f5e5a">(4)</tspan></text>
+<path d="M301.0 598.5 L322.0 598.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="322.0" cy="598.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="603.0" text-anchor="end" fill="#2c2c2c" >1.63</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="624.0" text-anchor="start" fill="#2c2c2c" >Pose graphs, grid <tspan fill="#5f5e5a">(4)</tspan></text>
+<path d="M301.0 619.5 L299.7 619.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="299.7" cy="619.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="624.0" text-anchor="end" fill="#2c2c2c" >0.97</text>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="16.0" y="645.0" text-anchor="start" fill="#2c2c2c" >Pose graphs, sphere <tspan fill="#5f5e5a">(4)</tspan></text>
+<path d="M301.0 640.5 L283.9 640.5" stroke="#5f5e5a" stroke-width="2"/>
+<circle cx="283.9" cy="640.5" r="4.5" fill="#2c2c2c"/>
+<text stroke="#ffffff" stroke-width="5" paint-order="stroke" x="464.0" y="645.0" text-anchor="end" fill="#2c2c2c" >0.67</text>
+<text x="16.0" y="679.0" text-anchor="start" fill="#5f5e5a" font-size="12">One thread, AMD EPYC 9R14 (AWS c7a.4xlarge), December 31, 2026</text>
+</svg>
