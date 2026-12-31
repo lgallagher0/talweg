@@ -30,23 +30,45 @@
 ]
 #v(5pt)
 #pad(x: 20pt)[
-  *Abstract.* We present slop, a C++20 library for nonlinear programming, least squares and optimal control. Users can change algorithms without rewriting their models. The solver uses the structure of the derivatives to choose how to compute a step. On 54 large test problems, slop’s interior-point method solved 44 and IPOPT solved 46. On control problems with matching objectives, FATROP took 1.26 times as long as slop and IPOPT took 2.41 times as long. We had seen all the control problems during development. On 16 synthetic least-squares problems, slop and Ceres took about the same time to reach a common cost.
+  *Abstract.* slop is a C++20 library for nonlinear programming, least squares and optimal control. Users assemble a solver by choosing how to approximate curvature, enforce constraints, compute a step and decide whether to accept it. For optimal control, several algorithms use the same Riccati recursion and parallel evaluation of trajectory stages. On control problems with matching final costs, FATROP took 1.26 times as long as slop and IPOPT took 2.41 times as long (geometric means). We had seen all the control problems during development.
 ]
 #v(8pt)
+#grid(columns: (1fr, 284pt), gutter: 12pt, [
+= Composing a solver
+In a trajectory optimization problem, the dynamics link each state to the next. An interior-point method can exploit those links to solve its Newton system by Riccati recursion. Differential dynamic programming (DDP) uses the recursion to compute feedback gains for a nonlinear rollout.
+
+slop separates the choice of algorithm from the structure of the problem. A preset fills in all six sectors of Figure 1. To try iterative LQR (iLQR), start with DDP and change one setting.
+
+#text(size: 8.5pt)[
+```cpp
+auto config = slop::presets::Ddp();
+config.curvature = slop::GaussNewton{};
+```
+]
+
+The Gauss–Newton approximation drops the second derivatives of the dynamics and keeps the backward Riccati pass and the forward rollout.
+
+On the same 65 control problems, DDP solved 62 and iLQR solved 49. We also tried changing only how DDP applies the step. Adding the step directly to the trajectory in place of a nonlinear rollout reduced the count to 54.
+], [
+#figure(image("pictures/wheel.svg",width:100%,alt:"The six settings of the DDP preset."), caption: [Green marks the DDP preset. Gray shows alternatives across all presets. A nonlinear rollout needs feedback gains from the Riccati pass. Inspired by #link("https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png")[Uno’s solver wheel] \[1\].])
+])
+#v(8pt)
 #pair[
-= Introduction
-Suppose you fit camera poses and 3D points to a set of photos. Then you learn that two points are exactly a meter apart. With slop, you can add that constraint to the fit and keep the same camera model.
+== Sharing work within a stage
+A robot arm’s tracking cost and clearance constraints both need the positions of its links. With `StageBuilder::Share`, the user computes forward kinematics once per stage evaluation. Both functions read the cached result.
 
-Staged models also support state estimation. A #link("https://github.com/lgallagher0/talweg/blob/745bf38/examples/mhe.cc")[moving horizon estimation (MHE) example] estimates a drifting sensor bias from the five most recent readings. It fits the initial bias along with the changes between readings. This example was added after the benchmarks.
-
-Like Uno \[1\], slop lets users choose how to approximate curvature, handle constraints and accept a step.
-
-#plot(1, "Single-thread time of each solver divided by slop’s time on AWS Linux. Above 1, slop was faster. Ticks show individual problems and dots show geometric means. Counts include only matching solutions.")
-
-We used InteriorPoint unless indicated and LevenbergMarquardt against Ceres. The first three rows use tuning problems. We paired constrained solves when the objective difference was at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 7).
-
-We measured times on AWS Linux and counted solutions and objective evaluations separately on a Mac.
+== Evaluating stages in parallel
+Setting `config.threads` above one lets independent stages run concurrently. Each stage has its own cache. User callbacks must be safe to call in parallel. The backward Riccati pass runs on one thread. With 16 threads, the arm problem ran 2.2 times as fast and the humanoid 1.3 times as fast.
 ][
+== Choosing the time grid
+In a continuous-time model, each running stage holds one control constant over an interval. Users can take several integration steps within that interval. A finer integration grid improves the simulation without adding controls to the optimization problem.
+
+== Reusing a solution
+In model predictive control and #link("https://github.com/lgallagher0/talweg/blob/745bf38/examples/mhe.cc")[moving horizon estimation], the time window advances with each new measurement. `ShiftHorizon` shifts the previous states, controls and multipliers to give the next solve a starting point. The solver can reuse its workspace while dimensions, sparsity and bound types stay fixed.
+]
+
+#pagebreak()
+#pair[
 = Computing a step
 Each iteration evaluates derivatives and builds a local model. FilterSqp solves a quadratic program and checks cost and constraint violation. Differential dynamic programming (Ddp) simulates the dynamics as it tries a step.
 
@@ -64,8 +86,28 @@ Each constraint contributes one diagonal entry to $D$. An exact constraint contr
 
 *Camera fits.* A Schur complement removes independent 3D points before solving for the cameras. If a constraint links two points, slop keeps enough points in the reduced system to avoid eliminating a coupled pair. It finds these links from the derivative pattern.
 
-== Changing the algorithm
-Replacing the exact Hessian in Ddp with Gauss–Newton curvature gives iterative LQR. The change drops second derivatives of the dynamics while retaining the Riccati recursion and nonlinear rollout.
+== Sampling a trajectory
+Over four seconds, 20 intervals give the controller a new input every 0.2 seconds. With five integration steps per interval, the integrator advances every 0.04 seconds. The default sampling rule checks constraints at each step.
+
+#figure(image("pictures/steps_inside_intervals.svg",width:100%,alt:"A path crosses an obstacle between control updates."),caption:[Checking intermediate states reveals a collision that the endpoints miss. The control grid stays fixed.])
+][
+= Benchmark comparisons
+We measured elapsed time on AWS Linux. We counted solutions and objective evaluations separately on a Mac.
+
+#plot(1, "Single-thread time of each solver divided by slop’s time on AWS Linux. Above 1, slop was faster. Ticks show individual problems and dots show geometric means. Counts include only matching solutions.")
+
+We used InteriorPoint unless indicated and LevenbergMarquardt against Ceres. The first three rows use tuning problems. We paired constrained solves when the objective difference was at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 8).
+
+
+== Reading the time ratios
+A ratio of two means that the other solver took twice as long as slop. Each problem contributes equally to the geometric mean, regardless of how long it took to solve.
+
+The largest difference came on small nonlinear programs. IPOPT took 8.62 times as long on average. On large programs the ratio fell to 1.02. The dots hide considerable variation. On individual large problems, the ratio ranged from 0.2 to 7.
+
+== Which runs count?
+The rows for a given problem family can cover different cases. On the robot benchmarks, slop matched IPOPT’s final cost on nine problems and FATROP’s on ten. Dividing the two ratios would compare different sets of trajectories.
+
+We report solution counts separately so that a solver gets credit for finding a solution even when another solver fails or converges to a different local minimum.
 ]
 
 #pagebreak()
@@ -88,7 +130,7 @@ In the profiles \[4\] for the 206 small test problems, FilterSqp tied for first 
 FunnelSqp solved 200 of the 206, the most of any preset. FilterSqp struggled on larger problems, where it spent most of its time solving quadratic programs from scratch.
 
 == Time and memory
-On the Linux tuning set, the median small solve took 0.24 ms with InteriorPoint and 2.5 ms with IPOPT. Fixed costs explain much of the gap. On 56 large problems the geometric mean time ratio was 1.02, with individual ratios from 0.2 to 7.
+On the Linux tuning set, the median small solve took 0.24 ms with InteriorPoint and 2.5 ms with IPOPT. Fixed costs explain much of the gap. Those fixed costs account for a smaller share of the time on large problems.
 
 On power grids, slop used up to 2.1 times as much memory as IPOPT. Both solved all 14 timed cases. We left the largest grid (78,484 buses) out of the timing runs.
 ][
@@ -104,7 +146,7 @@ On the Mac, IPOPT solved all 25 control problems we set aside. InteriorPoint sol
 The pendulum has just two states. On dense stages with 8 to 60 states, FATROP \[3\] factored and solved the linear system 1.4 to 2 times as fast as slop. On the robot problems the two took about the same time per iteration. InteriorPoint needed fewer iterations on average.
 
 == When the answers differ
-On 45 problems adapted from Aligator’s benchmarks, Aligator solved 43. On those 43, it found a lower cost than InteriorPoint 23 times and a higher cost 8 times. Only the remaining 12 appear in their timing comparison in Figure 1.
+On 45 problems adapted from Aligator’s benchmarks, Aligator solved 43. On those 43, it found a lower cost than InteriorPoint 23 times and a higher cost 8 times. Only the remaining 12 appear in their timing comparison in Figure 3.
 
 Changing the preset helped on the 16 throwing problems. ProximalAl matched Aligator’s cost on all 16 and finished sooner on 9. InteriorPoint matched it on 5.
 ]
@@ -137,7 +179,7 @@ Contact posed a different problem. With contact modeled as a penalty, IPOPT got 
 The arm and hopper illustrate why we checked the trajectories independently. A controller needs clearance along the whole path, and a stationary point of the contact problem can leave the robot short of its goal.
 ][
 = Solver settings
-On the 65 control problems used for tuning, switching from exact curvature to a Gauss-Newton approximation cut the number solved from 65 to 43 for InteriorPoint and from 62 to 49 for Ddp. Keeping exact curvature but replacing Ddp’s nonlinear rollout with a linear step reduced its count to 54.
+InteriorPoint was also sensitive to the curvature choice in Section 1. On the same tuning set, it solved all 65 control problems with exact curvature and 43 with Gauss–Newton. The next example compares how four presets converge when all four succeed.
 
 #plot(8, "Four presets on a 100-stage quadrotor problem. The right panel shows how long constraint violations persist after the objective settles.")
 
@@ -177,7 +219,7 @@ For constrained problems, an independent checker recomputed feasibility, station
 We set IPOPT’s tolerances to match and disabled bound relaxation. With its defaults, IPOPT reported convergence on all 14 held-back grids but missed our test on every one. FATROP 1.1.8 relaxes bounds by $10^(-8)$ and offers no way to turn that off.
 
 == Hardware and timing
-We used a shared Apple M4 for Table 1 and Figure 2. We counted first attempts, including timeouts. We fixed two FilterSqp bugs after scoring the grids.
+We used a shared Apple M4 for Table 1 and Figure 4. We counted first attempts, including timeouts. We fixed two FilterSqp bugs after scoring the grids.
 
 We measured elapsed time on AWS c7a.4xlarge instances with AMD EPYC 9R14 processors, Ubuntu 24.04, GCC 13.3 and OpenBLAS 0.3.26. Each pair ran on the same host. We used one thread unless stated.
 
