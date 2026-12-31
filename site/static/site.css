@@ -14,17 +14,17 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
 /* Solver choices on the homepage. */
 #solver-explorer .model:not([hidden]), #solver-explorer .algorithms {
   display: grid; gap: 6px; margin: 12px 0;
-  grid-template-columns: 1.1fr 1.35fr .85fr;
+  grid-template-columns: 1fr 1fr;
 }
 #solver-explorer .algorithms { grid-template-columns: repeat(4, 1fr); }
 #solver-explorer .algorithms button:last-child { grid-column: span 2; }
 #solver-explorer label { font-size: 13px; font-weight: 600; min-width: 0; }
-#solver-explorer input, #solver-explorer select, #solver-explorer button {
+#solver-explorer #size, #solver-explorer select, #solver-explorer button {
   font: inherit; font-size: 14px; padding: 9px 3px; cursor: pointer;
   color: inherit; background: var(--color-background-primary);
   border: 1px solid #96b7ac; border-radius: 6px;
 }
-#solver-explorer input, #solver-explorer select { box-sizing: border-box; display: block; width: 100%; margin-top: 5px; }
+#solver-explorer #size, #solver-explorer select { box-sizing: border-box; display: block; width: 100%; margin-top: 5px; }
 #solver-explorer button:disabled { opacity: .4; cursor: default; }
 #solver-explorer button[aria-pressed=true], #solver-explorer button:enabled:hover {
   background: #096955; color: white;
@@ -34,7 +34,7 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
   display: grid; grid-template-columns: 1fr 2fr; gap: 14px; align-items: center;
   padding: 10px 0; border-block: 1px solid #96b7ac; margin-bottom: 12px;
 }
-#solver-explorer :is(#note, #dimensions, #availability, .key) { font-size: 14px; line-height: 1.45; }
+#solver-explorer :is(#note, #gap-note, #availability, .key) { font-size: 14px; line-height: 1.45; }
 #solver-explorer :is(#availability, .key) { text-align: center; margin: 5px 0; }
 #solver-explorer .feedback:not([hidden]) {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px;
@@ -62,18 +62,17 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
 #solver-explorer .key span:nth-child(2)::before { background: white; outline: 1px solid #99bdb3; }
 #solver-explorer .key span:nth-child(3)::before { background: #ffdfa0; }
 #solver-explorer .key span:nth-child(4)::before { background: #e3e6e7; }
-#solver-explorer input { cursor: text; }
+#solver-explorer #size { cursor: text; }
 #solver-wheel {
   display: block; margin: auto; width: 100%; max-width: 540px; height: auto;
   border-radius: 50%; background: white;
 }
 @media (max-width: 520px) {
-  #solver-explorer .model:not([hidden]) { grid-template-columns: 1fr 1fr; }
-  #solver-explorer .model label:last-child {
-    display: flex; align-items: center; grid-column: span 2; gap: 10px;
-  }
-  #solver-explorer input { width: 105px; }
   #solver-explorer .solver-choice:not([hidden]) { grid-template-columns: 1fr; gap: 6px; }
-  #solver-explorer input, #solver-explorer select, #solver-explorer button { font-size: 12px; }
+  #solver-explorer #size, #solver-explorer select, #solver-explorer button { font-size: 12px; }
 }
 #solver-explorer .solver-choice.fixed:not([hidden]) { grid-template-columns: 1fr; }
+#solver-explorer .model label:first-child:has(+ [hidden]) { grid-column: 1 / -1; }
+#solver-explorer #gradual { accent-color: #096955; vertical-align: middle; }
+#solver-explorer #rollout-option { margin-bottom: 12px; }
+#solver-explorer .credit { font-size: 13px; text-align: center; margin: 6px 0; }

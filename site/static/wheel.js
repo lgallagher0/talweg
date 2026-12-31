@@ -26,36 +26,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const layout = find('#layout');
   const filter = examples.find(e => e.preset === 'FilterSqp');
   let current = filter;
-  let staged = true;
-  let intervals = 80;
-  let variables = 3 * intervals + 2;
+  const gradual = find('#gradual');
+  let variables = size.valueAsNumber;
   let selected;
   let presetValues;
   let override = '';
   const names = {Daqp: 'DAQP', Piqp: 'PIQP', Interior: 'Interior point',
                  Riccati: 'Riccati', Dense: 'Dense LDLᵀ', Mumps: 'Sparse LDLᵀ'};
-  const costs = {
-    ls: 'Least squares measures the sum of squared residuals. The step updates the variables used to compute them.',
-    f: 'A scalar cost returns one number. Its Hessian contributes to the step when supplied.',
-    both: 'The scalar cost and squared residuals share the same variables.'
-  };
 
-  function updateSize(ocp) {
-    if (!size.checkValidity()) size.value = staged ? intervals : variables;
-    if (staged !== ocp) {
-      size.max = ocp ? 1000000 : 3000002;
-      size.value = ocp ? intervals : variables;
-      staged = ocp;
-    }
-    if (ocp) intervals = size.valueAsNumber;
-    variables = ocp ? 3 * intervals + 2 : size.valueAsNumber;
-    find('#unit').textContent = ocp ? 'Time intervals' : 'Variables';
-    const dimensions = ocp
-        ? `Pendulum: angle and speed at ${intervals + 1} knots, plus ${intervals} torques (${variables} variables).`
-        : `One step updates a vector of ${variables} variables.`;
-    find('#dimensions').textContent = dimensions + ' ' + costs[find('#cost').value];
-
-    return variables;
+  function updateRollout() {
+    const rollout = selected[2] === 'rollout';
+    find('#rollout-option').hidden = !rollout;
+    if (!rollout) gradual.checked = false;
+    find('#gap-note').textContent = gradual.checked ?
+        'Keep the initial state guesses and reduce the gaps between predicted and guessed states over successive iterations.' :
+        'By default, slop simulates the initial controls to get a consistent trajectory.';
   }
 
   // The first six fields correspond to the wedges. The last one records
@@ -141,7 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function edited() {
-    return !!override || selected.some((key, i) => key !== presetValues[i]);
+    return gradual.checked || !!override || selected.some((key, i) => key !== presetValues[i]);
   }
 
   function snippet() {
@@ -151,6 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fields.forEach((field, i) => {
       const key = selected[i];
       let args = '';
+      if (key === 'rollout' && gradual.checked) args = '.close_gaps_gradually = true';
       if (key === 'lp') args = '.equality_step = true';
       if (i === 1 && override) {
         const type = key === 'qp' ? 'QpBackendType' : 'LdlBackend';
@@ -202,6 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
       note += ' Above 60% independently eliminable variables the preset can use Schur instead.';
     }
     find('#note').textContent = note;
+    size.closest('label').hidden = !(qp || (ldl && !dense));
     if (!allowed.length) return labels[solver];
     const name = active === 'Interior' ? 'Interior point → ' + inner : names[active];
     return (qp ? 'QP → ' : '') + name + (override ? ' (override)' : ' (default)');
@@ -222,14 +209,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function render(message) {
     const ocp = layout.value === 'ocp';
-    const n = updateSize(ocp);
-    const route = updateSolver(n);
+    find('#unit').textContent = ocp ? 'Variables across all stages' : 'Variables';
+    if (size.checkValidity()) variables = size.valueAsNumber;
+    updateRollout();
+    const route = updateSolver(variables);
     const custom = edited();
     // DDP and iLQR share a C++ preset. Other presets can differ in fields
     // outside the wheel even when all six wedges match.
-    const match = !custom ? current : examples.find(e =>
+    const equivalent = !custom ? current : examples.find(e =>
         !override && e.preset === current.preset && e.choices === selected.join(' '));
-    const name = match?.name || 'Custom';
+    const match = gradual.checked ? null : equivalent;
+    const name = gradual.checked && equivalent?.preset === 'Ddp' ? 'FDDP' : match?.name || 'Custom';
     for (const e of examples) {
       e.button.disabled = e.preset === 'Ddp' && !ocp;
       e.button.setAttribute('aria-pressed', e === match);
@@ -247,7 +237,9 @@ document.addEventListener('DOMContentLoaded', () => {
     find('#wheel-name').setAttribute('font-size', short.length > 10 ? 20 : 27);
     find('#wheel-title').textContent = name + ' solver settings';
     find('#route').textContent = name + ' → ' + route;
-    find('#availability').textContent = ocp ? 'All seven examples are available.' :
+    find('#availability').textContent = ocp ?
+        (current.preset === 'ProximalAl' && selected[2] === 'linear' ?
+            'Like Aligator’s ProxDDP, Proximal AL penalizes gaps in the dynamics. Here it uses a linear step.' : '') :
         'DDP and iLQR need stages.' + (layout.value === 'sparse' ? ' Full BFGS needs a dense or staged layout.' : '');
     find('#reset').textContent = 'Reset to ' + current.name;
     find('#reset').disabled = !custom;
@@ -261,6 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function reset(example, message) {
     current = example;
     selected = presetValues = base();
+    gradual.checked = false;
     override = '';
     render(message);
   }
@@ -304,9 +297,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   };
-  find('#cost').onchange = () => render('The objective changed. The same settings are available.');
+  gradual.onchange = () => render();
   size.oninput = () => { if (size.checkValidity()) render('Size affects defaults, not compatibility.'); };
-  size.onchange = () => { if (!size.checkValidity()) render(); };
+  size.onchange = () => { if (!size.checkValidity()) size.value = variables; };
   reset(current);
   for (const selector of ['.model', '.solver-choice', '.key', '.feedback', 'pre']) find(selector).hidden = false;
 });

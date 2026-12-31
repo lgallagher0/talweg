@@ -16,10 +16,9 @@
 
 ## Composing an algorithm
 
-A solver step is one proposed change to the variables. In the pendulum
-example it updates the whole trajectory at once. Select **DDP**, then
-**Gauss–Newton**. That one change gives you **iLQR**. Compare the C++
-below the wheel with the iLQR preset.
+A step is one proposed update to the variables.
+Select **DDP**, then **Gauss–Newton**. That one change gives you **iLQR**.
+Compare the C++ below the wheel with the iLQR preset.
 
 ```{raw} html
 <div id="solver-explorer">
@@ -31,24 +30,20 @@ below the wheel with the iLQR preset.
         <option value="sparse">Sparse NLP</option>
       </select>
     </label>
-    <label>Objective
-      <select id="cost">
-        <option value="ls">Least squares</option>
-        <option value="f">Scalar cost</option>
-        <option value="both">Scalar + least squares</option>
-      </select>
-    </label>
-    <label><span id="unit">Time intervals</span>
-      <input id="size" type="number" min="1" max="1000000" required value="80">
+    <label><span id="unit">Variables across all stages</span>
+      <input id="size" type="number" min="1" max="10000000" required value="242">
     </label>
   </div>
-  <div id="dimensions"></div>
   <div class="algorithms" role="group" aria-label="Algorithm"></div>
   <div class="solver-choice" hidden>
     <label><span id="solver-label"></span>
       <select id="backend"></select>
     </label>
     <div id="note"></div>
+  </div>
+  <div id="rollout-option" hidden>
+    <label><input type="checkbox" id="gradual"> Close gaps gradually (FDDP)</label>
+    <div id="gap-note"></div>
   </div>
   <div aria-live="polite">
     <div id="route"></div>
@@ -66,6 +61,7 @@ below the wheel with the iLQR preset.
 ```
 
 ```{raw} html
+  <div class="credit">Inspired by <a href="https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png">Uno’s algorithm wheel</a>.</div>
   <pre hidden></pre>
   <p id="description"></p>
   <small>Compatibility assumes equalities, inequalities and all requested derivatives.
@@ -73,8 +69,7 @@ below the wheel with the iLQR preset.
 </div>
 ```
 
-[Step computation](guide/methods.md#step-computation) ·
-[Wheel inspired by Uno](https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png)
+[Step computation](guide/methods.md#step-computation)
 
 ```{dropdown} How a solve works
 ![How slop computes, applies and accepts a step](guide/pictures/parts.svg)
