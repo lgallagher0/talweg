@@ -1,0 +1,11 @@
+/build/
+/.claude/
+/.cache/
+/.venv/
+/bench/raw/
+/compile_commands.json
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+Highs.log

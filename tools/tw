@@ -1,0 +1,953 @@
+#!/usr/bin/env python3
+"""Builds, tests, lands and measures talweg without overloading the machine.
+
+  tw build [target...]        build targets (default: everything)
+  tw test [pattern] [args]    build and run tests matching a regex; extra
+                              arguments go to gtest, e.g. --gtest_filter=Foo.*
+                              No pattern runs every dev test
+  tw run <target> [args]      build and run one executable, showing its output
+  tw format                   clang-format the files this branch changed
+  tw check                    format, full build, dev tests
+  tw land                     rebase onto main, check, fast-forward main. Stops
+                              if that would undo a recent commit on main, unless
+                              given --revert
+  tw bench <suite> [args]     run bench/<suite>.py, counts only
+  tw time <suite> [args]      the same, alone on the machine. Says whether other
+                              programs disturbed it
+  tw hold <command> [args]    run any command as a build: it waits for timing
+                              runs, and they wait for it
+  tw profile <target> [args]  sample a release program, repeating short solves,
+                              and write a flamegraph and the ten largest costs
+                              to bench/raw/. --name names the files, and --below
+                              keeps only what runs below a function
+  tw bench-deps [--acados]    build solvers that only benchmarks need, once
+  tw status                   locks, job pool, cache
+
+-p dev|release|asan|tsan|python picks the preset for build, test, run and check.
+`tw test python -p python` tests the Python package. Success prints one line. Failure prints the first errors and the path of the full log.
+See "Building" in AGENTS.md.
+"""
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import termios
+import time
+from pathlib import Path
+
+import other_load
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = Path(os.environ.get("TALWEG_CACHE", Path.home() / ".cache/talweg"))
+POOL = CACHE / "pool"
+VENV_PYTHON = CACHE / "venv/bin/python"
+
+MACOS = sys.platform == "darwin"
+CPUS = os.cpu_count() or 1
+# On macOS, the machine is taken to be a desktop with other work to do.
+# Elsewhere, it is taken to be there for this. Ninja before 1.13 ignores the pool.
+COMPILE_JOBS = 8 if MACOS else CPUS  # Shared by every build on the machine.
+TEST_JOBS = 4 if MACOS else CPUS  # Per test run, counting the free one.
+BENCH_JOBS = 4 if MACOS else CPUS  # Per benchmark run, counting the free one.
+MAX_ERRORS = 3
+UNDO_COMMITS = 30  # `tw land` looks this far back for changes a branch undoes.
+HANG_SECONDS = float(os.environ.get("TALWEG_HANG_SECONDS", 300))
+HOLDING = "TALWEG_HOLDING"  # Set for the children of `tw hold`.
+SOURCE_SUFFIXES = (".h", ".cc")
+
+# Samples the call stacks of a process. See sample().
+SAMPLER = "sample" if MACOS else "perf"
+
+
+class Failure(Exception):
+  """Ends the command with a message and exit code 1."""
+
+
+# ---------------------------------------------------------------- Processes
+
+
+def git(*args, cwd=ROOT, check=True):
+  done = subprocess.run(["git", *args], cwd=cwd, text=True, capture_output=True)
+  if check and done.returncode != 0:
+    raise Failure(f"git {' '.join(args)} failed:\n{done.stderr.strip()}")
+  return done.stdout.strip() if check else done
+
+
+def run(command, log=None, env=None, pass_fds=(), cwd=ROOT):
+  """Runs a command and returns its exit code.
+
+  On interruption the child is asked to stop and waited for, so that Ninja can
+  give its job slots back. The same happens if it hangs.
+  """
+  child = subprocess.Popen(
+      [str(part) for part in command], cwd=cwd, env=env, pass_fds=pass_fds,
+      stdout=log, stderr=subprocess.STDOUT if log else None)
+  try:
+    watch = HangWatch(child.pid)
+    while True:
+      with contextlib.suppress(subprocess.TimeoutExpired):
+        return child.wait(timeout=watch.period)
+      watch.look()
+  except BaseException:
+    child.send_signal(signal.SIGINT)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+      child.wait(timeout=10)
+    if child.poll() is None:
+      child.kill()
+    raise
+
+
+class HangWatch:
+  """Raises Failure once nothing below a process has used any processor time for
+  HANG_SECONDS. Waiting for a lock on the shared dependencies does not count."""
+
+  def __init__(self, root):
+    self.period = min(30.0, HANG_SECONDS / 4)
+    self._root = root
+    self._spent = {}
+    self._active = time.monotonic()
+
+  def look(self):
+    tree = other_load.tree(self._root)
+    spent = {pid: seconds for pid, (_, seconds, _) in tree.items()}
+    # Those who only wait for others use a little, too.
+    used = sum(abs(seconds - self._spent.get(pid, 0.0))
+               for pid, seconds in spent.items())
+    waits = any(Path(name).name in ("lockf", "flock")
+                for _, _, name in tree.values())
+    now = time.monotonic()
+    if used > 0.02 or waits or spent.keys() != self._spent.keys():
+      self._active = now
+    self._spent = spent
+    if now - self._active < HANG_SECONDS:
+      return
+    parents = {parent for parent, _, _ in tree.values()}
+    hanging = [pid for pid in tree if pid not in parents]
+    for pid in hanging:  # First, so that their parents can clean up.
+      with contextlib.suppress(OSError):
+        os.kill(pid, signal.SIGTERM)
+    time.sleep(2.0)
+    raise Failure(
+        f"stopped, because nothing used the processor for {HANG_SECONDS:.0f} s."
+        " These were hanging:\n  "
+        + "\n  ".join(f"{tree[pid][2]} (pid {pid})" for pid in hanging))
+
+
+def note(message):
+  print(f"tw: {message}", file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- Job pool
+#
+# Three files in ~/.cache/talweg/pool:
+#   gate   Held while entering. A timing run holds it while it waits, so new
+#          builds queue behind it and it cannot starve.
+#   users  Held shared by builds and exclusively by timing runs.
+#   jobs   A FIFO with one byte per free compile job, in the form that Ninja and
+#          Make understand. Its bytes vanish when nobody has it open.
+# Children inherit the `users` and `jobs` descriptors, so a build whose tw was
+# killed still counts until it exits. The kernel then releases everything.
+#
+# A tw started by `tw hold` skips the gate: a timing run that has the gate waits
+# for the holder, which would wait for its own child.
+
+
+def lock(file, mode, message):
+  """Takes a flock, telling the user if it has to wait for long."""
+  for _ in range(20):
+    try:
+      fcntl.flock(file, mode | fcntl.LOCK_NB)
+      return
+    except BlockingIOError:
+      time.sleep(0.05)
+  note(message)
+  fcntl.flock(file, mode)
+
+
+def holder(path):
+  with contextlib.suppress(OSError):
+    return path.read_text().strip()
+  return "unknown"
+
+
+def unread_bytes(fd):
+  size = fcntl.ioctl(fd, termios.FIONREAD, b"\0" * 4)
+  return int.from_bytes(size, sys.byteorder)
+
+
+class Slots:
+  """A seat at the shared job pool."""
+
+  def __init__(self, users, jobs):
+    self.fds = (users.fileno(), jobs)
+    self._jobs = jobs
+
+  def env(self):
+    flags = f"--jobserver-auth=fifo:{POOL / 'jobs'}"
+    return {**os.environ, "MAKEFLAGS": flags}
+
+  @contextlib.contextmanager
+  def take(self, wanted, patience):
+    """Yields 1 + the number of slots obtained within `patience` seconds."""
+    taken = b""
+    deadline = time.monotonic() + patience
+    try:
+      while len(taken) < wanted - 1:
+        wait = max(0, deadline - time.monotonic())
+        if not select.select([self._jobs], [], [], wait)[0]:
+          break
+        with contextlib.suppress(BlockingIOError):
+          taken += os.read(self._jobs, 1)
+      yield 1 + len(taken)
+    finally:
+      if taken:
+        os.write(self._jobs, taken)
+
+
+@contextlib.contextmanager
+def pool():
+  """Joins the job pool, refilling it if nobody else is using it."""
+  POOL.mkdir(parents=True, exist_ok=True)
+  fifo = POOL / "jobs"
+  with open(POOL / "users", "a") as users:
+    with open(POOL / "gate", "a") as gate:
+      waiting = f"waiting for a timing run ({holder(POOL / 'timing')})"
+      if HOLDING not in os.environ:
+        lock(gate, fcntl.LOCK_EX, waiting)
+      if not fifo.is_fifo():
+        fifo.unlink(missing_ok=True)
+        os.mkfifo(fifo)
+      jobs = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
+      # Holding the gate, nobody can enter, so the users lock can only get
+      # freer while it changes between shared and exclusive here.
+      lock(users, fcntl.LOCK_SH, waiting)
+      try:
+        fcntl.flock(users, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with contextlib.suppress(BlockingIOError):
+          while os.read(jobs, 4096):
+            pass
+        os.write(jobs, b"+" * COMPILE_JOBS)
+      except BlockingIOError:
+        pass
+      fcntl.flock(users, fcntl.LOCK_SH)
+    try:
+      yield Slots(users, jobs)
+    finally:
+      os.close(jobs)
+
+
+@contextlib.contextmanager
+def alone(label):
+  """Waits for all builds, blocks new ones, and holds the machine."""
+  POOL.mkdir(parents=True, exist_ok=True)
+  with open(POOL / "gate", "a") as gate, open(POOL / "users", "a") as users:
+    lock(gate, fcntl.LOCK_EX, "waiting for another timing run")
+    (POOL / "timing").write_text(f"{label}, since {time.strftime('%H:%M')}")
+    try:
+      lock(users, fcntl.LOCK_EX, "waiting for running builds to finish")
+      yield users.fileno()
+    finally:
+      (POOL / "timing").unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- Sampling
+
+
+def sample(command, env, pass_fds, out):
+  """Runs a command under the system's sampler, once per millisecond, and
+  returns [(functions from the outermost in, samples)]."""
+  if shutil.which(SAMPLER) is None:
+    raise Failure(f"{SAMPLER} is not installed")
+  if MACOS:
+    child = subprocess.Popen(command, env=env, pass_fds=pass_fds,
+                             stdout=subprocess.DEVNULL)
+    # Ends with the child.
+    subprocess.run([SAMPLER, str(child.pid), "600", "1", "-mayDie", "-file",
+                    out], capture_output=True)
+    if child.wait() != 0:
+      raise Failure(f"{command[0]} exited with {child.returncode}")
+    return read_sample(out.read_text(errors="replace"))
+  if run([SAMPLER, "record", "-q", "-F", "1000", "--call-graph", "dwarf,16384",
+          "-o", out, *command], subprocess.DEVNULL, env, pass_fds) != 0:
+    raise Failure(f"{SAMPLER} record failed. Is kernel.perf_event_paranoid"
+                  " above 1?")
+  text = subprocess.run([SAMPLER, "script", "-i", out, "-F", "ip,sym"],
+                        text=True, capture_output=True).stdout
+  stacks = [[line.split(None, 1)[-1] for line in block.splitlines()]
+            for block in text.split("\n\n") if block.strip()]
+  return [(stack[::-1], 1) for stack in stacks]
+
+
+def read_sample(text):
+  """The call tree that `sample` prints, one function per line, indented."""
+  tree = text.partition("Call graph:\n")[2].partition("\n\n")[0]
+  stacks, path = [], []  # `path` has [depth, name, samples of its own].
+
+  def leave(depth):
+    while path and path[-1][0] >= depth:
+      if path[-1][2] > 0:
+        stacks.append(([name for _, name, _ in path], path[-1][2]))
+      path.pop()
+
+  for line in tree.splitlines():
+    match = re.match(r"([\s+!:|]*)(\d+) (.*?)(?:  \(in ([^)]*)\).*)?$", line)
+    if match:
+      leave(len(match[1]))
+      if path:
+        path[-1][2] -= int(match[2])
+      # Stripped libraries, such as Accelerate, have no names.
+      name = match[4] if match[3] == "???" else match[3]
+      path.append([len(match[1]), name, int(match[2])])
+  leave(0)
+  return stacks
+
+
+# ---------------------------------------------------------------- Failures
+
+
+def tidy(line):
+  line = re.sub(r"(/\S+/build/\w+/)?\.\./\.\./", "", line.rstrip())
+  line = line.replace(f"{ROOT}/", "")
+  return line if len(line) <= 200 else line[:200] + " ..."
+
+
+def compile_errors(lines):
+  """The first errors, each with the notes that name our own files."""
+  # A path below the source tree, not in a system or dependency folder.
+  ours = re.compile(r"^(\.\./\.\./|" + re.escape(str(ROOT)) + r"/)(?!third_party)")
+  starts = [i for i, line in enumerate(lines)
+            if re.search(r"\berror: |^ld: |^Undefined symbols|^ninja: error"
+                         r"|^CMake Error|^duplicate symbol|: No such file", line)]
+  out = []
+  seen = set()
+  for start in starts:
+    if lines[start] in seen:  # The same header error in several files.
+      continue
+    seen.add(lines[start])
+    if len(seen) > MAX_ERRORS:
+      break
+    out.append(tidy(lines[start]))
+    linker = not re.search(r"\berror: ", lines[start])
+    notes = 0
+    for i in range(start + 1, min(start + 80, len(lines))):
+      line = lines[i]
+      if re.search(r"\b(error|warning): |^\[\d+/\d+\]|^FAILED|generated\.$", line):
+        break
+      if linker or lines[start].startswith("CMake"):
+        if i <= start + 8 and line.strip():
+          out.append(tidy(line))
+      elif i == start + 1:  # The source line. The carets below it add little.
+        out.append(tidy(line))
+      elif " note: " in line and ours.match(line) and notes < 2:
+        out.append(tidy(line))
+        notes += 1
+  return out
+
+
+def test_errors(lines):
+  """The first failed expectations and crashes, then the names that failed."""
+  crash = re.compile(r"Check failed|Assertion failed|ERROR: Address"
+                     r"|runtime error:|terminating due")
+  out = []
+  test = ""
+  expectations = crashes = 0
+  for i, line in enumerate(lines):
+    if started := re.search(r"\[ RUN      \] (\S+)", line):
+      test = started.group(1)
+    if crash.search(line):
+      crashes += 1
+      if crashes <= MAX_ERRORS:
+        out += [f"-- {test} crashed", tidy(line)]
+        # Sanitizer stack frames in our own files.
+        out += [tidy(more) for more in lines[i + 1:i + 30]
+                if re.match(r"\s*#\d+ .*\.\./talweg/", more)][:3]
+    elif line.endswith(": Failure"):
+      expectations += 1
+      if expectations <= MAX_ERRORS:
+        out += [f"-- {test}", tidy(line)]
+        for more in lines[i + 1:i + 8]:
+          if not more.strip() or re.search(r"\[  FAILED|\[ RUN|Failure$", more):
+            break
+          out.append(tidy(more))
+  # CTest's closing list: "  2 - core_version_test (Failed)".
+  failed = sorted({m.group(1) for line in lines
+                   if (m := re.match(r"\s*\d+ - (\S+ \([^)]+\))", line))})
+  if failed:
+    out.append("failed: " + ", ".join(failed))
+  return out
+
+
+def symbolize(preset, log):
+  """Names our own functions in sanitizer stacks, rewriting the log.
+
+  Only needed on macOS; see run_tests.
+  """
+  if not MACOS:
+    return
+  frame = re.compile(r"(#\d+) 0x\w+ +\((%s/[^:]+):\w+\+(0x\w+)\)"
+                     % re.escape(str(build_dir(preset))))
+  text = log.read_text(errors="replace")
+  offsets = {}
+  for _, binary, offset in frame.findall(text):
+    offsets.setdefault(binary, {})[offset] = ""
+  for binary, names in offsets.items():
+    found = subprocess.run(["xcrun", "atos", "-o", binary, "-fullPath",
+                            *names], text=True, capture_output=True)
+    names.update(zip(names, found.stdout.splitlines()))
+  if offsets:
+    log.write_text(frame.sub(
+        lambda m: f"{m[1]} {offsets[m[2]][m[3]] or m[3]}", text))
+
+
+def fail(title, log, extract):
+  lines = log.read_text(errors="replace").splitlines()
+  shown = extract(lines) or [tidy(line) for line in lines[-15:]]
+  raise Failure("\n".join([title, *shown, f"log: {log}"]))
+
+
+# ---------------------------------------------------------------- Building
+
+
+def build_dir(preset):
+  return ROOT / "build" / preset
+
+
+def log_path(preset, name):
+  path = build_dir(preset) / "logs" / f"{name}.log"
+  path.parent.mkdir(parents=True, exist_ok=True)
+  return path
+
+
+def configure(preset):
+  directory = build_dir(preset)
+  log = log_path(preset, "configure")
+  if (directory / "build.ninja").exists():
+    return
+  with open(log, "w") as out:
+    code = run(["cmake", "--preset", preset], out)
+  if code != 0:
+    fail("configure failed", log, compile_errors)
+
+
+def ninja(preset, targets, slots):
+  log = log_path(preset, "build")
+  with open(log, "w") as out:
+    code = run(["ninja", "-C", build_dir(preset), *targets], out, slots.env(),
+               slots.fds)
+  if code != 0:
+    fail("build failed", log, compile_errors)
+  steps = re.findall(r"^\[\d+/(\d+)\]", log.read_text(errors="replace"), re.M)
+  return int(steps[-1]) if steps else 0
+
+
+def tests(preset, slots):
+  """Refreshes the build files, then returns {test name: label}."""
+  # New test files are found by glob, which only a CMake run picks up.
+  ninja(preset, ["build.ninja"], slots)
+  lines = (build_dir(preset) / "tests.txt").read_text().split("\n")
+  return dict(line.split() for line in lines if line)
+
+
+def run_tests(preset, names, slots, gtest_args=()):
+  if not names:
+    return "no tests"
+  start = time.monotonic()
+  symbolize_now = int(not MACOS)
+  env = {**os.environ, "VECLIB_MAXIMUM_THREADS": "1", "OMP_NUM_THREADS": "1",
+         "GTEST_COLOR": "no", "GTEST_BRIEF": "0",
+         "OPENBLAS_NUM_THREADS": "1",
+         # The system's libraries are not instrumented. Symbolizing a live
+         # process hangs unless macOS developer mode is on, so it happens later.
+         "ASAN_OPTIONS": f"detect_container_overflow=0:symbolize={symbolize_now}",
+         "TSAN_OPTIONS": f"suppressions={ROOT / 'tools/tsan_suppressions.txt'}",
+         "UBSAN_OPTIONS": f"print_stacktrace=1:symbolize={symbolize_now}"}
+  log = log_path(preset, "test")
+  if gtest_args:  # CTest cannot forward arguments.
+    code = 0
+    with open(log, "w") as out:
+      for name in names:
+        binary = find_binary(preset, name)
+        code |= run([binary, *gtest_args], out, env, slots.fds)
+  else:
+    pattern = "^(" + "|".join(map(re.escape, names)) + ")$"
+    with slots.take(min(TEST_JOBS, len(names)), patience=2) as jobs:
+      with open(log, "w") as out:
+        code = run(["ctest", "--test-dir", build_dir(preset), "-R", pattern,
+                    "-j", jobs, "--output-on-failure", "--no-tests=error"],
+                   out, env, slots.fds)
+  if code != 0:
+    symbolize(preset, log)
+    fail("tests failed", log, test_errors)
+  seconds = time.monotonic() - start
+  if gtest_args:
+    ran = sum(map(int, re.findall(r"\[  PASSED  \] (\d+) test",
+                                  log.read_text(errors="replace"))))
+    return f"{ran} test cases passed in {seconds:.1f}s"
+  # GoogleTest exits with 0 when it skips, so say what did not run.
+  skipped = sorted(set(re.findall(r"\[  SKIPPED \] ([^\s,(]+)[^\n]* \(\d+ ms\)",
+                                  passed_output(preset))))
+  note_skipped = f", skipped: {' '.join(skipped)}" if skipped else ""
+  return f"{len(names)} tests passed in {seconds:.1f}s{note_skipped}"
+
+
+def passed_output(preset):
+  """What the last CTest run printed, which CTest only shows on failure."""
+  log = build_dir(preset) / "Testing/Temporary/LastTest.log"
+  return log.read_text(errors="replace") if log.exists() else ""
+
+
+def find_binary(preset, name):
+  for path in build_dir(preset).rglob(name):
+    if path.is_file() and os.access(path, os.X_OK):
+      return path
+  raise Failure(f"no executable called {name} in {build_dir(preset)}")
+
+
+def cmd_build(args):
+  start = time.monotonic()
+  configure(args.preset)
+  with pool() as slots:
+    steps = ninja(args.preset, args.targets, slots)
+  print(f"ok: built {' '.join(args.targets) or 'everything'}, {steps} steps "
+        f"in {time.monotonic() - start:.1f}s")
+
+
+def cmd_test(args):
+  configure(args.preset)
+  with pool() as slots:
+    known = tests(args.preset, slots)
+    if args.pattern:
+      names = [name for name in known if re.search(args.pattern, name)]
+      if not names:
+        raise Failure(f"no test matches {args.pattern}. Known: "
+                      + " ".join(sorted(known)))
+    else:
+      names = [name for name, label in known.items() if label == "dev"]
+    if names:
+      ninja(args.preset, names, slots)
+    print("ok:", run_tests(args.preset, names, slots, args.rest))
+
+
+def cmd_run(args):
+  configure(args.preset)
+  with pool() as slots:
+    ninja(args.preset, [args.target], slots)
+    binary = find_binary(args.preset, args.target)
+    sys.exit(run([binary, *args.rest], pass_fds=slots.fds))
+
+
+# ---------------------------------------------------------------- Landing
+
+
+def changed_files():
+  """Files this branch changed since main, committed or not."""
+  base = git("merge-base", "HEAD", "main")
+  names = git("diff", "--name-only", "--diff-filter=d", base).splitlines()
+  names += git("ls-files", "--others", "--exclude-standard").splitlines()
+  return sorted(set(names))
+
+
+def use_pragma_once(path):
+  """Replaces the include guard of a header."""
+  text = path.read_text()
+  match = re.match(r"((?://.*\n|\n)*)#ifndef (\w+_H_)\n#define \2\n", text)
+  if not match:
+    return
+  body, found = re.subn(rf"\n*#endif(?: *// *{match[2]})?\s*\Z", "\n",
+                        text[match.end():])
+  if found:
+    path.write_text(match[1] + "#pragma once\n" + body)
+
+
+def format_changed():
+  files = [name for name in changed_files()
+           if name.endswith(SOURCE_SUFFIXES)
+           and not name.startswith("third_party/") and (ROOT / name).exists()]
+  if not files:
+    return 0
+  before = {name: (ROOT / name).read_bytes() for name in files}
+  for name in files:
+    if name.endswith(".h"):
+      use_pragma_once(ROOT / name)
+  # Debian and Ubuntu add the version to the name.
+  program = next((name for name in ("clang-format", "clang-format-18")
+                  if shutil.which(name)), None)
+  if program is None:
+    raise Failure("clang-format is not installed")
+  if run([program, "-i", *files]) != 0:
+    raise Failure("clang-format failed")
+  return sum((ROOT / name).read_bytes() != before[name] for name in files)
+
+
+def check(preset):
+  start = time.monotonic()
+  formatted = format_changed()
+  configure(preset)
+  with pool() as slots:
+    known = tests(preset, slots)
+    steps = ninja(preset, [], slots)
+    names = [name for name, label in known.items() if label == "dev"]
+    summary = run_tests(preset, names, slots)
+  return (f"{formatted} files reformatted, {steps} build steps, {summary}, "
+          f"{time.monotonic() - start:.0f}s in all")
+
+
+def cmd_format(args):
+  print(f"ok: {format_changed()} files reformatted")
+
+
+def cmd_check(args):
+  print("ok:", check(args.preset))
+
+
+def undone_changes():
+  """Finds files that this branch takes back to what they were before a recent
+  commit on main, as [(path, commit)].
+
+  That is what squashing with `git reset --soft main` does once main has moved:
+  the old tree becomes a commit on top, everything builds, and the changes of
+  others are gone.
+  """
+  base = git("merge-base", "HEAD", "main")
+  options = ("--raw", "--no-abbrev", "--no-renames", "-z")
+  raw = git("diff", *options, base, "HEAD").split("\0")
+  # Pairs of ":mode mode before after status" and a path. A blob of only zeros
+  # means that there is no such file.
+  ours = {path: entry.split()[3] for entry, path in zip(raw[::2], raw[1::2])}
+  found = {}
+  for commit in git("rev-list", f"--max-count={UNDO_COMMITS}",
+                    base).splitlines():
+    # Nothing for merges, whose parts are in the list themselves.
+    raw = git("diff-tree", "-r", "--no-commit-id", *options, commit).split("\0")
+    for entry, path in zip(raw[::2], raw[1::2]):
+      if ours.get(path) == entry.split()[2]:
+        found.setdefault(path, commit)  # The latest such commit.
+  return sorted(found.items())
+
+
+def refuse_undoing():
+  undone = undone_changes()
+  if not undone:
+    return
+  lines = [f"{path}: as before {git('log', '-1', '--format=%h %s', commit)}"
+           for path, commit in undone[:10]]
+  if len(undone) > 10:
+    lines.append(f"and {len(undone) - 10} more")
+  raise Failure(
+      "this branch undoes recent changes on main:\n" + "\n".join(lines)
+      + "\nIf you squashed with `git reset --soft main`, take the files back from"
+      " main. If this is a deliberate revert: tw land --revert")
+
+
+def rebase_and_check(allow_undoing):
+  """Rebases onto main and checks, unless this exact tree already passed."""
+  if git("rebase", "main", check=False).returncode != 0:
+    files = git("diff", "--name-only", "--diff-filter=U")
+    git("rebase", "--abort", check=False)
+    raise Failure("rebasing onto main conflicts in:\n" + files
+                  + "\nRun `git rebase main`, resolve, and land again.")
+  if not allow_undoing:
+    refuse_undoing()
+  passed = build_dir("dev") / "passed_tree"
+  tree = git("rev-parse", "HEAD^{tree}")
+  if passed.exists() and passed.read_text() == tree:
+    return "already checked"
+  summary = check("dev")
+  if git("status", "--porcelain", "--untracked-files=no"):
+    git("commit", "-aqm", "Format")
+  passed.write_text(git("rev-parse", "HEAD^{tree}"))
+  return summary
+
+
+def cmd_land(args):
+  branch = git("rev-parse", "--abbrev-ref", "HEAD")
+  if branch in ("main", "HEAD"):
+    raise Failure("land from a feature branch in a worktree, not from "
+                  + branch)
+  untracked = git("ls-files", "--others", "--exclude-standard").splitlines()
+  if untracked:
+    raise Failure("commit, ignore or delete these files first:\n"
+                  + "\n".join(untracked[:10]))
+  if git("status", "--porcelain", "--untracked-files=no"):
+    raise Failure("commit your changes first")
+  main = Path(git("worktree", "list", "--porcelain").split("\n")[0]
+              .removeprefix("worktree "))
+  if git("rev-parse", "--abbrev-ref", "HEAD", cwd=main) != "main":
+    raise Failure(f"{main} is not on main")
+  # Checking first without the lock keeps failures from holding others up.
+  summary = rebase_and_check(args.revert)
+  CACHE.mkdir(parents=True, exist_ok=True)
+  with open(CACHE / "land.lock", "a") as merge_lock:
+    lock(merge_lock, fcntl.LOCK_EX, "waiting for another branch to land")
+    for _ in range(3):  # Someone may commit to main without tw.
+      again = rebase_and_check(args.revert)
+      if again != "already checked":
+        summary = again
+      if not git("rev-list", "main..HEAD"):
+        raise Failure("nothing to land")
+      # Git refuses, and changes nothing, if this would touch files with
+      # uncommitted edits in the main checkout.
+      merged = git("merge", "--ff-only", "--quiet", branch, cwd=main,
+                   check=False)
+      if merged.returncode == 0:
+        print(f"ok: landed {branch} as {git('rev-parse', '--short', 'HEAD')} "
+              f"({summary})")
+        return
+    raise Failure("could not fast-forward main:\n" + merged.stderr.strip())
+
+
+# ---------------------------------------------------------------- Measuring
+#
+# A suite is bench/<suite>.py, run with the shared virtual environment, or an
+# executable target called bench_<suite>. If both exist, the target is built and
+# the script is run.
+
+
+def suite_command(suite, slots):
+  """Builds what the suite needs, in release, and returns how to start it."""
+  script = ROOT / "bench" / f"{suite}.py"
+  target = f"bench_{suite}"
+  configure("release")
+  ninja("release", ["build.ninja"], slots)
+  listed = subprocess.run(
+      ["ninja", "-C", build_dir("release"), "-t", "query", target],
+      capture_output=True).returncode == 0
+  if listed:
+    ninja("release", [target], slots)
+  if script.exists():
+    python = VENV_PYTHON if VENV_PYTHON.exists() else sys.executable
+    return [python, script]
+  if listed:
+    return [find_binary("release", target)]
+  raise Failure(f"no bench/{suite}.py and no target {target}")
+
+
+def suite_env(jobs, timing):
+  return {**os.environ, "TALWEG_BUILD_DIR": str(build_dir("release")),
+          "TALWEG_JOBS": str(jobs), "TALWEG_TIMING": str(int(timing)),
+          "VECLIB_MAXIMUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+          "OMP_NUM_THREADS": "1"}
+
+
+def cmd_bench(args):
+  with pool() as slots:
+    command = suite_command(args.suite, slots)
+    with slots.take(BENCH_JOBS, patience=60) as jobs:
+      sys.exit(run([*command, *args.rest], env=suite_env(jobs, False),
+                   pass_fds=slots.fds))
+
+
+def cmd_time(args):
+  with pool() as slots:
+    command = suite_command(args.suite, slots)
+  if HOLDING in os.environ:
+    raise Failure("tw time cannot run inside tw hold: it would wait for itself")
+  with alone(f"{ROOT.name}: {args.suite}") as users:
+    started = time.strftime("%Y-%m-%d %H:%M:%S")
+    watch = other_load.Watch()
+    time.sleep(1.0)
+    if watch.look():
+      note("others are using the machine already, so this run is NOT clean:\n  "
+           + "\n  ".join(watch.report()))
+    with watch:
+      code = run([*command, *args.rest], env=suite_env(1, True),
+                 pass_fds=(users,))
+      time.sleep(1.0)
+  record_timing(started, args, code, watch)
+  sys.exit(code)
+
+
+def record_timing(started, args, code, watch):
+  """Says whether other programs ran during a timing run, and keeps it."""
+  path = ROOT / "bench/raw/timing_runs.jsonl"
+  path.parent.mkdir(parents=True, exist_ok=True)
+  record = {"started": started, "ended": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "suite": args.suite, "arguments": args.rest, "exit_code": code,
+            "commit": git("rev-parse", "--short", "HEAD"),
+            "clean": not watch.busy, "others": watch.report()}
+  with open(path, "a") as out:
+    out.write(json.dumps(record) + "\n")
+  if watch.busy:
+    note("this timing run was NOT clean. Do not quote its times. Others ran:\n"
+         "  " + "\n  ".join(watch.report()))
+  else:
+    note("clean timing run: no other process used more than "
+         f"{100 * other_load.LIMIT:.0f}% of a core")
+
+
+MIN_SAMPLES = 3000
+
+
+def short_name(function):
+  """Without template arguments and parameters."""
+  name = function.replace("(anonymous namespace)::", "")
+  name = re.sub(r"\(.*\)( const)?::'lambda.*", "::lambda", name)
+  name = re.sub(r"operator(\(\)|<<?=?|>>?=?|->)", "operator", name)
+  before = None
+  while before != name:
+    before, name = name, re.sub(r"<[^<>]*>|\([^()]*\)", "", name)
+  name = re.sub(r"( const| \[[^]]*\])+$", "", name).split(" ")[-1]
+  return name.replace(";", "").removeprefix("talweg::") or function
+
+
+def cmd_profile(args):
+  configure("release")
+  with pool() as slots:
+    ninja("release", [args.target], slots)
+    command = [str(find_binary("release", args.target)), *args.rest]
+    raw = ROOT / "bench/raw"
+    raw.mkdir(parents=True, exist_ok=True)
+    name = "profile-" + (args.name or args.target)
+    seconds, total = 4.0, 0
+    while True:
+      env = {**suite_env(1, False), "TALWEG_REPEAT_SECONDS": str(seconds)}
+      stacks = [([short_name(f) for f in stack], count) for stack, count
+                in sample(command, env, slots.fds, raw / f"{name}.samples")]
+      if args.below:  # From the outermost match in.
+        found = [(next((i for i, f in enumerate(stack)
+                        if re.search(args.below, f)), None), stack, count)
+                 for stack, count in stacks]
+        stacks = [(stack[i:], count) for i, stack, count in found
+                  if i is not None]
+      before, total = total, sum(count for _, count in stacks)
+      if total >= MIN_SAMPLES or total <= before or seconds > 200:
+        break
+      seconds *= min(10.0, 1.3 * MIN_SAMPLES / max(total, 1))
+  if total == 0:
+    raise Failure("no samples" + (f" below {args.below}" if args.below else ""))
+  own, below = {}, {}
+  for stack, count in stacks:
+    own[stack[-1]] = own.get(stack[-1], 0) + count
+    for function in set(stack):
+      below[function] = below.get(function, 0) + count
+  lines = [f"{total} samples of {' '.join([args.target, *args.rest])}",
+           "  own  with callees"]
+  lines += [f"{100 * count / total:5.1f}% {100 * below[function] / total:5.1f}%"
+            f"  {function}" for function, count
+            in sorted(own.items(), key=lambda item: -item[1])[:10]]
+  text = "\n".join(lines)
+  (raw / f"{name}.txt").write_text(text + "\n")
+  folded = raw / f"{name}.folded"
+  folded.write_text("".join(f"{';'.join(stack)} {count}\n"
+                            for stack, count in stacks))
+  print(text)
+  if shutil.which("flamegraph.pl") is None:
+    note(f"flamegraph.pl is not installed, so there is only {folded}")
+    return
+  picture = raw / f"{name}.svg"
+  with open(picture, "w") as out:
+    subprocess.run(["flamegraph.pl", "--title", args.name or args.target,
+                    folded], stdout=out, check=True)
+  print(picture)
+
+
+def cmd_hold(args):
+  with pool() as slots:
+    try:
+      sys.exit(run(args.rest, env={**os.environ, HOLDING: "1"},
+                   pass_fds=slots.fds, cwd=None))
+    except FileNotFoundError as error:
+      raise Failure(str(error)) from error
+
+
+def cmd_bench_deps(args):
+  with pool() as slots:
+    for name in ("bench_deps", "acados_deps")[:1 + args.acados]:
+      if run([ROOT / f"tools/{name}.sh"], None, slots.env(), slots.fds) != 0:
+        raise Failure("benchmark dependencies failed to build")
+  # CMake looks for them only when it configures.
+  for preset in ("dev", "release"):
+    if (build_dir(preset) / "CMakeCache.txt").exists():
+      (ROOT / "CMakeLists.txt").touch()
+
+
+def cmd_status(args):
+  POOL.mkdir(parents=True, exist_ok=True)
+  with open(POOL / "users", "a") as users:
+    try:
+      fcntl.flock(users, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      print("pool: idle")
+    except BlockingIOError:
+      if (POOL / "timing").exists():
+        print("pool: timing run waiting or running:", holder(POOL / "timing"))
+      with contextlib.suppress(OSError):
+        jobs = os.open(POOL / "jobs", os.O_RDWR | os.O_NONBLOCK)
+        print(f"pool: in use, {unread_bytes(jobs)} of {COMPILE_JOBS} jobs free")
+        os.close(jobs)
+  if shutil.which("ccache"):
+    stats = subprocess.run(["ccache", "-d", CACHE / "ccache", "-s"], text=True,
+                           capture_output=True).stdout
+    print(stats.strip())
+
+
+def main():
+  parser = argparse.ArgumentParser(
+      prog="tw", description=__doc__,
+      formatter_class=argparse.RawDescriptionHelpFormatter,
+      usage="tw <command> [-p preset] [arguments]")
+  commands = parser.add_subparsers(dest="command", required=True,
+                                   help=argparse.SUPPRESS)
+
+  def add(name, function, preset=False):
+    command = commands.add_parser(name)
+    command.set_defaults(function=function, rest=[])
+    if preset:
+      command.add_argument("-p", "--preset", default="dev",
+                           choices=["dev", "release", "asan", "tsan", "python"])
+    return command
+
+  add("build", cmd_build, True).add_argument("targets", nargs="*")
+  add("test", cmd_test, True).add_argument("pattern", nargs="?")
+  add("run", cmd_run, True).add_argument("target")
+  add("format", cmd_format)
+  add("check", cmd_check, True)
+  add("land", cmd_land).add_argument("--revert", action="store_true")
+  add("bench", cmd_bench).add_argument("suite")
+  add("time", cmd_time).add_argument("suite")
+  profile = add("profile", cmd_profile)
+  profile.add_argument("target")
+  profile.add_argument("--name")
+  profile.add_argument("--below")
+  add("hold", cmd_hold)
+  add("bench-deps", cmd_bench_deps).add_argument("--acados",
+                                                action="store_true")
+  add("status", cmd_status)
+
+  if sys.argv[1:2] == ["hold"]:  # All that follows belongs to the command.
+    args = parser.parse_args(["hold"])
+    args.rest = sys.argv[3:] if sys.argv[2:3] == ["--"] else sys.argv[2:]
+    if not args.rest:
+      parser.error("hold needs a command")
+  else:
+    args, rest = parser.parse_known_args()
+    if rest and args.command not in ("test", "run", "bench", "time",
+                                         "profile"):
+      parser.error(f"unknown arguments: {' '.join(rest)}")
+    args.rest = [part for part in rest if part != "--"]
+
+  here = subprocess.run(["git", "rev-parse", "--show-toplevel"], text=True,
+                        capture_output=True).stdout.strip()
+  if here and Path(here).resolve() != ROOT:
+    raise Failure(f"this tw belongs to {ROOT}, but you are in {here}. "
+                  "Use that worktree's own tools/tw.")
+  args.function(args)
+
+
+if __name__ == "__main__":
+  # Exit through `finally` blocks, so that job slots are given back.
+  signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+  try:
+    main()
+  except Failure as failure:
+    print(f"FAILED: {failure}")
+    sys.exit(1)
+  except KeyboardInterrupt:
+    sys.exit(130)

@@ -1,0 +1,74 @@
+NAME          NUFFCONT
+
+*   nuffield_continuum: minimize -f(a, b) subject to a <= b, 0 <= a, b <= 1.
+*   Not in MASTSIF. With C = 5 and D = 1 - b, the element is
+*     -(D^2/4 + 9/2 - 3 a - 5/4 (1-a)^2)
+*       + 3 (a^3/24 + (1-a)(1-D^2)/4 + D^2 (1-(a+b)/2)/2 - D^3/6)
+*   classification OLR2-AN-2-1
+
+VARIABLES
+
+    A
+    B
+
+GROUPS
+
+ N  OBJ
+ L  ALESSB    A         1.0            B         -1.0
+
+BOUNDS
+
+ UP NUFFCONT  'DEFAULT' 1.0
+
+START POINT
+
+    NUFFCONT  A         0.03
+    NUFFCONT  B         0.10
+
+ELEMENT TYPE
+
+ EV NUFF      A                        B
+
+ELEMENT USES
+
+ T  E         NUFF
+ V  E         A                        A
+ V  E         B                        B
+
+GROUP USES
+
+ E  OBJ       E         1.0
+
+ENDATA
+
+ELEMENTS      NUFFCONT
+
+TEMPORARIES
+
+ R  D
+ R  T
+ R  Q
+
+INDIVIDUALS
+
+ T  NUFF
+ A  D                   1.0D0 - B
+ A  T                   1.0D0 - A
+ A  Q                   1.0D0 - 0.5D0 * ( A + B )
+ F                      - ( 0.25D0 * D * D + 4.5D0 - 3.0D0 * A
+ F+                     - 1.25D0 * T * T )
+ F+                     + 3.0D0 * ( A ** 3 / 24.0D0
+ F+                     + 0.25D0 * T * ( 1.0D0 - D * D )
+ F+                     + 0.5D0 * D * D * Q - D ** 3 / 6.0D0 )
+ G  A                   3.0D0 - 2.5D0 * T + 3.0D0 * ( A * A / 8.0D0
+ G+                     - 0.25D0 * ( 1.0D0 - D * D )
+ G+                     - 0.25D0 * D * D )
+ G  B                   0.5D0 * D + 3.0D0 * ( 0.5D0 * T * D
+ G+                     - D * Q - 0.25D0 * D * D
+ G+                     + 0.5D0 * D * D )
+ H  A         A         2.5D0 + 0.75D0 * A
+ H  A         B         0.0D0
+ H  B         B         - 0.5D0 + 3.0D0 * ( - 0.5D0 * T
+ H+                     + Q + 0.5D0 * D + 0.5D0 * D - D )
+
+ENDATA

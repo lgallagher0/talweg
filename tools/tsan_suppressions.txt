@@ -1,0 +1,8 @@
+# False alarms of the thread sanitizer. These libraries are built without it, so
+# it sees neither HiGHS's atomics nor the Abseil mutex that guards MUMPS. With
+# instrumented copies of Abseil and HiGHS, no test reports a race.
+race:HighsTaskExecutor
+race:HighsBinarySemaphore
+race:HighsSplitDeque
+race:mumps
+race:MUMPS

@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motions planned by talweg</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: #dde3e9; color: #1c2733; overflow: hidden;
+         font: 16px/1.4 system-ui, sans-serif; }
+  #view { position: absolute; width: 100%; height: 100%; touch-action: none; }
+  #text { position: absolute; left: 24px; top: 20px; right: 24px; pointer-events: none; }
+  a { color: inherit; pointer-events: auto; }
+  h1 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; }
+  p { margin: 0; }
+  #controls { position: absolute; left: 24px; right: 24px; bottom: 20px;
+              display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
+  label { display: flex; gap: 8px; align-items: center; flex: 1 1 220px; }
+  input { flex: 1; min-width: 80px; accent-color: #1f6feb; }
+  select, button { font: inherit; padding: 6px 12px; border-radius: 6px;
+                   border: 1px solid #8c98a5; background: #fff; color: inherit; }
+  [hidden] { display: none !important; }
+  /* In the frame of another page, which has the title and the notes. */
+  .embed #text { left: 12px; top: 8px; right: 12px; }
+  .embed #controls { left: 12px; right: 12px; bottom: 8px; gap: 4px 16px; }
+  .embed label { flex-basis: 150px; }
+  .embed h1, .embed #note, .embed #licences, .embed #scene { display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./three/three.module.min.js",
+  "./three/three.core.js": "./three/three.core.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The motion in 3D. Arrow keys turn it."></canvas>
+<div id="text"><h1></h1><p id="caption"></p><p id="status"></p><p id="note"></p>
+<p id="licences"><a href="LICENCES.md">Robot models and licences</a></p></div>
+<div id="controls">
+  <select id="scene" aria-label="Scene"></select>
+  <button id="play">Pause</button>
+  <label>Time <input id="time" type="range" min="0" max="1" step="0.001" value="0"></label>
+  <label id="plans">Iteration <input id="plan" type="range" min="0" step="1"></label>
+</div>
+<script type="module">
+// Shows motions/<name>.json with the robots in models/. With ?record=1 it draws
+// every frame of a recording and sends it to make.py. ?embed is for a frame in
+// another page.
+import * as THREE from 'three';
+import { OrbitControls } from './three/OrbitControls.js';
+
+const NAMES = ['arm_shelf', 'go2_jump', 'g1_step', 'arms_cross', 'quadrotor',
+               'hopper', 'pendulum'];
+const BACKGROUND = 0xdde3e9, ACCENT = 0x1f6feb, WRONG = 0xd6322b, FORCE = 0xe07a10;
+const GHOSTS = 6;  // Moments of a plan shown at once.
+const HOLD = 0.5;  // Seconds at rest at the end of a recording.
+
+const query = new URLSearchParams(location.search);
+const recording = query.has('record'), embedded = query.has('embed');
+const $ = id => document.getElementById(id);
+
+const renderer = new THREE.WebGLRenderer({
+  canvas: $('view'), antialias: true, preserveDrawingBuffer: recording });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 60);
+camera.up.set(0, 0, 1);
+const orbit = new OrbitControls(camera, renderer.domElement);
+if (embedded) {  // The page around it still has to scroll.
+  document.body.classList.add('embed');
+  orbit.enableZoom = false;
+  renderer.domElement.style.touchAction = 'pan-y';
+}
+renderer.domElement.onkeydown = event => {
+  const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1],
+                 ArrowUp: [0, 1] }[event.key];
+  if (!turn) return;
+  event.preventDefault();
+  const from = camera.position.clone().sub(orbit.target), size = from.length();
+  const around = Math.atan2(from.y, from.x) + 0.08 * turn[0];
+  const up = Math.min(Math.max(Math.asin(from.z / size) + 0.08 * turn[1], -1.5), 1.5);
+  camera.position.set(Math.cos(up) * Math.cos(around), Math.cos(up) * Math.sin(around),
+                      Math.sin(up)).multiplyScalar(size).add(orbit.target);
+};
+
+// The same light and ground for all.
+function makeStage(target, reach) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(BACKGROUND);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xaab4c0, 1.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  sun.position.copy(target).add(new THREE.Vector3(1.5, -2, 4.5));
+  sun.target.position.copy(target);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 5;
+  sun.shadow.bias = -0.002;
+  sun.shadow.normalBias = 0.01;
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach,
+                                     bottom: -reach, near: 0.5, far: 12 });
+  scene.add(sun, sun.target);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60),
+                                new THREE.ShadowMaterial({ opacity: 0.22 }));
+  ground.receiveShadow = true;
+  const lines = new THREE.GridHelper(20, 40, 0xb9c3cd, 0xc9d1d9);
+  lines.rotation.x = Math.PI / 2;
+  lines.position.z = -0.002;
+  scene.add(ground, lines);
+  scene.fog = new THREE.Fog(BACKGROUND, 2.5 * reach, 6 * reach);
+  return scene;
+}
+
+const unpack = (text, Kind) =>
+  new Kind(Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer);
+
+// Parts of a robot without meshes.
+function shapeMesh(o) {
+  let geometry;
+  if (o.kind === 'rod') {
+    const mesh = rod(o.start, o.end, o.radius);
+    mesh.updateMatrix();
+    geometry = mesh.geometry.applyMatrix4(mesh.matrix);
+  } else {
+    geometry = o.kind === 'box' ? new THREE.BoxGeometry(...o.size) :
+      o.kind === 'ball' ? new THREE.SphereGeometry(o.radius, 24, 16) :
+      new THREE.CylinderGeometry(o.radius, o.radius, 0.008, 32).rotateX(Math.PI / 2);
+    geometry.translate(...o.at);
+  }
+  const color = new THREE.Color(o.color).getRGB({}, THREE.SRGBColorSpace);
+  return { body: o.body, geometry, color: [color.r, color.g, color.b] };
+}
+
+const robots = {};
+async function loadRobot(name) {
+  if (name.shapes) return { bodies: name.bodies, meshes: name.shapes.map(shapeMesh) };
+  if (robots[name]) return robots[name];
+  const data = await (await fetch(`models/${name}.json`)).json();
+  return robots[name] = { bodies: data.bodies, meshes: data.meshes.map(m => {
+    const geometry = new THREE.BufferGeometry();
+    const points = Float32Array.from(unpack(m.points, Int16Array), v => v * data.unit);
+    geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(
+      unpack(m.normals, Int8Array), 3, true));
+    geometry.setIndex(new THREE.BufferAttribute(
+      unpack(m.index, m.wide ? Uint32Array : Uint16Array), 1));
+    return { body: m.body, geometry, color: m.color };
+  }) };
+}
+
+// A robot that can be posed. Ghosts are pale.
+class Figure {
+  constructor(robot, scene, ghost) {
+    this.group = new THREE.Group();
+    this.bodies = Array.from({ length: robot.bodies }, () => new THREE.Group());
+    this.group.add(...this.bodies);
+    this.materials = robot.meshes.map(m => {
+      const color = new THREE.Color().setRGB(...m.color, THREE.SRGBColorSpace);
+      const material = new THREE.MeshStandardMaterial({
+        color, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide,
+        transparent: ghost, opacity: ghost ? 0.62 : 1 });
+      material.userData.color = color.clone();
+      const mesh = new THREE.Mesh(m.geometry, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = !ghost;
+      this.bodies[m.body].add(mesh);
+      return material;
+    });
+    scene.add(this.group);
+  }
+  pose(a, b = a, w = 0) {
+    this.bodies.forEach((body, i) => {
+      const [p, q] = [a[i], b[i]];
+      body.position.set(...[0, 1, 2].map(j => (1 - w) * p[j] + w * q[j]));
+      body.quaternion.set(p[3], p[4], p[5], p[6]).slerp(
+        new THREE.Quaternion(q[3], q[4], q[5], q[6]), w);
+    });
+  }
+  set wrong(value) {
+    for (const m of this.materials) {
+      m.color.copy(m.userData.color);
+      if (value) m.color.lerp(new THREE.Color(WRONG), 0.75);
+    }
+  }
+}
+
+const vector = p => new THREE.Vector3(...p);
+const solid = (color, more = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...more });
+
+function rod(start, end, radius, material) {
+  const [a, b] = [vector(start), vector(end)], along = b.clone().sub(a);
+  const mesh = new THREE.Mesh(
+    new THREE.CapsuleGeometry(radius, along.length(), 8, 20), material);
+  mesh.position.copy(a).add(b).divideScalar(2);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize());
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+// Lines through points, replaced as a whole.
+class Trace {
+  constructor(scene, color) {
+    this.radius = 0.0023 * camera.position.distanceTo(orbit.target);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(),
+                               new THREE.MeshBasicMaterial({ color }));
+    scene.add(this.mesh);
+  }
+  show(all) {
+    // Without repeated points, which have no direction.
+    const points = all.filter((p, i) => !i || Math.hypot(
+      ...p.map((v, j) => v - all[i - 1][j])) > 1e-3);
+    this.mesh.geometry.dispose();
+    this.mesh.visible = points.length > 1;
+    if (this.mesh.visible) {
+      const curve = new THREE.CatmullRomCurve3(points.map(vector));
+      this.mesh.geometry = new THREE.TubeGeometry(curve, 2 * points.length, this.radius, 8);
+    }
+  }
+}
+
+// A short word beside a point.
+function label(text, at) {
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [256, 64];
+  const ink = canvas.getContext('2d');
+  ink.font = '600 44px system-ui';
+  ink.fillStyle = '#1c2733';
+  ink.fillText(text, 8, 46);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
+  sprite.center.set(-0.06, 0.5);
+  const size = camera.position.distanceTo(orbit.target) / 9;
+  sprite.scale.set(size, size / 4, 1);
+  sprite.position.copy(vector(at));
+  return sprite;
+}
+
+function ball(at, radius, color) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16),
+                              new THREE.MeshBasicMaterial({ color }));
+  mesh.position.copy(vector(at));
+  return mesh;
+}
+
+// The force of the ground on a foot. One weight of the robot is 0.3 m long.
+class Arrow {
+  constructor(scene, onTop) {
+    const material = solid(FORCE, { depthTest: !onTop, transparent: onTop });
+    this.shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 1, 16), material);
+    this.tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 20), material);
+    this.group = new THREE.Group().add(this.shaft, this.tip);
+    scene.add(this.group);
+  }
+  show(at, force) {
+    const f = vector(force).multiplyScalar(0.3), size = f.length();
+    this.group.visible = size > 0.01;
+    if (!this.group.visible) return;
+    this.group.position.copy(vector(at));
+    this.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), f.normalize());
+    this.shaft.scale.y = size;
+    this.shaft.position.y = size / 2;
+    this.tip.position.y = size;
+    this.tip.scale.setScalar(Math.min(size / 0.05, 1));
+  }
+}
+
+let show = null;  // The scene on display.
+
+async function open(name) {
+  const data = await (await fetch(`motions/${name}.json`)).json();
+  const target = vector(data.camera.target);
+  const distance = vector(data.camera.position).distanceTo(target);
+  const scene = makeStage(target, 0.8 * distance);
+  camera.position.set(...data.camera.position);
+  orbit.target.copy(target);
+  orbit.update();
+  const models = await Promise.all(data.models.map(loadRobot));
+  const figures = models.map(m => new Figure(m, scene, false));
+  const ghosts = data.iterates.length ? Array.from({ length: data.ghosts ?? GHOSTS }, () =>
+    models.map(m => new Figure(m, scene, true))) : [];
+  for (const o of data.obstacles ?? []) {
+    scene.add(rod(o.start, o.end, o.radius, solid(0x5b6b7c)));
+  }
+  for (const o of data.posts ?? []) {
+    const post = rod(o.start, o.end, o.radius, solid(0xf4f6f8));
+    post.castShadow = false;
+    scene.add(post);
+  }
+  for (const o of data.spheres ?? []) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(o.radius, 48, 32), solid(0x7d8d9d));
+    mesh.position.copy(vector(o.at));
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  for (const m of data.marks ?? []) scene.add(ball(m.at, 0.006 * distance, ACCENT), label(m.text, m.at));
+  const arrows = data.forces ? Array.from({ length: 4 }, () =>
+    new Arrow(scene, data.forces_on_top)) : [];
+  const traces = data.traces.map(() => new Trace(scene, ACCENT));
+  show = { name, data, scene, figures, ghosts, traces, arrows,
+           nodes: data.frames.length - 1 };
+  $('text').querySelector('h1').textContent = data.title;
+  $('note').textContent = data.note;
+  $('plans').hidden = !data.iterates.length;
+  $('plan').max = data.iterates.length;  // The last one is the answer in motion.
+  $('plan').value = data.iterates.length;
+}
+
+const pace = slower => slower === 1 ? 'Real time' :
+  slower > 1 ? `${slower}x slower than real time` : `${1 / slower}x faster than real time`;
+
+// Either plan number `plan`, all of it at once, or the answer at time s in [0, 1].
+// Returns what to write: under the title, and below.
+function draw({ plan, s }) {
+  const { data, figures, ghosts, traces, arrows, nodes } = show;
+  const iterate = data.iterates[plan];
+  for (const f of figures) f.group.visible = !iterate;
+  for (const [i, g] of ghosts.entries()) {
+    const at = iterate && Math.round(i / (ghosts.length - 1) * (iterate.frames.length - 1));
+    for (const [j, f] of g.entries()) {
+      f.group.visible = !!iterate;
+      if (!iterate) continue;
+      f.pose(iterate.frames[at][j]);
+      f.wrong = iterate.touches[at][j];
+    }
+  }
+  if (iterate) {
+    traces.forEach((t, i) => t.show(iterate.traces[i]));
+    return [data.captions[0], `Iteration ${iterate.iteration} of ${data.num_iterations}`,
+            iterate.iteration / data.num_iterations];
+  }
+  const at = s * nodes, k = Math.min(Math.floor(at), nodes - 1);
+  figures.forEach((f, i) => f.pose(data.frames[k][i], data.frames[k + 1][i], at - k));
+  traces.forEach((t, i) => {
+    const points = data.traces[i];
+    t.show([...points.slice(0, k + 1),
+            vector(points[k]).lerp(vector(points[k + 1]), at - k).toArray()]);
+  });
+  arrows.forEach((arrow, i) => {
+    // Forces are constant over a step.
+    const push = data.forces[k].find(f => f.foot === i);
+    arrow.show(push?.at ?? [0, 0, 0], s < 1 && push ? push.force : [0, 0, 0]);
+  });
+  return [data.captions[1], pace(data.slower)];
+}
+
+function resize(width, height, ratio) {
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  // The width of a recording always fits.
+  camera.fov = 360 / Math.PI * Math.atan(Math.tan(Math.PI * 16 / 180) *
+    Math.max(1, 16 / 9 / camera.aspect));
+  camera.updateProjectionMatrix();
+}
+
+const seconds = () => show.nodes * show.data.dt * show.data.slower;
+
+// What a recording shows at a time: the plans one after the other, then the answer.
+function moment(t) {
+  const { data } = show, count = data.iterates.length, first = data.iterates_seconds;
+  if (count && t < first) {
+    const w = Math.min(Math.max((t - 0.5) / (first - 0.8), 0), 1)**1.3;
+    return { plan: Math.round(w * (count - 1)) };
+  }
+  return { plan: count, s: Math.min((t - first) / seconds(), 1) };
+}
+
+async function record() {
+  const [width, height, fps] = ['width', 'height', 'fps'].map(k => +query.get(k));
+  resize(width, height, 1);
+  const page = new OffscreenCanvas(width, height), ink = page.getContext('2d');
+  const unit = width / 720;
+  const { data } = show;
+  const total = data.iterates_seconds + seconds() + HOLD;
+  for (let i = 0; i < Math.round(total * fps); ++i) {
+    const [caption, status, progress] = draw(moment(i / fps));
+    renderer.render(show.scene, camera);
+    ink.drawImage(renderer.domElement, 0, 0);
+    ink.fillStyle = '#1c2733';
+    ink.font = `600 ${22 * unit}px system-ui`;
+    ink.fillText(data.title, 20 * unit, 36 * unit);
+    ink.font = `${16 * unit}px system-ui`;
+    ink.fillText(caption, 20 * unit, 60 * unit);
+    ink.fillText(status, 20 * unit, height - 24 * unit);
+    if (progress !== undefined) {
+      ink.fillStyle = '#b3bec9';
+      ink.fillRect(20 * unit, height - 15 * unit, 160 * unit, 4 * unit);
+      ink.fillStyle = '#1f6feb';
+      ink.fillRect(20 * unit, height - 15 * unit, 160 * unit * progress, 4 * unit);
+    }
+    await fetch(`/${i}`, { method: 'POST', body: await page.convertToBlob() });
+  }
+}
+
+async function play() {
+  for (const name of embedded ? [] : NAMES) {
+    $('scene').add(new Option((await (await fetch(`motions/${name}.json`)).json()).title, name));
+  }
+  $('scene').value = location.hash.slice(1) || NAMES[0];
+  await open(embedded ? location.hash.slice(1) : $('scene').value);
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let s = 0, last = Infinity;
+  $('play').textContent = playing ? 'Pause' : 'Play';
+  $('scene').onchange = async () => {
+    await open($('scene').value);
+    location.hash = $('scene').value;
+    s = 0;
+  };
+  $('play').onclick = () => {
+    playing = !playing;
+    $('play').textContent = playing ? 'Pause' : 'Play';
+  };
+  $('time').oninput = () => {
+    s = +$('time').value;
+    if (playing) $('play').click();
+  };
+  renderer.setAnimationLoop(now => {
+    if (playing) s = (s + Math.max(now - last, 0) / 1000 / seconds()) % (1 + HOLD / seconds());
+    last = now;
+    $('time').value = Math.min(s, 1);
+    resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+    orbit.update();
+    [$('caption').textContent, $('status').textContent] =
+      draw({ plan: +$('plan').value, s: Math.min(s, 1) });
+    renderer.render(show.scene, camera);
+  });
+}
+
+if (recording) {
+  $('text').hidden = $('controls').hidden = true;
+  let message = 'ok';
+  try {
+    await open(location.hash.slice(1));
+    await record();
+  } catch (error) {
+    message = String(error.stack ?? error);
+  }
+  await fetch('/done', { method: 'POST', body: message });
+} else {
+  await play();
+}
+</script>
+</body>
+</html>

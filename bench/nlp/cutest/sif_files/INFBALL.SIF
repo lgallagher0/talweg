@@ -1,0 +1,58 @@
+NAME          INFBALL
+
+*   Infeasible: the unit disc and the half plane x1 + x2 >= 3 do not meet.
+*   Written for talweg's development set.
+*   classification LQR2-AN-2-2
+
+VARIABLES
+
+    X1
+    X2
+
+GROUPS
+
+ N  OBJ       X1        1.0
+ L  DISC
+ G  PLANE     X1        1.0            X2        1.0
+
+CONSTANTS
+
+    INFBALL   DISC      1.0
+    INFBALL   PLANE     3.0
+
+BOUNDS
+
+ FR INFBALL   'DEFAULT'
+
+START POINT
+
+    INFBALL   X1        0.5
+    INFBALL   X2        -1.0
+
+ELEMENT TYPE
+
+ EV SQ        V
+
+ELEMENT USES
+
+ T  E1        SQ
+ V  E1        V                        X1
+ T  E2        SQ
+ V  E2        V                        X2
+
+GROUP USES
+
+ E  DISC      E1                       E2
+
+ENDATA
+
+ELEMENTS      INFBALL
+
+INDIVIDUALS
+
+ T  SQ
+ F                      V * V
+ G  V                   V + V
+ H  V         V         2.0D0
+
+ENDATA

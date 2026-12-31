@@ -1,0 +1,28 @@
+# For bench/ocp.py: the versions in the shared environment on the Mac, for
+# machines that have none. Install with
+#
+#   python3 -m venv ~/.cache/talweg/venv
+#   ~/.cache/talweg/venv/bin/pip install --only-binary=:all: --no-deps \
+#     --require-hashes -r bench/requirements.txt
+#
+# Hashes of PyPI's wheels for CPython 3.12 to 3.14, on Linux with glibc on x86-64
+# and ARM64, and on macOS on ARM64.
+casadi==3.8.2 \
+    --hash=sha256:7bd66af729e7984789142888607acfbdc1fe12f034a46b249faee3cffe759c1d \
+    --hash=sha256:9a3e1a496c538000790491bde6e01a8c419c90f7d52b65c89455f37eccef786c \
+    --hash=sha256:e7565f06da49f5d097c57eba0f1f53b86242dd6c876c5aea5193f03364a02a14 \
+    --hash=sha256:7fd78bd8285ad0e75c0fdb7d5c66407976dd5abceefaec03e7174cd504b48e0e \
+    --hash=sha256:118df1a9ae944a80989849ea5cfa76c20b28e95d6f568c9f989e8c16a66ab1db
+numpy==2.6.0 \
+    --hash=sha256:bc887a595883e76606346ba6e2b8430dd42fe60489ab65d0b27ad7d0de845678 \
+    --hash=sha256:d1d547b9a856331708e9d722ff6c291d93b79730d27103513b63590e186befeb \
+    --hash=sha256:15da4b65ce6dec765761d0c82586a3af717ea968b87b7bc7c1e86652245508e4 \
+    --hash=sha256:9c1737987e8ec612b39a357447e3a6a4d5dbb385b05aa234ea913b2dacd3ecf4 \
+    --hash=sha256:9eeeceb4fb03730bd7358406e5fcb4a8a8d9a4dd132a0aa0ba929bcdff4e4d62 \
+    --hash=sha256:fbc338f1c27a76fa66412bd5fb8673ed1e55294463dda15a49deaf59aeec2fa0 \
+    --hash=sha256:aa39e36e7ec84a8b2d4a2d0abe2ef8ce8cf8f48ce9001109abc7dbe15f403563 \
+    --hash=sha256:f70aa880e06c55d07ad9b0575a524204309cbe16e19daf37c15e064e397f4e78 \
+    --hash=sha256:683d2fc7d9362f0f84911715ba01489b2f39bad8afede38259987926abc66dad \
+    --hash=sha256:d96563acaea8c14c3a68de06b2c9c89bea6a684add558b2e1397f569b83e63f5 \
+    --hash=sha256:06173679c7845830b4839f495f556175244b839af30ef1d73b7adce69b48fb0c \
+    --hash=sha256:36bd76d5de4638a9e9557e867de74853b309235e7fb4861a41ad8cc88b8c800a

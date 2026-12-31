@@ -1,0 +1,112 @@
+// Parts of finite differencing that all evaluators share. Internal.
+
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include "absl/types/span.h"
+#include "talweg/core/matrix_ref.h"
+#include "talweg/core/types.h"
+#include "talweg/problem/manifold.h"
+
+namespace talweg {
+
+// Steps for differencing exact values, relative to the size of a variable:
+// roughly the cube root and the square root of the rounding error.
+inline constexpr double kCentralStep = 6e-6;
+inline constexpr double kOneSidedStep = 1.5e-8;
+// For differencing something that was itself found by differencing, with an
+// error of up to 1e-8 next to a bound.
+inline constexpr double kNestedStep = 1e-4;
+
+// How far to move each step coordinate forward and backward. Either may be 0. A
+// derivative is the change between the two points over plus + minus. If both
+// are 0 the variable is fixed, and its derivatives are taken to be 0.
+struct ProbeSteps {
+  Eigen::VectorXd plus;
+  Eigen::VectorXd minus;
+};
+
+// Moves points along single step coordinates, inside bounds.
+class ProbeSpace {
+ public:
+  ProbeSpace() = default;
+  // Points on `manifold`, which may be null, followed by `num_flat` ordinary
+  // numbers.
+  ProbeSpace(std::shared_ptr<const Manifold> manifold, Index num_flat);
+
+  Index num_points() const { return manifold_points_ + num_flat_; }
+  Index num_steps() const { return static_cast<Index>(point_of_step_.size()); }
+  // -1 for coordinates that are not flat.
+  const std::vector<Index>& point_of_step() const { return point_of_step_; }
+
+  // By step coordinate. Set these before choosing steps.
+  Eigen::VectorXd lower;
+  Eigen::VectorXd upper;
+  // Typical sizes of the variables, for when they are near zero.
+  Eigen::VectorXd scale;
+
+  // Uses `central` in both directions where there is room for it, and
+  // `one_sided` away from the nearest bound elsewhere. No probe
+  // crosses a bound. From just outside of one, probes go inwards. Where the
+  // violation is larger than a probe, bounds are ignored. With central = 0, all
+  // steps are one-sided.
+  void ChooseSteps(const Eigen::VectorXd& z, double central, double one_sided,
+                   ProbeSteps* steps) const;
+
+  // Sets `out`, which must equal `z` before, to z (+) sign * steps in the given
+  // coordinates. `dx` is workspace of size num_steps, and all zero before and
+  // after.
+  void Move(const Eigen::VectorXd& z, absl::Span<const Index> cols, double sign,
+            const Eigen::VectorXd& steps, Eigen::VectorXd& dx,
+            Eigen::VectorXd& out) const;
+  // Makes `out` equal `z` again.
+  void Restore(const Eigen::VectorXd& z, absl::Span<const Index> cols,
+               Eigen::VectorXd& out) const;
+
+ private:
+  std::shared_ptr<const Manifold> manifold_;  // Null if Euclidean.
+  Index manifold_points_ = 0;
+  Index manifold_steps_ = 0;
+  Index num_flat_ = 0;
+  std::vector<Index> point_of_step_;
+};
+
+// Columns that can be moved at the same time.
+using ColumnGroups = std::vector<std::vector<Index>>;
+
+// One column in each group.
+ColumnGroups SingleColumns(Index cols);
+
+// The nonzeros of a matrix, leaving out the rows for which `used` is 0.
+struct PatternRows {
+  const SparseIndex* index;
+  const std::vector<unsigned char>* used;
+};
+
+// Groups columns so that no two in a group share a row, in any of the patterns.
+// Leaves out empty columns.
+ColumnGroups ColorColumns(Index cols, absl::Span<const PatternRows> patterns);
+
+// How to find a symmetric matrix from its products with sums of columns.
+struct SymmetricProbes {
+  struct Entry {
+    Index position;  // In the values of the matrix.
+    Index row;       // Of the product.
+    Index col;       // The column in the group that this row belongs to.
+    double weight;
+  };
+  ColumnGroups groups;
+  std::vector<std::vector<Entry>> entries;  // By group.
+};
+
+// For the lower triangle in `index`. Entries listed twice are written once.
+// If `average`, each entry is the mean of the two in a matrix that is only
+// symmetric up to first-order terms, as differences on a manifold are. That
+// takes more groups.
+SymmetricProbes ColorSymmetric(const SparseIndex& index, bool average);
+// For a dense, column-major matrix.
+SymmetricProbes DenseSymmetric(Index size);
+
+}  // namespace talweg

@@ -1,0 +1,26 @@
+# Builds the project site and publishes it on GitHub Pages. Started by hand only.
+name: site
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install --no-deps --only-binary :all: -r site/requirements.txt
+      - run: SPHINX_BUILD=sphinx-build tools/site.sh
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+      - uses: actions/deploy-pages@v5
+        id: deployment

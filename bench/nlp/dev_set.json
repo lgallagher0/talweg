@@ -1,0 +1,56 @@
+{
+  "unconstrained": [
+    "beale",
+    "helix",
+    "brownden",
+    "kowosb",
+    "hairy",
+    "osborneb",
+    "chnrosnb",
+    "errinros"
+  ],
+  "bounds": [
+    "hs001",
+    "hs005",
+    "hs045",
+    "hatfldb",
+    "obstclal",
+    "hs110"
+  ],
+  "equalities": [
+    "hs006",
+    "maratos",
+    "hs040",
+    "hs077",
+    "bt5",
+    "hs100lnp",
+    "eigencco",
+    "catena"
+  ],
+  "inequalities": [
+    "hs011",
+    "hs035",
+    "hs043",
+    "hs100",
+    "hs113",
+    "madsen",
+    "minmaxrb",
+    "hs064"
+  ],
+  "mixed": [
+    "hs112",
+    "hs119",
+    "loadbal",
+    "swopf"
+  ],
+  "degenerate": [
+    "hs013",
+    "degenlpa",
+    "sisser"
+  ],
+  "infeasible": [
+    "model",
+    "infball",
+    "infline"
+  ]
+}

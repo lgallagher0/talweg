@@ -1,0 +1,391 @@
+// Whole solves with SQP and its relatives.
+
+#include "talweg/algorithms/sqp/sqp.h"
+
+#include <cmath>
+#include <memory>
+#include <numbers>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "talweg/problem/autodiff.h"
+#include "talweg/problem/nlp_builder.h"
+#include "talweg/problem/ocp_problem.h"
+#include "talweg/problem/quadratic_test_util.h"
+#include "talweg/problem/stage_builder.h"
+#include "talweg/problem/test_problems_test_util.h"
+#include "talweg/qp/backends.h"
+#include "talweg/solver/presets.h"
+#include "talweg/solver/solver.h"
+
+namespace talweg {
+namespace {
+
+using Vector = Eigen::VectorXd;
+
+SolveResult SolveWith(std::unique_ptr<Nlp> problem, const Vector& x,
+                      const SolverConfig& config = presets::FilterSqp()) {
+  absl::StatusOr<Solver> solver = Solver::Create(std::move(problem), config);
+  EXPECT_TRUE(solver.ok()) << solver.status();
+  if (!solver.ok()) return {};
+  return solver->Solve(x);
+}
+
+struct Method {
+  std::string name;
+  SolverConfig config;
+};
+
+std::vector<Method> Methods() {
+  SolverConfig line_search = presets::FilterSqp();
+  line_search.mechanism = LineSearch{};
+  SolverConfig elastic = presets::FilterSqp();
+  elastic.relaxation = Elastic{};
+  SolverConfig piqp = presets::FilterSqp();
+  piqp.subproblem =
+      QpSolver{.backend = QpBackendType::kPiqp, .equality_step = true};
+  SolverConfig convex_only = presets::FilterSqp();
+  convex_only.subproblem = QpSolver{.equality_step = false};
+  return {{"FilterSqp", presets::FilterSqp()},
+          {"FunnelSqp", presets::FunnelSqp()},
+          {"Slqp", presets::Slqp()},
+          {"LineSearch", line_search},
+          {"Elastic", elastic},
+          {"Piqp", piqp},
+          {"ConvexOnly", convex_only}};
+}
+
+// SLP and SLQP solve linear programs.
+bool HasLpSolver(const SolverConfig& config) {
+  return !std::holds_alternative<LpSolver>(config.subproblem) ||
+         MakeLpBackend().ok();
+}
+
+class SqpFamilyTest : public testing::TestWithParam<Method> {
+ protected:
+  void SetUp() override {
+    if (!HasLpSolver(GetParam().config)) GTEST_SKIP() << "built without HiGHS";
+  }
+};
+
+TEST_P(SqpFamilyTest, SolvesHs071) {
+  const SolveResult result =
+      SolveWith(std::make_unique<Hs071>(), Eigen::Vector4d(1, 5, 5, 1),
+                GetParam().config);
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_NEAR(result.objective, 17.0140173, 1e-5);
+  EXPECT_LT(result.stats.iterations, 12);
+  EXPECT_NEAR(result.solution.z[0], -1.0879, 1e-3);
+  EXPECT_NEAR(result.solution.lambda[0], -0.5523, 1e-3);
+}
+
+// The minimum of a linear function on a circle: the Hessian is indefinite far
+// from the solution.
+TEST_P(SqpFamilyTest, FindsTheEdgeOfAnAnnulus) {
+  for (const double sign : {-1.0, 1.0}) {
+    auto p = std::make_unique<QuadraticNlp>(2);
+    p->q << sign, 0.0;
+    p->AddRow(Vector::Zero(2), 1.0, 0.5, 2.0);
+    const SolveResult result =
+        SolveWith(std::move(p), Eigen::Vector2d(0.3, 0.8), GetParam().config);
+    EXPECT_EQ(result.status, SolveStatus::kConverged);
+    EXPECT_NEAR(result.solution.x[0], -2.0 * sign, 1e-5);
+    EXPECT_NEAR(result.solution.lambda[0], 0.5, 1e-5);
+  }
+}
+
+// x' x / 2 <= 1/2 and x_0 >= 3. Between them, the sum of violations rises by
+// x_0 and falls by 1 per unit, so (1, 0) is best.
+TEST_P(SqpFamilyTest, ReportsInfeasibleProblems) {
+  auto p = std::make_unique<QuadraticNlp>(2);
+  p->q << 0.0, 1.0;
+  p->AddRow(Vector::Zero(2), 1.0, -kInfinity, 0.5);
+  p->AddRow(Vector::Unit(2, 0), 0.0, 3.0, kInfinity);
+  const SolveResult result =
+      SolveWith(std::move(p), Eigen::Vector2d(0.1, 0.7), GetParam().config);
+  EXPECT_EQ(result.status, SolveStatus::kLocallyInfeasible);
+  EXPECT_NEAR(result.solution.x[0], 1.0, 1e-3);
+  EXPECT_NEAR(result.solution.x[1], 0.0, 1e-3);
+}
+
+// min (x - 3)^2 / 2 with a soft x <= 1. The violation costs less than keeping
+// the row if the weight is below 2.
+TEST_P(SqpFamilyTest, SoftL1RowsGiveWayAtTheirWeight) {
+  for (const double weight : {0.5, 10.0}) {
+    auto p = std::make_unique<QuadraticNlp>(1);
+    p->Q(0, 0) = 1.0;
+    p->q[0] = -3.0;
+    p->AddRow(Vector::Ones(1), 0.0, -kInfinity, 1.0, L1Penalty{weight});
+    const SolveResult result =
+        SolveWith(std::move(p), Vector::Zero(1), GetParam().config);
+    EXPECT_EQ(result.status, SolveStatus::kConverged);
+    EXPECT_NEAR(result.solution.x[0], weight < 2.0 ? 3.0 - weight : 1.0, 1e-5);
+    EXPECT_NEAR(result.solution.lambda[0], std::min(weight, 2.0), 1e-5);
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(All, SqpFamilyTest, testing::ValuesIn(Methods()),
+                         [](const auto& info) { return info.param.name; });
+
+TEST(FilterSqpTest, StartsOutsideOfBoundsAndStaysInside) {
+  auto p = std::make_unique<QuadraticNlp>(3);
+  p->Q.setIdentity();
+  p->q << 5.0, -5.0, 0.5;
+  p->s.x_lower = Vector::Constant(3, -1.0);
+  p->s.x_upper = Vector::Constant(3, 1.0);
+  p->s.x_upper[0] = kInfinity;
+  p->s.x_lower[1] = -kInfinity;
+  const SolveResult result = SolveWith(std::move(p), Eigen::Vector3d(-9, 9, 9));
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_EQ(result.solution.x[0], -1.0);
+  EXPECT_EQ(result.solution.x[1], 1.0);
+  EXPECT_EQ(result.solution.z[0], -4.0);
+  EXPECT_EQ(result.solution.z[1], 4.0);
+  EXPECT_LE(result.stats.iterations, 2);
+}
+
+// The Hessian is indefinite, but positive definite on the null space of the
+// constraint, so convergence has to be quadratic.
+TEST(FilterSqpTest, KeepsFastConvergenceWithAnIndefiniteHessian) {
+  auto p = std::make_unique<QuadraticNlp>(2);
+  p->Q.diagonal() << 1.0, -1.0;
+  p->AddRow(Eigen::Vector2d(0.1, 1.0), 0.2, 1.0, 1.0);
+  const SolveResult result = SolveWith(std::move(p), Eigen::Vector2d(0.5, 1.5));
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_LE(result.stats.iterations, 6);
+}
+
+// Rows 1 and 2 are the same equation, and x_1 is fixed.
+TEST(FilterSqpTest, RedundantRowsAndFixedVariables) {
+  auto p = std::make_unique<QuadraticNlp>(3);
+  p->Q.setIdentity();
+  p->s.x_lower = Eigen::Vector3d(-9.0, 0.7, -9.0);
+  p->s.x_upper = Eigen::Vector3d(9.0, 0.7, 9.0);
+  p->AddRow(Vector::Ones(3), 0.0, 1.0, 1.0);
+  p->AddRow(3.0 * Vector::Ones(3), 0.0, 3.0, 3.0);
+  const SolveResult result = SolveWith(std::move(p), Vector::Zero(3));
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_NEAR(result.solution.x[0], 0.15, 1e-8);
+  EXPECT_NEAR(result.solution.x[2], 0.15, 1e-8);
+}
+
+TEST(FilterSqpTest, InteriorQpNeedsStages) {
+  SolverConfig config = presets::FilterSqp();
+  config.subproblem =
+      QpSolver{.backend = QpBackendType::kInterior, .equality_step = false};
+  const absl::Status status =
+      Solver::Create(std::make_unique<Hs071>(), config).status();
+  EXPECT_NE(status.message().find("needs a problem with stages"),
+            std::string::npos)
+      << status;
+}
+
+TEST(SlpTest, FindsTheVertexOfANonlinearProblem) {
+  if (!HasLpSolver(presets::Slp())) GTEST_SKIP() << "built without HiGHS";
+  auto p = std::make_unique<QuadraticNlp>(2);
+  p->q << -1.0, -1.0;
+  p->AddRow(Eigen::Vector2d(1.0, 0.5), 0.1, -kInfinity, 1.0);
+  p->AddRow(Eigen::Vector2d(0.5, 1.0), 0.1, -kInfinity, 1.0);
+  const SolveResult result =
+      SolveWith(std::move(p), Vector::Zero(2), presets::Slp());
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_NEAR(result.solution.x[0], result.solution.x[1], 1e-6);
+  EXPECT_LE(result.stats.iterations, 8);
+}
+
+// 400 variables, with a sparse layout, in the sparse QP solver: a chain
+// x_{i+1} = x_i + 0.1 sin(x_i) + u_i with bounded u, and a nonconvex cost.
+class Chain final : public Nlp {
+ public:
+  static constexpr Index kN = 200;
+  NlpStructure s;
+  Chain() {
+    s.num_variables = 2 * kN;
+    s.x_lower = Vector::Constant(2 * kN, -kInfinity);
+    s.x_upper = Vector::Constant(2 * kN, kInfinity);
+    s.x_lower.tail(kN).setConstant(-0.3);
+    s.x_upper.tail(kN).setConstant(0.3);
+    s.constraints.push_back({.name = "chain",
+                             .lower = Vector::Zero(kN),
+                             .upper = Vector::Zero(kN)});
+    SparseLayout layout;
+    for (Index i = 0; i < kN; ++i) {
+      layout.jacobian.nonzeros.emplace_back(i, i);
+      if (i > 0) layout.jacobian.nonzeros.emplace_back(i, i - 1);
+      layout.jacobian.nonzeros.emplace_back(i, kN + i);
+    }
+    for (Index i = 0; i < 2 * kN; ++i) {
+      layout.hessian.nonzeros.emplace_back(i, i);
+    }
+    s.layout = layout;
+    s.hessian = DerivativeSource::kAnalytic;
+  }
+  const NlpStructure& structure() const override { return s; }
+  double Objective(const ConstVectorRef& x, VectorRef* g) override {
+    double sum = 0.0;
+    for (Index i = 0; i < kN; ++i) {
+      sum += -std::cos(x[i] - 2.0) + 0.5 * x[kN + i] * x[kN + i];
+      if (g != nullptr) {
+        (*g)[i] = std::sin(x[i] - 2.0);
+        (*g)[kN + i] = x[kN + i];
+      }
+    }
+    return sum;
+  }
+  void Constraints(const ConstVectorRef& x, VectorRef v,
+                   MatrixRef* j) override {
+    for (Index i = 0; i < kN; ++i) {
+      const double before = i > 0 ? x[i - 1] : 0.0;
+      v[i] = x[i] - before - 0.1 * std::sin(before) - x[kN + i];
+      if (j == nullptr) continue;
+      (*j)(i, i) = 1.0;
+      if (i > 0) (*j)(i, i - 1) = -1.0 - 0.1 * std::cos(before);
+      (*j)(i, kN + i) = -1.0;
+    }
+  }
+  void LagrangianHessian(const ConstVectorRef& x, double w,
+                         const ConstVectorRef& y, MatrixRef h) override {
+    for (Index i = 0; i < kN; ++i) {
+      h(i, i) = w * std::cos(x[i] - 2.0) +
+                (i + 1 < kN ? y[i + 1] * 0.1 * std::sin(x[i]) : 0.0);
+      h(kN + i, kN + i) = w;
+    }
+  }
+};
+
+TEST(FilterSqpTest, LargeSparseProblem) {
+  const SolveResult result =
+      SolveWith(std::make_unique<Chain>(), Vector::Zero(2 * Chain::kN));
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_LE(result.stats.iterations, 12);
+  EXPECT_EQ(result.solution.x[Chain::kN], 0.3);
+}
+
+// A pendulum swung up with weak torque, in 200 steps, as a sparse NLP: angles,
+// speeds, torques. It is upright at the end, by its bounds.
+class SwingUp final : public Nlp {
+ public:
+  static constexpr Index kN = 200;
+  static constexpr double kStep = 0.02;
+  NlpStructure s;
+  SwingUp() {
+    s.num_variables = 3 * kN;
+    s.x_lower = Vector::Constant(3 * kN, -kInfinity);
+    s.x_upper = Vector::Constant(3 * kN, kInfinity);
+    s.x_lower[kN - 1] = s.x_upper[kN - 1] = std::numbers::pi;
+    s.x_lower[2 * kN - 1] = s.x_upper[2 * kN - 1] = 0.0;
+    s.x_lower.tail(kN).setConstant(-3.0);
+    s.x_upper.tail(kN).setConstant(3.0);
+    s.constraints.push_back({.name = "motion",
+                             .lower = Vector::Zero(2 * kN),
+                             .upper = Vector::Zero(2 * kN)});
+    SparseLayout layout;
+    for (Index i = 0; i < kN; ++i) {
+      auto& jacobian = layout.jacobian.nonzeros;
+      jacobian.emplace_back(i, i);
+      jacobian.emplace_back(i, kN + i);
+      jacobian.emplace_back(kN + i, kN + i);
+      jacobian.emplace_back(kN + i, 2 * kN + i);
+      if (i > 0) {
+        jacobian.emplace_back(i, i - 1);
+        jacobian.emplace_back(kN + i, i - 1);
+        jacobian.emplace_back(kN + i, kN + i - 1);
+      }
+      layout.hessian.nonzeros.emplace_back(i, i);
+      layout.hessian.nonzeros.emplace_back(2 * kN + i, 2 * kN + i);
+    }
+    s.layout = layout;
+    s.hessian = DerivativeSource::kAnalytic;
+  }
+  const NlpStructure& structure() const override { return s; }
+  double Objective(const ConstVectorRef& x, VectorRef* g) override {
+    if (g != nullptr) {
+      g->setZero();
+      g->tail(kN) = 0.05 * x.tail(kN);
+    }
+    return 0.025 * x.tail(kN).squaredNorm();
+  }
+  void Constraints(const ConstVectorRef& x, VectorRef v,
+                   MatrixRef* j) override {
+    for (Index i = 0; i < kN; ++i) {
+      const double angle = i > 0 ? x[i - 1] : 0.0;
+      const double speed = i > 0 ? x[kN + i - 1] : 0.0;
+      v[i] = x[i] - angle - kStep * x[kN + i];
+      v[kN + i] =
+          x[kN + i] - speed - kStep * (x[2 * kN + i] - 9.81 * std::sin(angle));
+      if (j == nullptr) continue;
+      (*j)(i, i) = 1.0;
+      (*j)(i, kN + i) = -kStep;
+      (*j)(kN + i, kN + i) = 1.0;
+      (*j)(kN + i, 2 * kN + i) = -kStep;
+      if (i == 0) continue;
+      (*j)(i, i - 1) = -1.0;
+      (*j)(kN + i, i - 1) = kStep * 9.81 * std::cos(angle);
+      (*j)(kN + i, kN + i - 1) = -1.0;
+    }
+  }
+  void LagrangianHessian(const ConstVectorRef& x, double w,
+                         const ConstVectorRef& y, MatrixRef h) override {
+    for (Index i = 0; i < kN; ++i) {
+      h(i, i) =
+          i + 1 < kN ? -y[kN + i + 1] * kStep * 9.81 * std::sin(x[i]) : 0.0;
+      h(2 * kN + i, 2 * kN + i) = 0.05 * w;
+    }
+  }
+};
+
+// With the second derivatives of the motion, restoration took 37 iterations.
+TEST(FilterSqpTest, RestorationTakesLongSteps) {
+  const SolveResult result =
+      SolveWith(std::make_unique<SwingUp>(), Vector::Zero(3 * SwingUp::kN));
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_GT(result.stats.restoration_iterations, 0);
+  EXPECT_LT(result.stats.restoration_iterations, 20);
+}
+
+// The point of the unit circle that is closest to (2, 1), as the last state of
+// two stages. From close to the center, the first step is so long that the
+// circle's curvature then outweighs that of the residuals.
+TEST(FilterSqpTest, FallsBackToGaussNewton) {
+  const auto solve = [](HessianFallback fall_back) {
+    StageBuilder first(Euclidean(2), 2);
+    first.SetDynamics(Autodiff(2, [](auto&& x, auto&& u, auto&& next) {
+      next[0] = x[0] + u[0];
+      next[1] = x[1] + u[1];
+    }));
+    StageBuilder last(Euclidean(2), 0);
+    last.AddResidual("distance",
+                     Autodiff(2,
+                              [](auto&& x, auto&&, auto&& out) {
+                                out[0] = x[0] - 2.0;
+                                out[1] = x[1] - 1.0;
+                              }),
+                     LeastSquares{});
+    last.AddConstraint(
+        "circle",
+        Autodiff(1, [](auto&& x, auto&&,
+                       auto&& out) { out[0] = x[0] * x[0] + x[1] * x[1]; }),
+        Equal(1.0));
+    OcpProblem problem(Eigen::Vector2d(0.1, 0.1));
+    problem.AddStages(*first.Build(), 1);
+    problem.AddStages(*last.Build(), 1);
+    SolverConfig config = presets::FilterSqp();
+    config.curvature = ExactHessian{.fall_back = fall_back};
+    config.subproblem =
+        QpSolver{.backend = QpBackendType::kInterior, .equality_step = true};
+    const Trajectory guess = problem.MakeTrajectory();
+    absl::StatusOr<Solver> solver = Solver::Create(std::move(problem), config);
+    EXPECT_TRUE(solver.ok()) << solver.status();
+    const SolveResult result = solver->Solve(guess);
+    EXPECT_EQ(result.status, SolveStatus::kConverged);
+    EXPECT_NEAR(result.solution.state(1)[0], 2.0 / std::sqrt(5.0), 1e-6);
+    return result.stats.max_regularization;
+  };
+  EXPECT_EQ(solve(HessianFallback::kGaussNewton), 0.0);
+  EXPECT_GT(solve(HessianFallback::kShift), 0.0);
+}
+
+}  // namespace
+}  // namespace talweg

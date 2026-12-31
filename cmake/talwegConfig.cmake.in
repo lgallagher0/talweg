@@ -1,0 +1,34 @@
+# Defines talweg::talweg, and talweg::ceres where talweg was built with Ceres.
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+# From tools/deps.sh, inside this package.
+set(_talweg_deps "@PACKAGE_TALWEG_INSTALLED_DEPS@/lib/cmake")
+foreach(_talweg_name absl piqp qdldl highs)
+  if(EXISTS "${_talweg_deps}/${_talweg_name}")
+    set(${_talweg_name}_DIR "${_talweg_deps}/${_talweg_name}")
+  endif()
+endforeach()
+find_dependency(piqp)
+find_dependency(qdldl)
+
+# From the system, except where the package has its own.
+find_dependency(Threads)
+find_dependency(Eigen3 @Eigen3_VERSION@ NO_MODULE)
+find_dependency(absl)
+if("@highs_FOUND@")
+  find_dependency(highs)
+endif()
+if("@TALWEG_NEEDS_LAPACK@")
+  set(_talweg_vendor "${BLA_VENDOR}")
+  set(BLA_VENDOR "@BLA_VENDOR@")
+  find_dependency(LAPACK)
+  set(BLA_VENDOR "${_talweg_vendor}")
+endif()
+if("@Ceres_FOUND@")
+  find_package(Ceres QUIET)  # Only talweg::ceres needs it.
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/talwegTargets.cmake")
+check_required_components(talweg)

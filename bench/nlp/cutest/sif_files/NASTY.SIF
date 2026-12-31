@@ -1,0 +1,45 @@
+NAME          NASTY
+
+*   minimize 1/2 ((1e10 x1)^2 + x2^2) from (1e-30, 1).
+*   Not in MASTSIF. Written from the values the published AMPL runs print.
+*   classification QUR2-AN-2-0
+
+VARIABLES
+
+    X1
+    X2
+
+GROUPS
+
+ N  O1        X1        1.0E+10
+ N  O2        X2        1.0
+
+BOUNDS
+
+ FR NASTY     'DEFAULT'
+
+START POINT
+
+    NASTY     X1        1.0E-30
+    NASTY     X2        1.0
+
+GROUP TYPE
+
+ GV HALFSQ    ALPHA
+
+GROUP USES
+
+ T  'DEFAULT' HALFSQ
+
+ENDATA
+
+GROUPS        NASTY
+
+INDIVIDUALS
+
+ T  HALFSQ
+ F                      0.5D0 * ALPHA * ALPHA
+ G                      ALPHA
+ H                      1.0D0
+
+ENDATA

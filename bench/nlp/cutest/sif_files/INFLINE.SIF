@@ -1,0 +1,59 @@
+NAME          INFLINE
+
+*   Infeasible: two parallel lines, x1 + x2 = 1 and x1 + x2 = 2, so the
+*   Jacobian is also rank deficient. Minimizes x1^2 + x2^2.
+*   Written for talweg's development set.
+*   classification QLR2-AN-2-2
+
+VARIABLES
+
+    X1
+    X2
+
+GROUPS
+
+ N  OBJ
+ E  LINE1     X1        1.0            X2        1.0
+ E  LINE2     X1        1.0            X2        1.0
+
+CONSTANTS
+
+    INFLINE   LINE1     1.0
+    INFLINE   LINE2     2.0
+
+BOUNDS
+
+ FR INFLINE   'DEFAULT'
+
+START POINT
+
+    INFLINE   X1        0.5
+    INFLINE   X2        -1.0
+
+ELEMENT TYPE
+
+ EV SQ        V
+
+ELEMENT USES
+
+ T  E1        SQ
+ V  E1        V                        X1
+ T  E2        SQ
+ V  E2        V                        X2
+
+GROUP USES
+
+ E  OBJ       E1                       E2
+
+ENDATA
+
+ELEMENTS      INFLINE
+
+INDIVIDUALS
+
+ T  SQ
+ F                      V * V
+ G  V                   V + V
+ H  V         V         2.0D0
+
+ENDATA

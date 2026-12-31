@@ -1,0 +1,193 @@
+// What a controller needs from a solver besides solutions: feedback gains,
+// limits that hold, and a control whatever happens.
+
+#include <chrono>
+#include <cmath>
+#include <memory>
+#include <thread>
+#include <utility>
+
+#include "gtest/gtest.h"
+#include "talweg/problem/autodiff.h"
+#include "talweg/problem/stage_builder.h"
+#include "talweg/solver/presets.h"
+#include "talweg/solver/solver.h"
+
+namespace talweg {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+struct Options {
+  double max_force = 5.0;
+  std::chrono::microseconds delay{0};  // Of every evaluation of dynamics.
+};
+
+// A pendulum that swings to the top.
+OcpProblem Pendulum(const Eigen::Vector2d& state, const Options& options = {}) {
+  OcpProblem problem(state);
+  constexpr int kHorizon = 20;
+  for (int k = 0; k <= kHorizon; ++k) {
+    const bool last = k == kHorizon;
+    StageBuilder builder(Euclidean(2), last ? 0 : 1);
+    if (!last) {
+      builder.SetDynamics(
+          Autodiff(2, [delay = options.delay](auto&& x, auto&& u, auto&& next) {
+            using std::sin;
+            if (delay.count() > 0) std::this_thread::sleep_for(delay);
+            next[0] = x[0] + 0.05 * x[1];
+            next[1] = x[1] + 0.05 * (9.81 * sin(x[0]) + u[0]);
+          }));
+      builder.SetControlBounds(
+          {.lower = -options.max_force, .upper = options.max_force});
+      builder.AddResidual("effort", Autodiff(1, [](auto&&, auto&& u, auto&& r) {
+                            r[0] = 0.1 * u[0];
+                          }));
+    }
+    const double weight = last ? 10.0 : 1.0;
+    builder.AddResidual("top",
+                        Autodiff(2, [weight](auto&& x, auto&&, auto&& r) {
+                          r[0] = weight * x[0];
+                          r[1] = 0.1 * weight * x[1];
+                        }));
+    problem.AddStage(builder.Build());
+  }
+  return problem;
+}
+
+Solver MakeSolver(OcpProblem problem, const SolverConfig& config) {
+  absl::StatusOr<Solver> solver = Solver::Create(std::move(problem), config);
+  EXPECT_TRUE(solver.ok()) << solver.status();
+  return *std::move(solver);
+}
+
+double Seconds(Clock::time_point since) {
+  return std::chrono::duration<double>(Clock::now() - since).count();
+}
+
+using Preset = SolverConfig (*)();
+class ControlLoopTest : public testing::TestWithParam<Preset> {};
+
+TEST_P(ControlLoopTest, GainsAreTheDerivativeOfTheControl) {
+  SolverConfig config = GetParam()();
+  config.tolerances.dual = config.tolerances.primal = 1e-9;
+  config.tolerances.complementarity = 1e-9;
+  const Eigen::Vector2d start(0.1, 0.0);
+  const Trajectory guess = Pendulum(start).MakeTrajectory();
+  Solver solver = MakeSolver(Pendulum(start), config);
+  SolveResult result = solver.Solve(guess);
+  ASSERT_EQ(result.status, SolveStatus::kConverged);
+
+  Eigen::RowVector2d expected;
+  constexpr double kDelta = 1e-4;
+  for (int i = 0; i < 2; ++i) {
+    double u[2];
+    for (const int side : {0, 1}) {
+      Eigen::Vector2d moved = start;
+      moved[i] += side == 0 ? -kDelta : kDelta;
+      ASSERT_TRUE(solver.SetInitialState(moved).ok());
+      const SolveResult near = solver.Solve(result.solution);
+      ASSERT_EQ(near.status, SolveStatus::kConverged);
+      u[side] = near.solution.control(0)[0];
+    }
+    expected[i] = (u[1] - u[0]) / (2.0 * kDelta);
+  }
+  ASSERT_EQ(result.gains.size(), 21);
+  EXPECT_TRUE(result.gains[0].isApprox(expected, 1e-2))
+      << result.gains[0] << " but " << expected;
+
+  // A start at the solution takes no step, and still has gains. The new solver
+  // has nothing to remember them from.
+  Solver fresh = MakeSolver(Pendulum(start), config);
+  result = fresh.Solve(result.solution);
+  ASSERT_EQ(result.status, SolveStatus::kConverged);
+  ASSERT_EQ(result.stats.iterations, 0);
+  ASSERT_EQ(result.gains.size(), 21);
+  EXPECT_TRUE(result.gains[0].isApprox(expected, 1e-2))
+      << result.gains[0] << " but " << expected;
+}
+
+TEST_P(ControlLoopTest, StopsNearTheTimeLimit) {
+  using std::chrono::microseconds;
+  SolverConfig config = GetParam()();
+  config.max_seconds = 0.15;
+  // Never good enough.
+  config.tolerances = {.primal = 1e-300, .dual = 1e-300};
+  // One pass over the horizon takes at least 6 ms.
+  const Options slow{.delay = microseconds(300)};
+  const Eigen::Vector2d start(1.0, 0.0);
+  const Trajectory guess = Pendulum(start).MakeTrajectory();
+  Solver solver = MakeSolver(Pendulum(start, slow), config);
+  const Clock::time_point before = Clock::now();
+  const SolveResult result = solver.Solve(guess);
+  const double seconds = Seconds(before);
+  EXPECT_NE(result.status, SolveStatus::kConverged);
+  EXPECT_GT(result.stats.iterations, 0);
+  // An iteration may take longer than the one before it, on a busy machine or
+  // with a longer line search.
+  EXPECT_LT(seconds, 2.0 * config.max_seconds);
+}
+
+TEST_P(ControlLoopTest, FeedbackIsCloseToANewSolve) {
+  const Eigen::Vector2d start(0.1, 0.0);
+  Solver solver = MakeSolver(Pendulum(start), GetParam()());
+  const SolveResult result = solver.Solve(Pendulum(start).MakeTrajectory());
+  ASSERT_EQ(result.status, SolveStatus::kConverged);
+  const Eigen::Vector2d moved = start + Eigen::Vector2d(0.01, -0.02);
+  Eigen::VectorXd control(1);
+  ASSERT_TRUE(solver.Feedback(result, 0, moved, control).ok());
+  ASSERT_TRUE(solver.SetInitialState(moved).ok());
+  const double exact = solver.Solve(result.solution).solution.control(0)[0];
+  const double planned = result.solution.control(0)[0];
+  EXPECT_LT(std::abs(control[0] - exact), 0.1 * std::abs(planned - exact));
+
+  // Far away, the bounds hold.
+  ASSERT_TRUE(
+      solver.Feedback(result, 0, Eigen::Vector2d(-3.0, 0.0), control).ok());
+  EXPECT_EQ(control[0], 5.0);
+  EXPECT_FALSE(
+      solver.Feedback(result, 0, Eigen::Vector3d::Zero(), control).ok());
+}
+
+// However few iterations there are, a loop gets controls inside the bounds and
+// a status that does not claim more than was reached.
+TEST_P(ControlLoopTest, AFewIterationsPerSampleKeepItUp) {
+  // Where the force can still hold the pendulum: 9.81 * sin(0.3) < 5.
+  const Eigen::Vector2d start(0.3, 0.0);
+  Solver solver = MakeSolver(Pendulum(start), GetParam()());
+  const SolveResult first = solver.Solve(Pendulum(start).MakeTrajectory());
+  ASSERT_EQ(first.status, SolveStatus::kConverged);
+  for (const int iterations : {0, 1, 2}) {
+    ASSERT_TRUE(solver.SetLimits(iterations).ok());
+    Eigen::Vector2d state = start;
+    SolveResult result = first;
+    for (int i = 0; i < 100; ++i) {
+      ASSERT_TRUE(solver.SetInitialState(state).ok());
+      solver.Solve(result.solution, &result);
+      EXPECT_LE(result.stats.iterations, iterations);
+      if (result.status == SolveStatus::kConverged) {
+        EXPECT_LE(result.residuals.primal, 1e-6);
+      } else {
+        EXPECT_TRUE(result.status == SolveStatus::kMaxIterations ||
+                    result.status == SolveStatus::kAcceptable)
+            << ToString(result.status);
+      }
+      Eigen::VectorXd control(1);
+      ASSERT_TRUE(solver.Feedback(result, 0, state, control).ok());
+      ASSERT_LE(std::abs(control[0]), 5.0);
+      const double push = i % 10 == 0 ? 0.1 : 0.0;
+      state = Eigen::Vector2d(
+          state[0] + 0.05 * state[1],
+          state[1] + 0.05 * (9.81 * std::sin(state[0]) + control[0]) + push);
+      result.solution.ShiftHorizon();
+    }
+    if (iterations > 0) EXPECT_LT(std::abs(state[0]), 0.1) << iterations;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(Presets, ControlLoopTest,
+                         testing::Values(presets::InteriorPoint,
+                                         presets::ProximalAl, presets::Ddp));
+
+}  // namespace
+}  // namespace talweg

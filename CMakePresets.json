@@ -1,0 +1,44 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "dev",
+      "inherits": "base",
+      "description": "Everyday: optimized, assertions on, no debug info",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Dev" }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "description": "Benchmarks: -O3, native CPU, no assertions",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "asan",
+      "inherits": "base",
+      "description": "Checkpoints: address and undefined-behavior sanitizers, no precompiled header",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Asan", "TALWEG_PCH": "OFF" }
+    },
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "description": "Tests that use several threads: thread sanitizer, no precompiled header",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Tsan", "TALWEG_PCH": "OFF" }
+    },
+    {
+      "name": "python",
+      "inherits": "release",
+      "description": "The Python package and its tests, with the environment that tools/tw uses",
+      "cacheVariables": {
+        "TALWEG_PYTHON": "ON",
+        "Python_EXECUTABLE": "$env{HOME}/.cache/talweg/venv/bin/python"
+      }
+    }
+  ]
+}

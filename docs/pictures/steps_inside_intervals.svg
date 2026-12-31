@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="372" viewBox="0 0 720 372" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#2c2c2a">
+<title>One step or five in each interval</title>
+<desc>Two rows show a path through the states x0 to x3, with one control for each of the three intervals and an obstacle in the second. With one step, the limit is checked at the states only, and the path cuts through the obstacle between them. With five steps, it is also checked at four computed points in each interval, and the path goes around.</desc>
+<rect x="0.5" y="0.5" width="719" height="371" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="24" y="46" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14" font-weight="600">.steps = 1</text>
+<text x="24" y="66" fill="#5f5e5a">Checked at the circles.</text>
+<text x="24" y="83" fill="#5f5e5a">Between two of them, the</text>
+<text x="24" y="100" fill="#5f5e5a">path hits the obstacle.</text>
+<circle cx="470" cy="64" r="17" fill="#d3d1c7" stroke="#5f5e5a" stroke-width="1"/>
+<path d="M260 72 Q330 58 400 58 Q470 58 540 58 Q610 58 680 72" fill="none" stroke="#5f5e5a" stroke-width="1.5"/>
+<circle cx="260" cy="72" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="260" y="56" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">0</tspan></text>
+<circle cx="400" cy="58" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="400" y="42" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">1</tspan></text>
+<circle cx="540" cy="58" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="540" y="42" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">2</tspan></text>
+<circle cx="680" cy="72" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="680" y="56" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">3</tspan></text>
+<path d="M265 119 v5 H395 v-5" fill="none" stroke="#8a8880"/>
+<text x="330" y="141" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">u<tspan dy="4" font-size="10" font-style="normal">0</tspan></text>
+<path d="M405 119 v5 H535 v-5" fill="none" stroke="#8a8880"/>
+<text x="470" y="141" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">u<tspan dy="4" font-size="10" font-style="normal">1</tspan></text>
+<path d="M545 119 v5 H675 v-5" fill="none" stroke="#8a8880"/>
+<text x="610" y="141" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">u<tspan dy="4" font-size="10" font-style="normal">2</tspan></text>
+<text x="24" y="198" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14" font-weight="600">.steps = 5</text>
+<text x="24" y="218" fill="#5f5e5a">Checked at the squares</text>
+<text x="24" y="235" fill="#5f5e5a">too. Here the path goes</text>
+<text x="24" y="252" fill="#5f5e5a">around the obstacle.</text>
+<circle cx="470" cy="240" r="17" fill="#d3d1c7" stroke="#5f5e5a" stroke-width="1"/>
+<path d="M260 230 Q330 220 400 216 Q470 184 540 216 Q610 220 680 230" fill="none" stroke="#5f5e5a" stroke-width="1.5"/>
+<rect x="284.0" y="222.2" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="312.0" y="219.0" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="340.0" y="216.2" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="368.0" y="213.8" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="424.0" y="201.8" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="452.0" y="196.6" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="480.0" y="196.6" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="508.0" y="201.8" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="564.0" y="213.8" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="592.0" y="216.2" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="620.0" y="219.0" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<rect x="648.0" y="222.2" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/>
+<circle cx="260" cy="230" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="260" y="214" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">0</tspan></text>
+<circle cx="400" cy="216" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="400" y="200" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">1</tspan></text>
+<circle cx="540" cy="216" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="540" y="200" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">2</tspan></text>
+<circle cx="680" cy="230" r="8" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/>
+<text x="680" y="214" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">x<tspan dy="4" font-size="10" font-style="normal">3</tspan></text>
+<path d="M265 271 v5 H395 v-5" fill="none" stroke="#8a8880"/>
+<text x="330" y="293" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">u<tspan dy="4" font-size="10" font-style="normal">0</tspan></text>
+<path d="M405 271 v5 H535 v-5" fill="none" stroke="#8a8880"/>
+<text x="470" y="293" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">u<tspan dy="4" font-size="10" font-style="normal">1</tspan></text>
+<path d="M545 271 v5 H675 v-5" fill="none" stroke="#8a8880"/>
+<text x="610" y="293" text-anchor="middle" font-size="14" font-style="italic" fill="#3c3489">u<tspan dy="4" font-size="10" font-style="normal">2</tspan></text>
+<path d="M24 318 H696" stroke="#d1d9e0"/>
+<circle cx="32" cy="343" r="7" fill="#eeedfe" stroke="#534ab7" stroke-width="1.5"/><text x="46" y="347.5">Variable of the solver</text>
+<rect x="212" y="339" width="8" height="8" fill="#d5f0e6" stroke="#0f6e56" stroke-width="1.5"/><text x="228" y="347.5">Computed. Costs and constraints count here too</text>
+<circle cx="556" cy="343" r="7" fill="#d3d1c7" stroke="#5f5e5a" stroke-width="1"/><text x="570" y="347.5">Obstacle</text>
+</svg>
