@@ -2,10 +2,17 @@
 
 ```{include} ../README.md
 :start-after: "# slop"
-:end-before: "## Examples"
+:end-before: "## One problem, three algorithms"
 ```
 
 [Build slop and run your first example](getting_started.md)
+
+## One problem, three algorithms
+
+```{include} ../README.md
+:start-after: "## One problem, three algorithms"
+:end-before: "## Examples"
+```
 
 ## Motion gallery
 

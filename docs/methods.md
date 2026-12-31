@@ -20,6 +20,34 @@ The same settings in C++ start with `auto config = slop::presets::InteriorPoint(
 See the [preset declarations](../slop/solver/presets.h) and
 [configuration fields](../slop/solver/config.h).
 
+## Comparing presets in C++
+
+The [swing-up example](../examples/swing_up.cc) defines a function
+`Solve` that constructs the same pendulum model and initial guess on each
+call. Replace its `main` with the following to compare two algorithms at
+a tighter feasibility tolerance.
+
+```cpp
+int main() {
+  slop::Tolerances tolerances;
+  tolerances.primal = 1e-7;
+
+  auto ip = slop::presets::InteriorPoint();
+  auto sqp = slop::presets::FilterSqp();
+  ip.tolerances = sqp.tolerances = tolerances;
+  ip.max_iterations = sqp.max_iterations = 100;
+
+  const bool ip_ok = Solve(ip);
+  const bool sqp_ok = Solve(sqp);
+  return ip_ok && sqp_ok ? 0 : 1;
+}
+```
+
+Both runs test feasibility in the original units and use the same dual and
+complementarity thresholds. To compare their cost per iteration, inspect
+`result.stats.seconds` inside `Solve`. It separates time spent evaluating
+the model, solving linear systems and solving quadratic programs.
+
 ## Presets
 
 | Preset | When to use it | How it computes a step |

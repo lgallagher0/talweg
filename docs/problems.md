@@ -179,9 +179,51 @@ The [cart controller](../examples/python/mpc.py) constructs a transition with
 `Integrate` and repeats the same stage 20 times. Use different stages when
 the dynamics, cost or number of controls changes over time.
 
-For expensive calculations shared by several terms, see the shared values
-interface in [`StageBuilder`](../slop/problem/stage_builder.h). Keep cached
-values local to the evaluation point.
+### Specializing a stage
+
+Consider a robot arm with a tracking cost and a clearance constraint. Both
+need the position of the end effector. Computing forward kinematics twice
+at each knot adds work to every iteration.
+
+Register a copyable object with `StageBuilder::Share`. Its
+`Compute(const slop::StagePoint&)` method updates the kinematics for the
+current point. Pass the returned `Shared<T>` handle to both terms.
+
+```cpp
+auto kinematics = stage.Share(ForwardKinematics());
+auto hand = std::make_shared<HandError>(kinematics, target);
+stage.AddResidual("tracking", hand, slop::LeastSquares{.weight = 10.0});
+stage.AddConstraint("clearance", hand, {.lower = 0.02});
+```
+
+Here `HandError` measures displacement from a reference point, so the
+constraint places a lower bound on each displacement component. See the
+[arm example](../slop/solver/doc_examples_test.cc) for the definitions.
+Inside `Evaluate`, the term reads `kinematics_(shared).hand`. Each stage
+has its own copy of the cached data. For continuous dynamics use
+`Phase::Share` to share work at intermediate evaluation points as well.
+
+For second-order methods the solver needs the Hessian of the dynamics
+weighted by the current multipliers. With stage variables
+$x_k,u_k,p$ collected in $v$ and dynamics multipliers $\lambda$, the
+contribution is
+
+```math
+ \nabla_v^2 (\lambda^\top F_k(v))
+   = \sum_i \lambda_i\,\nabla_v^2 F_{k,i}(v).
+```
+
+A custom [`StageTerm`](../slop/problem/terms.h) can compute this weighted
+sum directly. Override `has_hessian()` to return true and add the lower
+triangle in `AddHessian`. For a complete custom stage, implement
+[`Stage::LagrangianHessian`](../slop/problem/stage.h) to combine the cost,
+dynamics and constraint contributions. An empty multiplier vector means
+the solver does not need that contribution.
+
+Use `Stage::NewPoint` to update a custom cache and `Stage::StepAccepted`
+to record accepted changes. To investigate rejected trials or inspect
+a quadratic subproblem, attach an [observer](methods.md#observers) to the
+solver. Its callbacks work across presets.
 
 ### Initial guesses and rotations
 

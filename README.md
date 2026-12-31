@@ -2,37 +2,39 @@
 
 **Shared Library for Optimization Problems**
 
-slop is a C++20 library with Python bindings for developing and using
-nonlinear optimization algorithms, with particular support for optimal control.
+slop is a composable nonlinear optimization library built for optimal control.
+The goal is to combine the flexibility of [Uno](https://github.com/cvanaret/Uno)
+with the speed and robustness of a specialized optimal control solver.
 
 ## Why slop?
 
-You can experiment with an optimization algorithm and still use a linear
-solver specialized for optimal control. For example, switching from differential
-dynamic programming (DDP) to iterative LQR changes how the algorithm approximates
-curvature. The dynamics, constraint handling and Riccati solver stay the same.
+**Compose algorithms.** Choose how to approximate curvature, enforce
+constraints and decide whether to accept a step. Start with a preset and
+change one decision at a time. You can also
+[compare interior point and SQP](docs/methods.md#comparing-presets-in-c)
+on the same model with the same convergence tests.
 
-```cpp
-auto config = slop::presets::Ddp();
-config.curvature = slop::GaussNewton{};  // iterative LQR
-```
+**Exploit the structure of optimal control.** slop keeps the stages of a
+trajectory explicit. That lets different algorithms use Riccati recursion
+to solve the linear systems that arise at each iteration. You can supply
+exact second derivatives of the dynamics and share expensive calculations,
+such as forward kinematics, across costs and constraints at each knot.
 
-Like [Uno](https://github.com/cvanaret/Uno), slop lets you compose an algorithm
-from interchangeable parts. Its support for optimal control draws on
-[FATROP](https://github.com/meco-group/fatrop), [acados](https://acados.org/)
-and [Aligator](https://github.com/Simple-Robotics/aligator).
+**Start with tuned defaults.** We use a [benchmark suite](docs/benchmarks.md)
+spanning nonlinear programs, least squares and optimal control to tune
+the presets. We check solutions independently and compare running times
+on problems where the solvers reach the same objective.
 
-Each green box represents a choice in the solver configuration. For example,
-`FilterSqp` and `FunnelSqp` compute the same kind of step but use different
-rules to accept or reject it.
+slop is written in C++20 and has Python bindings. Both expose the same
+solver settings and diagnostics.
 
-![Solver components, with step computation, application and acceptance arranged from left to right](docs/pictures/parts.svg)
+[Mathematical formulations](site/overview.md) · [Modeling guide](docs/problems.md) · [Solver options](docs/methods.md)
 
 ## One problem, three algorithms
 
-The [swing-up example](examples/swing_up.cc) finds the torques that swing
-a pendulum upright and bring it to rest. Each call uses the same dynamics, torque limits and
-initial guess.
+The [swing-up example](examples/swing_up.cc) finds the torques that bring a
+pendulum upright in four seconds. The model, starting point and convergence
+tests stay the same across all three runs.
 
 ```cpp
 Solve(slop::presets::InteriorPoint());
@@ -40,14 +42,43 @@ Solve(slop::presets::ProximalAl());
 Solve(slop::presets::FilterSqp());
 ```
 
-The model preserves the order of the stages and the equations connecting
-them. An interior-point method can use Riccati recursion to solve its linear
-systems, just as a control-specific method like DDP can. For a fixed number
-of states and controls per stage, the cost of this recursion grows linearly
-with the horizon.
+On the 80-interval grid, all three reached the same cost to four decimal
+places (12.6009). In one run, interior point took 21 iterations, proximal
+augmented Lagrangian took 70 and SQP took 12. Each SQP iteration includes a
+quadratic program. To compare running times, use `result.stats.seconds.total()`.
+An [observer](examples/observer.cc) can record progress at each iteration.
 
-See [the solver guide](docs/methods.md) for other presets and
-[the benchmarks](docs/benchmarks.md) for comparisons with IPOPT.
+## Composing an algorithm
+
+A preset selects the components shown in green. You can replace one at a
+time. For example, `FilterSqp` and `FunnelSqp` differ only in how they decide
+whether to accept a trial step.
+
+![Solver components, with step computation, application and acceptance arranged from left to right](docs/pictures/parts.svg)
+
+Differential dynamic programming (DDP) uses a nonlinear rollout and a
+Riccati recursion. To try iterative LQR, keep both and change the curvature
+approximation.
+
+```cpp
+auto config = slop::presets::Ddp();
+config.curvature = slop::GaussNewton{};
+```
+
+The optimal control algorithms draw on [FATROP](https://github.com/meco-group/fatrop),
+[acados](https://docs.acados.org/) and
+[Aligator](https://github.com/Simple-Robotics/aligator).
+
+## C++ and CasADi
+
+[CasADi](https://web.casadi.org/docs/) is a convenient way to define a model
+in Python, differentiate it and try different solvers. The
+[Python examples](examples/python) pass CasADi functions directly to slop.
+In C++, you can [specialize a stage](docs/problems.md#specializing-a-stage)
+with custom derivative routines and caches. For continuous models,
+choose how often to update the controls independently of how often to
+integrate the dynamics. Use [callbacks](docs/methods.md#observers) to
+inspect trial steps and subproblems across algorithms.
 
 ## Examples
 

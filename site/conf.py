@@ -22,7 +22,7 @@ copyright = '2026, Liam Gallagher'  # pylint: disable=redefined-builtin
 extensions = ['myst_parser', 'sphinx_design']
 guide = ['problems', 'methods', 'benchmarks', 'internals']
 include_patterns = ['*.md', *(f'guide/{name}.md' for name in guide)]
-myst_enable_extensions = ['colon_fence']
+myst_enable_extensions = ['colon_fence', 'dollarmath']
 myst_fence_as_directive = ['math']
 myst_heading_anchors = 3
 highlight_language = 'none'
@@ -47,6 +47,8 @@ def relink(text, folder):
       logging.getLogger(__name__).warning('%s: no file %s', folder or '.', path)
     if target == 'README.md':
       page = README_PAGES.get(anchor, '/overview.md')
+    elif target == 'site/overview.md':
+      page = '/overview.md'
     elif target in [f'docs/{name}.md' for name in guide] or target.startswith(
         'docs/pictures/'):
       page = '/guide' + target.removeprefix('docs')
