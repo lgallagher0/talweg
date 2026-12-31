@@ -58,8 +58,8 @@ struct Grid {
 // each. What holds at the end belongs in a last stage, from a StageBuilder.
 //
 // Terms are those of a StageBuilder, with derivatives with respect to the state
-// they are given, inside an interval or not. The state has to be a plain
-// vector. As there, mistakes are reported by the stages' Validate().
+// they are given, inside an interval or not. On a manifold, rates are tangent
+// vectors at those states. The stages report errors through Validate().
 class Phase {
  public:
   using Term = std::shared_ptr<const StageTerm>;

@@ -9,6 +9,7 @@
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "slop/problem/coordinates.h"
+#include "slop/problem/interval.h"
 
 namespace slop {
 namespace {
@@ -271,7 +272,7 @@ StageBuilder::StageBuilder(std::shared_ptr<const Manifold> state,
 void StageBuilder::SetDynamics(Term dynamics,
                                std::shared_ptr<const Manifold> next_state) {
   has_dynamics_ = true;
-  dynamics_ = std::move(dynamics);
+  dynamics_ = Interval::Bind(std::move(dynamics), state_);
   next_state_ = next_state == nullptr ? state_ : std::move(next_state);
 }
 

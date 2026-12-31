@@ -30,6 +30,14 @@ class Manifold {
                                    const ConstVectorRef& to, MatrixRef d_from,
                                    MatrixRef d_to) const = 0;
 
+  // Derivatives of D_to Difference(from, to) * velocity with respect to
+  // steps at each point, keeping velocity fixed. Used for continuous-time
+  // integration. The default uses centered differences.
+  virtual void DifferenceRateJacobians(const ConstVectorRef& from,
+                                       const ConstVectorRef& to,
+                                       const ConstVectorRef& velocity,
+                                       MatrixRef d_from, MatrixRef d_to) const;
+
   // Returns the step coordinate that moves only this point coordinate, one for
   // one. Returns nullopt if there is none, so the coordinate has no bounds.
   virtual std::optional<Index> FlatCoordinate(Index) const {

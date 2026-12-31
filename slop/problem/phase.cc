@@ -58,12 +58,12 @@ class PhaseStage final : public Stage {
         status_(std::move(status)),
         interval_(std::move(interval)),
         terms_(std::move(terms)),
-        nx_(structure_.state->point_size()),
+        nx_(structure_.state->tangent_size()),
         n_(nx_ + structure_.num_controls + structure_.num_parameters) {
     if (!status_.ok()) return;
     const Index num_points = interval_.num_evaluations() + 1;
     memory_ = Eigen::VectorXd::Zero(Interval::Pass::Size(interval_, n_, true));
-    shared_state_.setConstant(nx_, num_points, kNan);
+    shared_state_.setConstant(structure_.state->point_size(), num_points, kNan);
     for (Index e = 0; e < num_points; ++e) shared_.push_back(Copy(shared));
   }
   PhaseStage(const PhaseStage& other)
@@ -199,7 +199,8 @@ class PhaseStage final : public Stage {
     const StagePoint inside = Inside(at, pass, c.point);
     by_arguments.setZero();
     MatrixRef ref = Ref(by_arguments);
-    c.term->Evaluate(inside, SharedAt(c.point, inside), values, &ref);
+    EvaluateTangent(*structure_.state, *c.term, inside,
+                    SharedAt(c.point, inside), values, ref);
     if (c.point == 0) {
       by_z = by_arguments;
       return;
@@ -226,7 +227,8 @@ class PhaseStage final : public Stage {
       Differentiate(c, at, pass, values, Matrix(memory.data(), m, n_), out);
       if (c.factor != Counted::kOne) out *= factor.value;
       if (factor.first != 0.0) {
-        out.col(interval_.length().Column(at)) += factor.first * values;
+        out.col(interval_.length().Column(at) + nx_ - at.x.size()) +=
+            factor.first * values;
       }
     }
     if (c.factor != Counted::kOne) values *= factor.value;
@@ -256,7 +258,7 @@ class PhaseStage final : public Stage {
         : stage_(stage),
           at_(at),
           hessian_(hessian),
-          pass_(stage.Pass(at, stage.interval_.rate().has_hessian())),
+          pass_(stage.Pass(at, stage.interval_.has_hessian())),
           memory_(stage.nx_ * (stage.interval_.num_evaluations() + 1)),
           gradients_(memory_.data(), stage.nx_,
                      stage.interval_.num_evaluations() + 1) {
@@ -273,7 +275,7 @@ class PhaseStage final : public Stage {
     }
 
     void Add(const Counted& c, const ConstVectorRef& weights) {
-      if (!stage_.interval_.rate().has_hessian() || !c.term->has_hessian() ||
+      if (!stage_.interval_.has_hessian() || !c.term->has_hessian() ||
           (weights.array() == 0.0).all())
         return;
       const Index m = weights.size(), n = stage_.n_, nx = stage_.nx_;
@@ -323,7 +325,7 @@ class PhaseStage final : public Stage {
       Vector end(memory.data(), stage_.nx_);
       end.setZero();
       if (weights.size() > 0) end = weights;
-      if (!stage_.interval_.rate().has_hessian() ||
+      if (!stage_.interval_.has_hessian() ||
           (end.isZero(0.0) && gradients_.isZero(0.0))) {
         return;
       }
@@ -365,11 +367,11 @@ class PhaseStage final : public Stage {
 // inside.
 class Shape final : public StageTerm {
  public:
-  Shape(Term term, const StageTerm& rate, Index copies)
+  Shape(Term term, const Interval& interval, Index copies)
       : term_(std::move(term)),
         copies_(copies),
-        has_jacobian_(term_->has_jacobian() && rate.has_jacobian()),
-        has_hessian_(term_->has_hessian() && rate.has_hessian()) {}
+        has_jacobian_(term_->has_jacobian() && interval.rate().has_jacobian()),
+        has_hessian_(term_->has_hessian() && interval.has_hessian()) {}
   Index size() const override { return copies_ * term_->size(); }
   bool has_jacobian() const override { return has_jacobian_; }
   bool has_hessian() const override { return has_hessian_; }
@@ -391,6 +393,7 @@ class Entries final : public StageTerm {
  public:
   explicit Entries(std::vector<Index> entries) : entries_(std::move(entries)) {}
   Index size() const override { return static_cast<Index>(entries_.size()); }
+  bool uses_coordinates() const override { return true; }
   bool has_hessian() const override { return true; }  // Zero.
   void Evaluate(const StagePoint& at, const SharedValues&, VectorRef values,
                 MatrixRef* jacobian) const override {
@@ -491,6 +494,7 @@ std::unique_ptr<Stage> Phase::Build(const Grid& grid, double share) const {
     rate = std::make_shared<Entries>(std::vector<Index>());
   }
   Interval interval(rate, h, grid.scheme, grid.steps, is_acceleration_);
+  interval.SetState(state_);
   shape.SetDynamics(
       is_acceleration_ ? IntegrateAcceleration(rate, h, grid.scheme, grid.steps)
                        : Integrate(rate, h, grid.scheme, grid.steps));
@@ -527,7 +531,7 @@ std::unique_ptr<Stage> Phase::Build(const Grid& grid, double share) const {
       shape.AddCost(name, Term());
       continue;
     }
-    shape.AddCost(name, std::make_shared<Shape>(cost, *rate, 1));
+    shape.AddCost(name, std::make_shared<Shape>(cost, interval, 1));
     for_each_weight([&](Index point, double weight) {
       terms.costs.push_back({cost, point, weight, Counted::kLength});
     });
@@ -550,7 +554,8 @@ std::unique_ptr<Stage> Phase::Build(const Grid& grid, double share) const {
           },
           loss);
       shape.AddResidual(residual.name,
-                        std::make_shared<Shape>(residual.term, *rate, 1), loss);
+                        std::make_shared<Shape>(residual.term, interval, 1),
+                        loss);
       terms.residuals.push_back(
           {residual.term, point, 1.0,
            h.is_variable() ? Counted::kRootOfLength : Counted::kOne});
@@ -566,7 +571,8 @@ std::unique_ptr<Stage> Phase::Build(const Grid& grid, double share) const {
       fail("Constraint ", c.name, ": bounds must be one number or have size ",
            size);
     }
-    shape.AddConstraint(c.name, std::make_shared<Shape>(c.term, *rate, points),
+    shape.AddConstraint(c.name,
+                        std::make_shared<Shape>(c.term, interval, points),
                         {Repeat(c.bounds.lower, size, points),
                          Repeat(c.bounds.upper, size, points)},
                         c.soft);
@@ -591,7 +597,7 @@ std::unique_ptr<Stage> Phase::Build(const Grid& grid, double share) const {
       const Term term = std::make_shared<Entries>(entries);
       const Eigen::VectorXd low = lower(entries), high = upper(entries);
       shape.AddConstraint("state bounds",
-                          std::make_shared<Shape>(term, *rate, points - 1),
+                          std::make_shared<Shape>(term, interval, points - 1),
                           {Repeat(low, low.size(), points - 1),
                            Repeat(high, high.size(), points - 1)});
       for (int i = 1; i < points; ++i) {

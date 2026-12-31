@@ -90,6 +90,14 @@ TEST(ManifoldTest, DifferenceJacobians) {
     robot->Integrate(from, d, to);
     Eigen::MatrixXd d_from(6, 6), d_to(6, 6);
     robot->DifferenceJacobians(from, to, d_from, d_to);
+    const Eigen::VectorXd velocity = Eigen::VectorXd::LinSpaced(6, -1, 2);
+    Eigen::MatrixXd a(6, 6), b(6, 6), numeric_a(6, 6), numeric_b(6, 6);
+    robot->DifferenceRateJacobians(from, to, velocity, a, b);
+    Minimal(robot).DifferenceRateJacobians(from, to, velocity, numeric_a,
+                                           numeric_b);
+    EXPECT_LT((a - numeric_a).norm(), 1e-8);
+    EXPECT_LT((b - numeric_b).norm(), 1e-8);
+
     const double h = 1e-6;
     for (Index j = 0; j < 6; ++j) {
       const Eigen::VectorXd e = h * Eigen::VectorXd::Unit(6, j);

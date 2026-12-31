@@ -23,9 +23,13 @@ class StepTerm final : public StageTerm {
  public:
   explicit StepTerm(Interval interval) : interval_(std::move(interval)) {}
 
-  Index size() const override { return interval_.state_size(); }
+  StepTerm(const StepTerm& term, std::shared_ptr<const Manifold> state)
+      : interval_(term.interval_) {
+    interval_.SetState(state);
+  }
+  Index size() const override { return interval_.point_size(); }
   bool has_jacobian() const override { return interval_.rate().has_jacobian(); }
-  bool has_hessian() const override { return interval_.rate().has_hessian(); }
+  bool has_hessian() const override { return interval_.has_hessian(); }
   absl::Status Validate(const StageStructure& stage) const override {
     return interval_.Validate(stage);
   }
@@ -61,7 +65,8 @@ class StepTerm final : public StageTerm {
  private:
   struct Memory {
     Memory(const Interval& interval, const StagePoint& at, bool differentiate)
-        : Memory(interval, at.x.size() + at.u.size() + at.parameters.size(),
+        : Memory(interval,
+                 interval.state_size() + at.u.size() + at.parameters.size(),
                  differentiate) {}
     Memory(const Interval& interval, Index n, bool differentiate)
         : scratch(Interval::Pass::Size(interval, n, differentiate)),
@@ -149,6 +154,17 @@ class RunningCostTerm final : public StageTerm {
 };
 
 }  // namespace
+
+std::shared_ptr<const StageTerm> Interval::Bind(
+    std::shared_ptr<const StageTerm> term,
+    std::shared_ptr<const Manifold> state) {
+  if (state && !state->is_euclidean()) {
+    if (const auto* step = dynamic_cast<const StepTerm*>(term.get())) {
+      return std::make_shared<StepTerm>(*step, state);
+    }
+  }
+  return term;
+}
 
 absl::Status StepLength::Validate(const StageStructure& stage) const {
   if (!is_variable()) return absl::OkStatus();

@@ -35,18 +35,6 @@ constexpr double kNewtonTolerance = 1e-9;
 // Relative to the largest state, whose roundoff can reach the others.
 constexpr double kNewtonRoundoff = 1e-14;
 
-// Eigen's own solve() allocates for the permutation.
-template <typename Out>
-void Solve(const Eigen::PartialPivLU<Eigen::MatrixXd>& factors,
-           const Out& right, Out& solution) {
-  const auto& order = factors.permutationP().indices();
-  for (Index i = 0; i < right.rows(); ++i) {
-    solution.row(order[i]) = right.row(i);
-  }
-  const auto& lu = factors.matrixLU();
-  lu.triangularView<Eigen::UnitLower>().solveInPlace(solution);
-  lu.triangularView<Eigen::Upper>().solveInPlace(solution);
-}
 }  // namespace
 
 const Interval::Tableau Interval::kEuler = {1, {}, {1.0}, 1.0};
@@ -72,6 +60,9 @@ Index Interval::Pass::Size(const Interval& interval, Index num_steps,
   const Index block = with_derivatives ? (2 + 2 * num_steps) * nx +
                                              interval.rate_->size() * num_steps
                                        : 2 * nx;
+  if (interval.state_)
+    return (interval.point_size() + (with_derivatives ? nx * num_steps : 0)) *
+           (interval.num_evaluations() + 1);
   return block * (interval.num_evaluations() + 1);
 }
 
@@ -79,23 +70,45 @@ Interval::Pass::Pass(const Interval& interval, Index num_steps,
                      bool with_derivatives, double* memory)
     : nx(interval.state_size()),
       n(num_steps),
+      points_(interval.point_size()),
+      point_offset_(interval.state_ ? points_ : 2 * nx),
       m_(interval.rate_->size()),
       block_(Size(interval, num_steps, with_derivatives) /
              (interval.num_evaluations() + 1)),
       memory_(memory) {}
 
 absl::Status Interval::Validate(const StageStructure& stage) const {
-  if (!stage.state->is_euclidean() ||
-      (stage.next_state != nullptr && !stage.next_state->is_euclidean())) {
+  if (stage.next_state &&
+      (stage.next_state->is_euclidean() != stage.state->is_euclidean() ||
+       stage.next_state->tangent_size() != stage.state->tangent_size())) {
     return absl::InvalidArgumentError(
-        "only states that are plain vectors can be integrated; for others, "
-        "write the step itself");
+        "integration requires matching state manifolds");
   }
-  if (stage.state->point_size() != state_size()) {
+  if (state_ && state_size() == 0) {
+    return absl::InvalidArgumentError(
+        "integration needs a nonempty tangent space");
+  }
+  if (stage.state->tangent_size() != state_size()) {
     return absl::InvalidArgumentError(absl::StrCat(
         is_acceleration_ ? "the acceleration has size " : "the rate has size ",
         rate_->size(), ", which does not fit a state of size ",
-        stage.state->point_size()));
+        stage.state->tangent_size()));
+  }
+  if (state_ && stage.next_state &&
+      stage.next_state->point_size() == point_size()) {
+    for (Index i = 0; i < point_size(); ++i) {
+      if (state_->FlatCoordinate(i) != stage.next_state->FlatCoordinate(i))
+        return absl::InvalidArgumentError(
+            "integration requires matching state coordinates");
+    }
+  }
+  if (state_ && is_acceleration_) {
+    const Index m = rate_->size();
+    for (Index i = 0; i < m; ++i) {
+      if (state_->FlatCoordinate(point_size() - m + i) != m + i)
+        return absl::InvalidArgumentError(
+            "acceleration requires a Euclidean velocity block");
+    }
   }
   if (steps_ < 1) {
     return absl::InvalidArgumentError(
@@ -150,6 +163,7 @@ void Interval::ChainRate(Index e, const Pass& pass) const {
 
 void Interval::Run(const StagePoint& at, SharedAt shared, bool points_are_known,
                    bool differentiate, const Pass& pass) const {
+  if (state_) return RunManifold(at, shared, differentiate, pass);
   const double h = StepSize(at);
   const double dh = h_.factor() / steps_;
   const Index column = h_.is_variable() ? h_.Column(at) : -1;
@@ -277,7 +291,7 @@ bool Interval::SolveStep(const StagePoint& at, SharedAt shared, Index first,
       }
     }
     FactorNewton(h, first, pass, factors[0]);
-    Solve(factors[0], residual, change);
+    SolveIntervalSystem(factors[0], residual, change);
     if (!change.allFinite()) return false;
     double largest = 0.0;
     for (Index i = 0; i < kPoints; ++i) {
@@ -326,7 +340,7 @@ void Interval::DifferentiateStep(const StagePoint& at, Index first,
       }
     }
   }
-  Solve(factors[0], right, solution);
+  SolveIntervalSystem(factors[0], right, solution);
   for (Index i = 0; i < kPoints; ++i) {
     pass.PointJacobian(first + 1 + i) = solution.middleRows(i * nx, nx);
     ChainRate(first + 1 + i, pass);
