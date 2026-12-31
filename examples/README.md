@@ -18,6 +18,7 @@ Replace `nlp` with another example name to run it.
 | `robust_fit` | The effect of a Huber loss on two outliers | [C++](robust_fit.cc) · [Python](python/robust_fit.py) |
 | `pendulum` | A terminal angle and speed enforced after four seconds | [C++](pendulum.cc) · [Python](python/pendulum.py) |
 | `continuous_time` | How the integration scheme and control grid affect a motion | [C++](continuous_time.cc) · [Python](python/continuous_time.py) |
+| `box_ddp` | A lane change with hard yaw rate and acceleration limits, with and without AL comfort constraints | [C++](box_ddp.cc) · [Models](box_problems.h) |
 | `mpc` | Replanning from a measured state while reusing the previous trajectory | [C++](mpc.cc) · [Python](python/mpc.py) |
 | `mhe` | Estimating a drifting bias with a free start and an arrival cost | [C++](mhe.cc) · [Python](python/mhe.py) |
 | `swing_up` | Three solvers applied to the same control problem | [C++](swing_up.cc) |

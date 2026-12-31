@@ -6,6 +6,7 @@
 #include <memory>
 #include <variant>
 
+#include "slop/algorithms/ddp/box.h"
 #include "slop/solver/newton.h"
 
 namespace slop {
@@ -28,6 +29,7 @@ class KktStepSolver final : public StepSolver {
       damping_floor_ = lm->floor;
     }
     const ProblemInfo& info = evaluator.info();
+    if (UsesBoxControls(config)) box_ = std::make_unique<BoxSweep>(info);
     system_.jacobian = &evaluator.derivatives().jacobian;
     system_.Reset();
     base_diagonal_.setZero(info.num_steps);
@@ -158,13 +160,24 @@ class KktStepSolver final : public StepSolver {
       {
         const TimeLedger::Scope scope(state.ledger,
                                       TimeCategory::kLinearAlgebra);
-        status = state.kkt_solver->Factor(system_).status;
+        if (box_) {
+          ++state.stats->factorizations;
+          status =
+              box_->Solve(system_, rhs_, state.current.iterate.x, solution_)
+                  ? FactorStatus::kOk
+                  : FactorStatus::kWrongInertia;
+        } else
+          status = state.kkt_solver->Factor(system_).status;
         system_.same_rows = true;
       }
       if (status == FactorStatus::kFailed) return StepStatus::kFailed;
       const bool can_regularize =
           has_exact_rows_ && system_.dual_regularization == 0.0;
       if (status == FactorStatus::kOk) {
+        if (box_) {
+          ++state.stats->linear_solves;
+          break;
+        }
         Solve(state, rhs_, solution_, &products_);
         if (solution_.allFinite()) break;
         status = FactorStatus::kSingular;
@@ -235,12 +248,14 @@ class KktStepSolver final : public StepSolver {
     step->lambda = solution.tail(system_.num_rows());
     state.formulation->CompleteStep(state.current.iterate, values,
                                     state.evaluator->derivatives(), view_, step,
-                                    &products);
+                                    box_ ? nullptr : &products);
     step->at_radius = false;
     step->shift = shift_;
-    step->kkt_solver = state.kkt_solver;
+    step->box_gains = box_ ? &box_->gains() : nullptr;
+    step->kkt_solver = box_ ? nullptr : state.kkt_solver;
   }
 
+  std::unique_ptr<BoxSweep> box_;
   Shift shift_options_;
   bool may_shift_ = false;
   double damping_floor_ = 0.0;

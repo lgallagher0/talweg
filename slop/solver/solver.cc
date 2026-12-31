@@ -287,6 +287,12 @@ void Solver::Impl::BuildFormulation() {
         MakeBarrierHandler(*barrier, config.tolerances, info, treatments));
   }
   bool penalty = PenalizesBounds(config, info);
+  if (UsesBoxControls(config)) {
+    penalty = false;
+    for (const auto& s : info.ocp->stages)
+      for (Index j = s.x; j < s.u; ++j)
+        penalty |= info.has_lower(j) || info.has_upper(j);
+  }
   for (const RowTreatment& row : treatments) {
     penalty |= row.method == RowMethod::kAugmentedLagrangian;
   }
@@ -371,6 +377,14 @@ bool Solver::Impl::Start(const Trajectory& guess) {
   it.x = guess.x;
   for (Index j = 0; j < info.num_steps; ++j) {
     if (info.fixed[j]) it.x[info.point_of_step[j]] = info.lower[j];
+  }
+  if (UsesBoxControls(config)) {
+    for (const auto& s : info.ocp->stages) {
+      for (Index j = s.u; j < s.u + s.nu; ++j) {
+        double& u = it.x[info.point_of_step[j]];
+        u = std::clamp(u, info.lower[j], info.upper[j]);
+      }
+    }
   }
   Scale();
 
@@ -754,9 +768,9 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
   }
   stats.evaluations = evaluator->counts();
   if (kkt_solver != nullptr) {
-    stats.factorizations =
+    stats.factorizations +=
         kkt_solver->num_factorizations() - state.first_factorization;
-    stats.linear_solves = kkt_solver->num_solves() - linear_solves;
+    stats.linear_solves += kkt_solver->num_solves() - linear_solves;
   }
   if (!failure.empty()) {
     result->message = failure;

@@ -18,8 +18,8 @@ namespace slop {
 // where gap_k = f_k(x_k, u_k) (-) x_{k+1} are the current dynamics rows. For
 // alpha -> 0 this is the linear step, so the merit function's slope and
 // StepModel hold for it too. Without gaps it is the rollout of iLQR and DDP,
-// and with them that of FDDP (Mastalli et al., 2020). `options` only decides
-// how the guess is treated.
+// and with them that of FDDP (Mastalli et al., 2020). With box_controls,
+// project the feedback command before evaluating each stage.
 //
 // Multipliers take the linear step. A state that is fixed by its bounds stays
 // where it is, and what the rollout misses becomes a gap.

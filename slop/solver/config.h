@@ -179,6 +179,9 @@ struct NonlinearRollout {
   // proportion to the step length, as FDDP does. Otherwise the guess's controls
   // are simulated first, and its states only matter if that diverges.
   bool close_gaps_gradually = false;
+  // Solve a box QP for hard control bounds at each backward stage.
+  // Other constraints still use the augmented Lagrangian.
+  bool box_controls = false;
   bool operator==(const NonlinearRollout&) const = default;
 };
 
@@ -365,6 +368,11 @@ struct SolverConfig {
 
   bool operator==(const SolverConfig&) const = default;
 };
+
+inline bool UsesBoxControls(const SolverConfig& config) {
+  const auto* rollout = std::get_if<NonlinearRollout>(&config.step);
+  return rollout != nullptr && rollout->box_controls;
+}
 
 // Lines of "field.setting: value". Round trips exactly.
 std::string ToText(const SolverConfig& config);

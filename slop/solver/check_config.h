@@ -40,7 +40,8 @@ absl::Status ToStatus(const std::vector<ConfigIssue>& issues);
 // -1 if every stage has it, and 0 for a general Nlp that lacks it.
 struct ProblemTraits {
   MatrixLayout layout;
-  bool is_ocp_problem = false;    // An OcpProblem, not only an OCP layout.
+  bool is_ocp_problem = false;  // An OcpProblem, not only an OCP layout.
+  bool box_compatible = false;
   bool has_constraints = false;   // Rows or bounds, but not dynamics.
   bool has_equalities = false;    // Neither dynamics nor initial rows.
   bool has_inequalities = false;  // Including bounds that are not equal.

@@ -138,6 +138,32 @@ let the rollout reduce these gaps over successive iterations.
 config.step = slop::NonlinearRollout{.close_gaps_gradually = true};
 ```
 
+### Hard actuator limits in DDP
+
+For componentwise limits set with `SetControlBounds`, try the experimental
+control-limited backward sweep. Start from the DDP preset.
+
+```cpp
+auto config = slop::presets::Ddp();
+config.step = slop::NonlinearRollout{.box_controls = true};
+```
+
+In Python, use `config.step = slop.NonlinearRollout(box_controls=True)`.
+The solver projects the initial controls and each rollout command, including
+feedback, before evaluating the dynamics. A valid iterate therefore respects
+the input limits even at an iteration limit. State bounds, path constraints
+and terminal targets still use the augmented Lagrangian and can be violated
+at an early exit. Check the status and residuals before using a plan.
+Project commands again if applying the returned gains to a different state.
+
+This prototype requires a fully specified initial state, Euclidean states,
+no shared decision parameters and no fixed state bounds. Use an AL equality
+row for a terminal target. Keep the preset's line search without corrections,
+exact dynamics and no restoration. The [lane change](../examples/box_ddp.cc)
+combines input limits with a speed-dependent lateral acceleration limit.
+Run `tools/tw time box_ddp 201` to compare against ordinary DDP on the same
+starts. The argument sets the number of timed solves per case and method.
+
 ### Step computation
 
 An equality-constrained step solves the Karush–Kuhn–Tucker (KKT) equations.

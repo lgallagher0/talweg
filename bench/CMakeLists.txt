@@ -134,3 +134,6 @@ if(CASADI_DIR AND EXISTS "${CASADI_DIR}/libuno${CMAKE_SHARED_LIBRARY_SUFFIX}")
 endif()
 
 bench_nlp_program(run_slop nlp/run_slop.cc bench_slop_config)
+
+add_executable(bench_box_ddp box_ddp.cc)
+target_link_libraries(bench_box_ddp PRIVATE slop slop_options)

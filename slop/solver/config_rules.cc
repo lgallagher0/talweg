@@ -136,6 +136,21 @@ void CheckNotSupported(const ConfigCheck& check) {
   const bool qp_or_lp = IsQpOrLp(config.subproblem);
 
   if (Is<NonlinearRollout>(config.step)) {
+    if (UsesBoxControls(config)) {
+      const auto* search = std::get_if<LineSearch>(&config.mechanism);
+      if (!problem.box_compatible ||
+          !IsAugmentedLagrangian(config.equalities) ||
+          !IsAugmentedLagrangian(config.inequalities) || search == nullptr ||
+          search->max_corrections != 0 ||
+          !Is<NoRelaxation>(config.relaxation)) {
+        check.NotSupported(
+            "step.box_controls",
+            "Box controls need Euclidean states, a given initial state, no "
+            "fixed "
+            "state bounds or parameters, AL for other constraints, and a line "
+            "search without corrections or relaxation");
+      }
+    }
     if (!Is<Exact>(config.dynamics)) {
       check.NotSupported("dynamics", "NonlinearRollout needs Exact dynamics");
     }

@@ -102,6 +102,7 @@ struct Step {
   bool at_radius = false;  // Stopped by the trust region.
   double shift = 0.0;      // Convexification used, for logs.
   // Whose last factorization gave the step, or null. Its gains() take time.
+  const FeedbackGains* box_gains = nullptr;
   const KktSolver* kkt_solver = nullptr;
 
   void Resize(const ProblemInfo& info);  // All zero.

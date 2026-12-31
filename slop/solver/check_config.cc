@@ -74,15 +74,22 @@ ProblemTraits GetTraits(const Nlp& problem) {
 
 ProblemTraits GetTraits(const OcpProblem& problem) {
   ProblemTraits traits;
-  traits.layout = problem.layout();
+  const auto layout = problem.layout();
+  traits.layout = layout;
   traits.is_ocp_problem = true;
-  traits.num_steps = OcpOffsets(problem.layout()).num_steps;
+  traits.box_compatible =
+      problem.num_parameters() == 0 && !layout.stages.empty() &&
+      layout.num_initial_rows == layout.stages.front().num_states;
+  traits.num_steps = OcpOffsets(layout).num_steps;
   traits.groups = kReservedGroups;
   const auto mark = [](Index k, bool missing, Index* first) {
     if (missing && *first < 0) *first = k;
   };
   for (Index k = 0; k < problem.num_stages(); ++k) {
     const StageStructure& s = problem.stage(k).structure();
+    traits.box_compatible &= s.state->is_euclidean() &&
+                             (s.x_lower.size() == 0 || s.x_upper.size() == 0 ||
+                              !(s.x_lower.array() == s.x_upper.array()).any());
     for (const ConstraintGroup& group : s.constraints) {
       traits.groups.push_back(group.name);
       for (Index i = 0; i < group.lower.size(); ++i) {
