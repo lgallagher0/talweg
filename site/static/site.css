@@ -17,7 +17,7 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
   grid-template-columns: 1.1fr 1.35fr .85fr;
 }
 #solver-explorer .algorithms { grid-template-columns: repeat(4, 1fr); }
-#solver-explorer button:last-child { grid-column: span 2; }
+#solver-explorer .algorithms button:last-child { grid-column: span 2; }
 #solver-explorer label { font-size: 13px; font-weight: 600; min-width: 0; }
 #solver-explorer input, #solver-explorer select, #solver-explorer button {
   font: inherit; font-size: 14px; padding: 9px 3px; cursor: pointer;
@@ -36,24 +36,39 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
 }
 #solver-explorer :is(#note, #dimensions, #availability, .key) { font-size: 14px; line-height: 1.45; }
 #solver-explorer :is(#availability, .key) { text-align: center; margin: 5px 0; }
-#solver-explorer #solver-wheel .override path { fill: #f5c15c; }
-#solver-explorer #solver-wheel .override text { fill: #342609; }
+#solver-explorer .proposal:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px;
+  background: var(--color-background-secondary); border-radius: 6px; font-size: 14px;
+}
+#solver-explorer #changes { flex: 1 1 240px; }
+#solver-explorer #changes ul { margin: 4px 0 0; padding-left: 20px; }
+#solver-explorer .proposal button { padding: 6px 10px; }
+#solver-explorer #apply { background: #096955; color: white; }
+#solver-explorer #solver-wheel .option { cursor: pointer; }
+#solver-explorer #solver-wheel .available path { fill: white; stroke: #99bdb3; }
+#solver-explorer #solver-wheel .available text { fill: #183d34; }
+#solver-explorer #solver-wheel .linked path { fill: #ffdfa0; }
+#solver-explorer #solver-wheel .linked text { fill: #563909; }
+#solver-explorer #solver-wheel .unavailable path { fill: #e3e6e7; }
+#solver-explorer #solver-wheel .unavailable text { fill: #626c72; }
+#solver-explorer #solver-wheel .unavailable { cursor: help; }
+#solver-explorer #solver-wheel .option:is(:hover, :focus-visible, .pending) path {
+  stroke: #2059aa; stroke-width: 3px;
+}
 #solver-explorer pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #solver-explorer .key span { display: inline-block; margin: 0 5px; font-size: 13px; }
 #solver-explorer .key span::before {
   content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px;
   border-radius: 2px; background: #096955;
 }
-#solver-explorer .key span:nth-child(2)::before { background: #f5c15c; }
-#solver-explorer .key span:nth-child(3)::before { background: #d8e3e0; }
-#solver-explorer .key span:nth-child(4)::before { background: transparent; outline: 1px dashed #96a7a2; }
+#solver-explorer .key span:nth-child(2)::before { background: white; outline: 1px solid #99bdb3; }
+#solver-explorer .key span:nth-child(3)::before { background: #ffdfa0; }
+#solver-explorer .key span:nth-child(4)::before { background: #e3e6e7; }
 #solver-explorer input { cursor: text; }
 #solver-wheel {
   display: block; margin: auto; width: 100%; max-width: 540px; height: auto;
   border-radius: 50%; background: white;
 }
-#solver-wheel .unavailable { opacity: .5; }
-#solver-wheel .unavailable path { stroke: #96a7a2; stroke-dasharray: 5 5; }
 @media (max-width: 520px) {
   #solver-explorer .model:not([hidden]) { grid-template-columns: 1fr 1fr; }
   #solver-explorer .model label:last-child {
@@ -63,3 +78,4 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
   #solver-explorer .solver-choice:not([hidden]) { grid-template-columns: 1fr; gap: 6px; }
   #solver-explorer input, #solver-explorer select, #solver-explorer button { font-size: 12px; }
 }
+#solver-explorer .solver-choice.fixed:not([hidden]) { grid-template-columns: 1fr; }

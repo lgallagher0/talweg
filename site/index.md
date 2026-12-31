@@ -17,8 +17,8 @@
 ## Composing an algorithm
 
 A solver step is one proposed change to the variables. In the pendulum
-example it updates the whole trajectory at once. Try switching from a
-staged problem to a dense one with the same number of variables.
+example it updates the whole trajectory at once. Pick a preset, then select
+a wedge. Try **DDP** with **LM damping**, then try **Trust region**.
 
 ```{raw} html
 <div id="solver-explorer">
@@ -53,7 +53,13 @@ staged problem to a dense one with the same number of variables.
     <div id="route"></div>
     <div id="availability"></div>
   </div>
-  <div class="key" hidden><span>Selected</span> <span>Override</span> <span>Other methods</span> <span>Unavailable for this layout</span></div>
+  <div class="key" hidden><span>Selected</span> <span>Available</span> <span>Needs other changes</span> <span>Unavailable</span></div>
+  <div class="proposal" hidden>
+    <div id="changes" aria-live="polite"></div>
+    <button type="button" id="apply" hidden>Apply changes</button>
+    <button type="button" id="cancel" hidden>Cancel</button>
+    <button type="button" id="reset">Reset preset</button>
+  </div>
 ```
 
 ```{raw} html
@@ -63,6 +69,8 @@ staged problem to a dense one with the same number of variables.
 ```{raw} html
   <pre hidden></pre>
   <p id="description"></p>
+  <small>Compatibility assumes equalities, inequalities and all requested derivatives.
+  Sparse examples omit Schur elimination. A valid configuration can still fail to converge.</small>
 </div>
 ```
 
