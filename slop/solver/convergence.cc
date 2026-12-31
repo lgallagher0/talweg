@@ -98,7 +98,9 @@ double RelativeError(const KktResiduals& r, const Tolerances& t) {
   Raise(r.dual / t.dual, &error);
   Raise(r.complementarity / t.complementarity, &error);
   Raise(r.dual * r.scale / std::max(t.dual, t.dual_cap), &error);
-  Raise(r.complementarity * r.scale / t.complementarity_cap, &error);
+  Raise(r.complementarity * r.scale /
+            std::max(t.complementarity, t.complementarity_cap),
+        &error);
   return error;
 }
 

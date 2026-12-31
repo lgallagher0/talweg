@@ -1,6 +1,4 @@
-// What the interior-point family plugs into the solver. Functions that are not
-// built yet return null, and CheckInteriorPointRules rejects configs that would
-// call them.
+// What the interior-point family plugs into the solver.
 
 #pragma once
 

@@ -107,7 +107,8 @@ either initializer, before `.memory` if present.
 request dynamics curvature by default on compatible control problems.
 `Slqp` uses it in the quadratic step after the linear program. `Slp` uses
 only first derivatives. `LevenbergMarquardt` defaults to Gauss–Newton and
-also accepts `ExactHessian`.
+also accepts `ExactHessian`. When the exact Hessian is indefinite,
+`ProximalAl` falls back to Gauss–Newton only if the guess has no multipliers.
 
 To measure the effect of the dynamics Hessian alone, keep the second
 derivatives of costs and constraints enabled.
@@ -144,6 +145,21 @@ The matrix layout determines which factorization can exploit its structure.
 For example, Riccati recursion uses the fact that the dynamics connect
 neighboring stages. SQP instead solves a subproblem with explicit linearized
 inequalities. Its active constraints can change during the subproblem.
+
+If `FilterSqp` struggles with contact constraints written as bounds on
+products, try PIQP for its subproblems. For models without stages, `kInterior`
+selects slop's own interior-point method. It is more reliable than PIQP at
+tight tolerances and slower so far.
+
+```cpp
+auto config = slop::presets::FilterSqp();
+config.subproblem = slop::QpSolver{.backend = slop::QpBackendType::kPiqp};
+```
+
+With `AugmentedLagrangian`, the penalty grows by the factor `growth` whenever
+the violation falls too slowly. If most iterations pass while it grows, set
+`initial_penalty` to 100 or 1000 before changing `growth`. A high initial
+penalty can lead to a different local solution.
 
 Call [`CheckConfig`](../slop/solver/check_config.h) in C++ to list incompatible
 settings for a validated problem. `Solver::Create` checks both the model and
@@ -214,7 +230,9 @@ last running stage and keeps the terminal stage. See
 
 Reuse the solver while dimensions, sparsity and bound types remain fixed.
 Use `SetLimits` to adjust the budget between solves. In C++, the overload
-`Solve(guess, &result)` reuses the previous result's storage.
+`Solve(guess, &result)` reuses the previous result's storage. The solver checks
+the time limit between evaluations and between factorizations, so a single one
+can overrun it.
 
 ## Observers
 

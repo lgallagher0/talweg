@@ -36,7 +36,6 @@ class Formulation {
 
   // Call this when the evaluator's scaling changed.
   void ScalingChanged(const SolverConfig& config);
-  void ConfigChanged(const SolverConfig& config);
 
   // The start of a solve. See ConstraintHandler. The first also puts fixed
   // variables at their value. The second includes UpdateSlacks.

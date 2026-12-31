@@ -12,8 +12,13 @@ namespace {
 // those of the objective.
 class EvaluatedHessian final : public HessianModel {
  public:
-  EvaluatedHessian(const ExactHessian& parts, const ProblemInfo& info)
-      : parts_(parts), weights_(Eigen::VectorXd::Zero(info.num_rows)) {}
+  // With `trusts_multipliers`, those of a warm start rule out Gauss-Newton as a
+  // fallback.
+  EvaluatedHessian(const ExactHessian& parts, const ProblemInfo& info,
+                   bool trusts_multipliers = false)
+      : parts_(parts),
+        trusts_multipliers_(trusts_multipliers),
+        weights_(Eigen::VectorXd::Zero(info.num_rows)) {}
 
   bool Evaluate(SolverState& state, HessianView* view) override {
     const Point& at = state.current;
@@ -30,6 +35,7 @@ class EvaluatedHessian final : public HessianModel {
     ExactHessian parts = parts_;
     parts.residuals = false;
     if (parts_.fall_back != HessianFallback::kShift &&
+        !(trusts_multipliers_ && state.has_multipliers) &&
         (state.formulation->objective_weight() == 0.0 ||
          state.evaluator->derivatives().gauss_newton_diagonal.maxCoeff() >
              0.0)) {
@@ -88,6 +94,7 @@ class EvaluatedHessian final : public HessianModel {
   }
 
   ExactHessian parts_;
+  bool trusts_multipliers_;
   bool fell_back_ = false;  // At the current point.
   Eigen::VectorXd weights_;
 };
@@ -105,7 +112,12 @@ class NoHessian final : public HessianModel {
 std::unique_ptr<HessianModel> MakeHessianModel(const SolverConfig& config,
                                                const Evaluator& evaluator) {
   if (const auto* exact = std::get_if<ExactHessian>(&config.curvature)) {
-    return std::make_unique<EvaluatedHessian>(*exact, evaluator.info());
+    return std::make_unique<EvaluatedHessian>(
+        *exact, evaluator.info(),
+        exact->fall_back == HessianFallback::kGaussNewton &&
+            (IsAugmentedLagrangian(config.equalities) ||
+             IsAugmentedLagrangian(config.dynamics) ||
+             IsAugmentedLagrangian(config.inequalities)));
   }
   if (std::holds_alternative<GaussNewton>(config.curvature)) {
     return std::make_unique<EvaluatedHessian>(

@@ -1,5 +1,5 @@
-// Whether every solver starts where it is told to. FATROP's runner once ignored
-// moved starts, and one start was then counted as eight.
+// Whether every solver starts where it is told to. If a runner ignored moved
+// starts, one start would count as eight.
 
 #include <cstdio>
 #include <cstdlib>

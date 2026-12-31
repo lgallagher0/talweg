@@ -26,6 +26,9 @@ struct GaussNewton {
 enum class HessianFallback {
   kShift,  // Nothing else.
   // As GaussNewton, if the objective has residuals or restoration dropped it.
+  // An augmented Lagrangian that starts with multipliers shifts instead: they
+  // are close to right, and GaussNewton would leave out the curvature that they
+  // weight. Its long steps can then lead to a worse solution.
   kGaussNewton,
   // The same. Without residuals, removes the negative curvature of every stage
   // of an OCP layout, once the smallest shift was not enough.
@@ -38,8 +41,9 @@ enum class HessianFallback {
 // is GaussNewton.
 //
 // Far from a solution the result is often indefinite. `fall_back` says what to
-// do for such a step before raising a Shift further. Small dense problems in
-// SQP ignore it.
+// do for such a step before raising a Shift further. FilterSqp with only
+// one to three iterations per control step does best with kGaussNewton. Small
+// dense problems in SQP ignore it.
 struct ExactHessian {
   bool dynamics = true;
   bool constraints = true;
@@ -208,7 +212,10 @@ enum class QpBackendType {
   kAuto,  // By layout and size.
   kPiqp,
   kDaqp,
-  kInterior,  // Our own, around Riccati. Needs a problem with stages.
+  // Our own. The default with stages, where it uses Riccati. Without them it is
+  // slower than PIQP so far, but solved more of our recorded QPs at a tight
+  // tolerance.
+  kInterior,
 };
 struct QpSolver {
   QpBackendType backend = QpBackendType::kAuto;
@@ -257,13 +264,9 @@ struct AugmentedLagrangian {
 // of the tuning problems, and loses none.
 struct Barrier {
   double mu0 = 0.1;
-  double linear_decrease = 0.1;       // mu <- min(this * mu,
-  double superlinear_decrease = 1.5;  //           mu^this)
-  // Reduce mu at an error of this * mu. 0 picks 100 for cold starts of control
-  // problems with Exact dynamics, which then take 11% fewer iterations, and
-  // otherwise 10: warm starts can take more with 100, and other problems gain
-  // at most 3%, and some do not converge.
-  double subproblem_tolerance = 0.0;
+  double linear_decrease = 0.1;        // mu <- min(this * mu,
+  double superlinear_decrease = 1.5;   //           mu^this)
+  double subproblem_tolerance = 10.0;  // Reduce mu at an error of this * mu.
   double min_fraction_to_boundary = 0.99;
   double bound_push = 1e-2;      // Smallest start distance to a bound,
   double bound_fraction = 1e-2;  // also relative to the gap between two.
@@ -329,8 +332,9 @@ struct Tolerances {
   double primal = 1e-6;
   double dual = 1e-6;
   double complementarity = 1e-6;
-  // Caps on the last two without the division by s. A looser `dual` wins. IPOPT
-  // uses 1.0 for dual_cap, which let answers pass that were 0.35% too high.
+  // Caps on the last two without the division by s. A looser tolerance wins.
+  // IPOPT uses 1.0 for dual_cap, which let answers pass that were 0.35% too
+  // high.
   double dual_cap = 1e-3;
   double complementarity_cap = 1e-4;
   // If progress stalls, kAcceptable needs all of the above times this.

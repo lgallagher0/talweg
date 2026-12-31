@@ -20,7 +20,6 @@
 #include "slop/algorithms/globalization/filter.h"
 #include "slop/algorithms/interior_point/barrier_handler.h"
 #include "slop/algorithms/interior_point/interior_point.h"
-#include "slop/solver/check_config.h"
 #include "slop/solver/convergence.h"
 #include "slop/solver/newton.h"
 
@@ -197,10 +196,7 @@ class BarrierRestoration final : public RelaxationMethod {
     std::vector<RowTreatment> rows = Treatments(outer, relax_all);
     // Equations alone need no barrier, but their violations do.
     const auto* given = std::get_if<Barrier>(&outer.config->inequalities);
-    const Barrier barrier =
-        given != nullptr
-            ? *given
-            : Barrier{.subproblem_tolerance = kSubproblemTolerance};
+    const Barrier barrier = given != nullptr ? *given : Barrier{};
     auto owned = std::make_unique<RestorationHandler>(
         barrier, config_.tolerances, info, *outer.evaluator, rows,
         options_.proximity, outer.current.iterate.x);

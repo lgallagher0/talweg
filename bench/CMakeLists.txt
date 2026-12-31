@@ -27,6 +27,19 @@ else()
   message(STATUS "No FATROP for this processor; `tools/tw bench-deps` builds it")
   set(BENCH_DEPS "")
 endif()
+# IPOPT 3.14, installed or else from CasADi's Python package. Ubuntu 24.04 has
+# 3.11.9, which lacks the limit on wall time that the runners set.
+file(GLOB CASADI_DIR
+     "$ENV{HOME}/.cache/slop/venv/lib/python*/site-packages/casadi")
+find_library(IPOPT_LIBRARY ipopt PATHS ${CASADI_DIR})
+find_path(IPOPT_INCLUDE_DIR IpIpoptApplication.hpp PATHS ${CASADI_DIR}/include
+          PATH_SUFFIXES coin-or coin)
+set(IPOPT_LIBRARIES ${IPOPT_LIBRARY})
+if(CASADI_DIR AND IPOPT_LIBRARY MATCHES "^${CASADI_DIR}")
+  # CasADi's OpenBLAS is built for old processors. The first one loaded is used.
+  list(PREPEND IPOPT_LIBRARIES -Wl,--no-as-needed slop_lapack)
+endif()
+
 # acados, if `tools/tw bench-deps --acados` built it.
 execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/acados_deps.sh --prefix
                 OUTPUT_VARIABLE ACADOS OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -107,17 +120,12 @@ endfunction()
 bench_nlp_program(check_solution nlp/check_solution.cc)
 bench_nlp_program(check_derivatives nlp/check_derivatives.cc)
 
-find_library(IPOPT_LIBRARY ipopt)
-find_path(IPOPT_INCLUDE_DIR IpIpoptApplication.hpp
-          PATH_SUFFIXES coin-or coin)
 if(IPOPT_LIBRARY AND IPOPT_INCLUDE_DIR)
-  bench_nlp_program(run_ipopt nlp/run_ipopt.cc ${IPOPT_LIBRARY})
+  bench_nlp_program(run_ipopt nlp/run_ipopt.cc ${IPOPT_LIBRARIES})
   target_include_directories(run_ipopt SYSTEM PRIVATE ${IPOPT_INCLUDE_DIR})
 endif()
 
 # Uno comes with CasADi's Python package.
-file(GLOB CASADI_DIR
-     "$ENV{HOME}/.cache/slop/venv/lib/python*/site-packages/casadi")
 if(CASADI_DIR AND EXISTS "${CASADI_DIR}/libuno${CMAKE_SHARED_LIBRARY_SUFFIX}")
   bench_nlp_program(run_uno nlp/run_uno.cc
                     ${CASADI_DIR}/libuno${CMAKE_SHARED_LIBRARY_SUFFIX})

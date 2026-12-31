@@ -386,6 +386,28 @@ TEST(IntegrateTest, SemiImplicitRotationUsesUpdatedVelocity) {
   EXPECT_DOUBLE_EQ(next[6], 1.0);
 }
 
+// The roundoff of a large coordinate must not keep Newton's method from ending.
+TEST(IntegrateTest, RadauWithALargeCoordinateBesideARotation) {
+  const auto state = Product({UnitQuaternion(), Euclidean(1)});
+  const auto rate = Autodiff(4, [](auto&& x, auto&& u, auto&& dx) {
+    dx[0] = dx[1] = 0.0 * u[0];
+    dx[2] = u[0];
+    dx[3] = 1e3 * (1e8 + u[0] - x[4]);
+  });
+  StageBuilder builder(state, 1);
+  builder.SetDynamics(Integrate(rate, 0.1, Scheme::kRadau5, 2));
+  auto stage = builder.Build();
+  ASSERT_TRUE(stage->Validate().ok());
+  Eigen::VectorXd initial = Eigen::VectorXd::Unit(5, 3), next(5);
+  initial[4] = 1e8 + 0.3;
+  const Eigen::VectorXd u = Eigen::VectorXd::Constant(1, 0.7), p;
+  const StagePoint at{0, initial, u, p};
+  stage->NewPoint(at);
+  stage->Dynamics(at, next, nullptr);
+  EXPECT_NEAR(next[2], std::sin(0.035), 1e-12);
+  EXPECT_NEAR(next[4], 1e8 + 0.7, 1e-3);
+}
+
 class NoJacobian final : public StageTerm {
  public:
   Index size() const override { return 4; }
@@ -428,6 +450,14 @@ TEST(IntegrateTest, MistakesAreReported) {
                 .find("velocity"),
             std::string::npos);
   EXPECT_NE(message(Integrate(nullptr, 0.1)).find("null"), std::string::npos);
+  // Only SetDynamics tells the integrator what the manifold is.
+  StageBuilder other(UnitQuaternion(), 1);
+  other.AddConstraint(
+      "next", Integrate(Autodiff(3, [](auto&&, auto&&, auto&&) {}), 0.1),
+      Equal(0.0));
+  EXPECT_NE(
+      std::string(other.Build()->Validate().message()).find("SetDynamics"),
+      std::string::npos);
 }
 
 struct Twice {

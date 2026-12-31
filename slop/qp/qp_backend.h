@@ -96,6 +96,9 @@ struct QpError {
 };
 QpError CheckQp(const QpProblem& qp, const QpResult& result);
 
+// Solutions with larger errors are not used.
+inline constexpr double kUsableQpError = 1e-6;
+
 // The objective, soft rows included.
 double QpObjective(const QpProblem& qp, const ConstVectorRef& d);
 

@@ -511,36 +511,6 @@ TEST_P(ReuseTest, SolvesLikeANewSolver) {
   EXPECT_GT(thrown, 0);
 }
 
-// Control problems that start cold reduce mu earlier than warm ones, unless the
-// user says when.
-TEST(ReuseTest, WarmStartsHaveTheirOwnBarrierTolerance) {
-  std::mt19937 random = SeededRandom(3);
-  const Instance instance = Draw(9, random);
-  int checked = 0;
-  for (const Case& c : Cases()) {
-    if (c.name != "InteriorPoint") continue;
-    SCOPED_TRACE(c.name);
-    const auto tolerance = [](const SolveResult& result) {
-      return std::get<Barrier>(result.config.inequalities).subproblem_tolerance;
-    };
-    const Trajectory guess = Build(c.shape, instance).MakeTrajectory();
-    SolverConfig config = c.config;
-    auto solver = Solver::Create(Build(c.shape, instance), config);
-    config.inequalities = Barrier{.subproblem_tolerance = 100.0};
-    auto given = Solver::Create(Build(c.shape, instance), config);
-    ASSERT_TRUE(solver.ok() && given.ok());
-    const SolveResult cold = solver->Solve(guess);
-    EXPECT_EQ(tolerance(cold), 100.0);
-    EXPECT_EQ(tolerance(solver->Solve(cold.solution)), 10.0);
-    const SolveResult again = solver->Solve(guess);
-    EXPECT_EQ(tolerance(again), 100.0);
-    EXPECT_EQ(again.stats.iterations, cold.stats.iterations);
-    EXPECT_EQ(tolerance(given->Solve(cold.solution)), 100.0);
-    ++checked;
-  }
-  EXPECT_EQ(checked, 1);
-}
-
 // If one method solves a problem, none may call it infeasible. If it is
 // infeasible, the user is told so.
 TEST(VerdictsTest, MethodsDoNotContradictEachOther) {

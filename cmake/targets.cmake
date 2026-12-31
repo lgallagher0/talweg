@@ -110,3 +110,30 @@ function(slop_write_test_list)
   list(JOIN tests "\n" text)
   file(WRITE "${CMAKE_BINARY_DIR}/tests.txt" "${text}\n")
 endfunction()
+
+# Stops if a source of bench/ is in no target, as happens without a word if an
+# `if` asks for a variable that nobody sets. Those that need another solver, or
+# CUTEst, may be missing.
+function(slop_check_programs)
+  set(built "")
+  foreach(folder bench bench/ocp bench/blasfeo)
+    get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target ${targets})
+      get_target_property(sources ${target} SOURCES)
+      list(TRANSFORM sources REPLACE "^${CMAKE_SOURCE_DIR}/${folder}/" "")
+      list(TRANSFORM sources PREPEND "${folder}/")
+      list(APPEND built ${sources})
+    endforeach()
+  endforeach()
+  file(GLOB_RECURSE files RELATIVE "${CMAKE_SOURCE_DIR}" CONFIGURE_DEPENDS
+       "${CMAKE_SOURCE_DIR}/bench/*.cc")
+  list(REMOVE_ITEM files ${built})
+  list(FILTER files EXCLUDE REGEX
+       "/run_(ocp_)?(ipopt|uno|fatrop|acados|aligator)|/blasfeo/|/bundle\\.cc$")
+  if(NOT CUTEST_LIBRARY OR NOT CUTEST_INCLUDE_DIR)
+    list(FILTER files EXCLUDE REGEX "^bench/nlp/")
+  endif()
+  if(files)
+    message(FATAL_ERROR "No target builds ${files}")
+  endif()
+endfunction()

@@ -263,6 +263,7 @@ struct SolverState {
   Eigen::VectorXd scratch_solution;
 
   bool in_restoration = false;
+  bool has_multipliers = false;  // The user's guess came with some.
   // The next iteration goes to the relaxation without looking for a step.
   bool start_relaxation = false;
   // Set when the solve must end, with the status to report.

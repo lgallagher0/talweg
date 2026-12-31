@@ -23,7 +23,6 @@ with any results you publish.
 ## Reference results
 
 These counts are from December 30 and 31, 2026, on a Mac with Apple silicon.
-The solvers were newer than the ones in this repository so far.
 The tuning problems were used to choose the presets. The held-back problems
 were run once, afterwards. Except for one small CUTEst problem, the held-back
 nonlinear and power flow problems had not been used before. Earlier versions
@@ -94,8 +93,10 @@ Power System Algorithms. See the [dataset credits](../THIRD_PARTY_NOTICES.md#pgl
 for attribution and license details.
 
 Control benchmarks compile functions exported from CasADi. The first run
-also prepares the selected models. Run `tools/tw bench-deps` to build the
-additional control solvers, or `tools/tw bench-deps --acados` for acados.
+also prepares the selected models. The robot models come from a 131 MB package:
+`~/.cache/slop/venv/bin/pip install --no-deps example-robot-data==6.0.0`.
+Run `tools/tw bench-deps` to build the additional control solvers, or
+`tools/tw bench-deps --acados` for acados.
 
 ## Compare results
 
@@ -140,3 +141,7 @@ all solvers reached matching objectives. It reports geometric means of each
 solver's time divided by slop's time. A ratio of 2 means the other solver
 took twice as long on that subset. Report the number of problems in the
 subset alongside the overall solve counts.
+
+For bundle adjustment, compare the seconds until each solver is within `1e-9`
+of the best cost that either found. Their stopping tests differ, so the total
+times do not measure the same work.

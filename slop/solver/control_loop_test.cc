@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -20,7 +21,7 @@ using Clock = std::chrono::steady_clock;
 
 struct Options {
   double max_force = 5.0;
-  std::chrono::microseconds delay{0};  // Of every evaluation of dynamics.
+  std::function<void()> on_dynamics;  // Called by every evaluation of dynamics.
 };
 
 // A pendulum that swings to the top.
@@ -31,10 +32,10 @@ OcpProblem Pendulum(const Eigen::Vector2d& state, const Options& options = {}) {
     const bool last = k == kHorizon;
     StageBuilder builder(Euclidean(2), last ? 0 : 1);
     if (!last) {
-      builder.SetDynamics(
-          Autodiff(2, [delay = options.delay](auto&& x, auto&& u, auto&& next) {
+      builder.SetDynamics(Autodiff(
+          2, [call = options.on_dynamics](auto&& x, auto&& u, auto&& next) {
             using std::sin;
-            if (delay.count() > 0) std::this_thread::sleep_for(delay);
+            if (call) call();
             next[0] = x[0] + 0.05 * x[1];
             next[1] = x[1] + 0.05 * (9.81 * sin(x[0]) + u[0]);
           }));
@@ -59,10 +60,6 @@ Solver MakeSolver(OcpProblem problem, const SolverConfig& config) {
   absl::StatusOr<Solver> solver = Solver::Create(std::move(problem), config);
   EXPECT_TRUE(solver.ok()) << solver.status();
   return *std::move(solver);
-}
-
-double Seconds(Clock::time_point since) {
-  return std::chrono::duration<double>(Clock::now() - since).count();
 }
 
 using Preset = SolverConfig (*)();
@@ -107,25 +104,29 @@ TEST_P(ControlLoopTest, GainsAreTheDerivativeOfTheControl) {
       << result.gains[0] << " but " << expected;
 }
 
+// Counts evaluations and not time, which other programs can stretch.
 TEST_P(ControlLoopTest, StopsNearTheTimeLimit) {
-  using std::chrono::microseconds;
   SolverConfig config = GetParam()();
   config.max_seconds = 0.15;
   // Never good enough.
   config.tolerances = {.primal = 1e-300, .dual = 1e-300};
-  // One pass over the horizon takes at least 6 ms.
-  const Options slow{.delay = microseconds(300)};
+  int in_time = 0;
+  int late = 0;
+  Clock::time_point limit;
+  const Options slow{.on_dynamics = [&] {
+    // The solver's limit is earlier: its clock started before the first call.
+    if (in_time == 0) limit = Clock::now() + std::chrono::milliseconds(150);
+    ++(Clock::now() < limit ? in_time : late);
+    std::this_thread::sleep_for(std::chrono::microseconds(300));
+  }};
   const Eigen::Vector2d start(1.0, 0.0);
   const Trajectory guess = Pendulum(start).MakeTrajectory();
   Solver solver = MakeSolver(Pendulum(start, slow), config);
-  const Clock::time_point before = Clock::now();
   const SolveResult result = solver.Solve(guess);
-  const double seconds = Seconds(before);
   EXPECT_NE(result.status, SolveStatus::kConverged);
-  EXPECT_GT(result.stats.iterations, 0);
-  // An iteration may take longer than the one before it, on a busy machine or
-  // with a longer line search.
-  EXPECT_LT(seconds, 2.0 * config.max_seconds);
+  // An iteration takes 60 to 100 calls, more with a longer line search.
+  EXPECT_LE(late, 200);
+  if (in_time > 200) EXPECT_GT(result.stats.iterations, 0);
 }
 
 TEST_P(ControlLoopTest, FeedbackIsCloseToANewSolve) {

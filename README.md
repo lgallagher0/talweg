@@ -46,7 +46,7 @@ Solve(slop::presets::FilterSqp());
 ```
 
 On the 80-interval grid, all three reached the same cost to four decimal
-places (12.6009). In one run, interior point took 21 iterations, proximal
+places (12.6009). In one run, interior point took 16 iterations, proximal
 augmented Lagrangian took 70 and SQP took 12. Each SQP iteration includes a
 quadratic program. To compare running times, use `result.stats.seconds.total()`.
 An [observer](examples/observer.cc) can record progress at each iteration.

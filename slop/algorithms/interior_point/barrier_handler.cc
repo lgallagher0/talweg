@@ -82,9 +82,7 @@ void BarrierHandler::ResetBounds() {
 double BarrierHandler::FinalMu() const {
   // Products of the user's problem are objective_scale times smaller. The
   // factor leaves room for the error of the last inner problem.
-  return info_.objective_scale *
-         std::min(tolerances_.complementarity,
-                  tolerances_.complementarity_cap) /
+  return info_.objective_scale * tolerances_.complementarity /
          (options_.subproblem_tolerance + 1.0);
 }
 

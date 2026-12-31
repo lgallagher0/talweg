@@ -45,6 +45,7 @@ struct Counter {
 struct Point {
   int attempts;  // Steps tried so far, accepted or not.
   double cost;
+  double seconds;  // Since the start of the solve.
 };
 
 void Print(const std::string& problem, const char* solver, const char* status,
@@ -58,8 +59,8 @@ void Print(const std::string& problem, const char* solver, const char* status,
       problem.c_str(), solver, status, cost, violation, accepted, attempts,
       seconds, extra.c_str());
   for (size_t i = 0; i < trace.size(); ++i) {
-    std::printf("%s[%d, %.15g]", i > 0 ? ", " : "", trace[i].attempts,
-                trace[i].cost);
+    std::printf("%s[%d, %.15g, %.6g]", i > 0 ? ", " : "", trace[i].attempts,
+                trace[i].cost, trace[i].seconds);
   }
   std::printf("]}\n");
   std::fflush(stdout);
@@ -88,7 +89,10 @@ void RunCeres(SyntheticProblem& problem, ceres::LinearSolverType type) {
       ++attempts;
       if (it.step_is_successful) ++accepted;
     }
-    trace.push_back({attempts, it.cost});
+    // Without the preprocessing, like minimizer_time_in_seconds.
+    trace.push_back(
+        {attempts, it.cost,
+         it.cumulative_time_in_seconds - summary.preprocessor_time_in_seconds});
   }
   char extra[200];
   std::snprintf(extra, sizeof(extra),
@@ -108,7 +112,7 @@ class Trace : public Observer {
  public:
   Action OnIteration(const IterationView& view) override {
     attempts_ += view.iteration > 0 ? std::max(1, view.trials) : 0;
-    points.push_back({attempts_, view.objective});
+    points.push_back({attempts_, view.objective, view.seconds});
     return Action::kContinue;
   }
   std::vector<Point> points;

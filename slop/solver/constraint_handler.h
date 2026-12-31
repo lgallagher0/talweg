@@ -65,9 +65,6 @@ class ConstraintHandler {
   // the same. A solve follows.
   virtual void SetWeights(const std::vector<RowTreatment>& /*treatments*/) {}
 
-  // Before a solve whose Auto choices differ from those of the last one.
-  virtual void ConfigChanged(const SolverConfig& /*config*/) {}
-
   // A solve starts with these calls, before and after the first evaluation.
   //
   // First: moves x where the method needs it, such as inside the bounds. `warm`

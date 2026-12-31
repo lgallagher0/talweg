@@ -1,11 +1,15 @@
 // What the loop and the line search do when no step can be computed, with a
 // step solver that fails on demand.
 
+#include <chrono>
 #include <functional>
 #include <memory>
+#include <thread>
 
 #include "gtest/gtest.h"
+#include "slop/linalg/kkt_test_util.h"
 #include "slop/problem/test_problems_test_util.h"
+#include "slop/solver/infeasibility.h"
 #include "slop/solver/newton.h"
 #include "slop/solver/presets.h"
 
@@ -73,11 +77,28 @@ class CountingRelaxation final : public RelaxationMethod {
   }
 };
 
+// Takes long, for many factorizations, and then leaves less time than it took.
+class LongRelaxation final : public RelaxationMethod {
+ public:
+  RelaxationStatus Run(SolverState& state) override {
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    state.stats->qp_iterations += 1000;
+    state.trial = state.current;
+    state.deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    return RelaxationStatus::kReturned;
+  }
+};
+
 class RunLoopTest : public ::testing::Test {
  protected:
-  // The constraint of DiskRosenbrock is x0^2 + x1^2 <= 2.
   LoopStatus Run(const Eigen::Vector2d& x, const LineSearch& options,
                  int iterations) {
+    return Run(x, options, iterations, &relaxation_);
+  }
+  // The constraint of DiskRosenbrock is x0^2 + x1^2 <= 2.
+  LoopStatus Run(const Eigen::Vector2d& x, const LineSearch& options,
+                 int iterations, RelaxationMethod* relaxation) {
     evaluator_ = *MakeEvaluator(std::make_unique<DiskRosenbrock>(), {});
     evaluator_->StartSolve();
     const ProblemInfo& info = evaluator_->info();
@@ -99,7 +120,7 @@ class RunLoopTest : public ::testing::Test {
     state_.mechanism = mechanism_.get();
     state_.acceptance =
         needs_shift_ ? static_cast<StepAcceptance*>(&picky_) : &acceptance_;
-    state_.relaxation = needs_shift_ ? nullptr : &relaxation_;
+    state_.relaxation = needs_shift_ ? nullptr : relaxation;
     state_.Resize();
     Point& at = state_.current;
     at.iterate.x = x;
@@ -148,6 +169,22 @@ TEST_F(RunLoopTest, FailuresGoToTheRelaxationAtInfeasiblePointsOnly) {
     EXPECT_EQ(Run(Eigen::Vector2d::Zero(), {}, 5), LoopStatus::kFailed);
     EXPECT_EQ(relaxation_.runs, 1);
   }
+}
+
+// One factorization fits into the time left, though another relaxation may not.
+TEST_F(RunLoopTest, GoesOnAfterARelaxationLongerThanTheTimeLeft) {
+  LongRelaxation relaxation;
+  EXPECT_EQ(Run(Eigen::Vector2d(3.0, 0.0), {}, 2, &relaxation),
+            LoopStatus::kDone);
+}
+
+TEST_F(RunLoopTest, FindsNoFeasiblePointAfterTheDeadline) {
+  (void)Run(Eigen::Vector2d(3.0, 0.0), {}, 0);
+  LateKktSolver solver(&state_.deadline);
+  state_.kkt_solver = &solver;
+  Point point = state_.current;
+  EXPECT_FALSE(InfeasibilityTest(&state_).FindFeasiblePoint(&point));
+  EXPECT_EQ(solver.num_factorizations(), 1);
 }
 
 }  // namespace

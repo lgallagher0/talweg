@@ -9,6 +9,7 @@
 
 #include "absl/status/status.h"
 #include "slop/algorithms/sqp/sqp.h"
+#include "slop/linalg/solvers.h"
 #include "slop/qp/active_set.h"
 #include "slop/qp/backends.h"
 #include "slop/qp/nonconvex_qp.h"
@@ -19,6 +20,10 @@ namespace slop {
 namespace {
 
 constexpr double kQpTolerance = 1e-9;
+// For our own QP solver without stages, whose bounds end up less clearly active
+// or not than PIQP's. With 1e-9, the active-set method took 632 steps in all on
+// large_zigzag, instead of 86.
+constexpr double kInteriorTolerance = 1e-12;
 // Steps of the active-set method that follow a shifted QP. Each is a
 // factorization.
 constexpr int kMaxPolishSteps = 50;
@@ -26,18 +31,20 @@ constexpr int kMaxPolishSteps = 50;
 // more time than they save. Without any, quadpendulum_margin and mpc_go2 fail,
 // whose Hessians need a shift.
 constexpr int kMaxPolishStepsWithStages = 3;
-// Solutions that violate a constraint by more than this are not used.
-constexpr double kUsable = 1e-6;
 
 class QpStepSolver final : public StepSolver {
  public:
   // With `polish`, follows the QP with an active-set method that uses the
-  // original Hessian and state.kkt_solver.
-  // Only for backends that change the Hessian of the QP. `falls_back` asks the
-  // Hessian model for a simpler Hessian before shifting one.
+  // original Hessian and state.kkt_solver. That is only for backends that
+  // change the Hessian of the QP. `falls_back` asks the Hessian model for a
+  // simpler Hessian before shifting one.
   QpStepSolver(std::unique_ptr<QpBackend> backend, bool polish,
-               const Evaluator& evaluator, bool falls_back = false)
-      : backend_(std::move(backend)), polish_(polish), falls_back_(falls_back) {
+               const Evaluator& evaluator, bool falls_back = false,
+               double tolerance = kQpTolerance)
+      : backend_(std::move(backend)),
+        polish_(polish),
+        falls_back_(falls_back),
+        tolerance_(tolerance) {
     const ProblemInfo& info = evaluator.info();
     qp_.a = &evaluator.derivatives().jacobian;
     qp_.diagonal.setZero(info.num_steps);
@@ -181,8 +188,7 @@ class QpStepSolver final : public StepSolver {
       return StepStatus::kOk;
     }
     qp_.same_matrices = backend_is_current_;
-    backend_->Solve(qp_, kQpTolerance, has_result_ ? &result_ : nullptr,
-                    &found);
+    backend_->Solve(qp_, tolerance_, has_result_ ? &result_ : nullptr, &found);
     backend_is_current_ = true;
     state.stats->qp_iterations += found.iterations;
     switch (found.status) {
@@ -212,7 +218,7 @@ class QpStepSolver final : public StepSolver {
     if (!active_set_->TryDirectly(found)) return false;
     // It must not lead uphill from a feasible point.
     const Eigen::VectorXd zero = Eigen::VectorXd::Zero(found->d.size());
-    return CheckQp(qp_, *found).primal <= kUsable &&
+    return CheckQp(qp_, *found).primal <= kUsableQpError &&
            (QpObjective(qp_, found->d) < QpObjective(qp_, zero) ||
             (qp_.row_lower.array() > 0.0).any() ||
             (qp_.row_upper.array() < 0.0).any());
@@ -230,12 +236,13 @@ class QpStepSolver final : public StepSolver {
     const QpStatus status = active_set_->Run(
         qp_.a->is_ocp() ? kMaxPolishStepsWithStages : kMaxPolishSteps, &exact,
         &steps);
-    if (status == QpStatus::kSolved && CheckQp(qp_, exact).primal <= kUsable) {
+    if (status == QpStatus::kSolved &&
+        CheckQp(qp_, exact).primal <= kUsableQpError) {
       *found = std::move(exact);
       return steps;
     }
     exact.d = active_set_->point();
-    if (CheckQp(qp_, exact).primal <= kUsable &&
+    if (CheckQp(qp_, exact).primal <= kUsableQpError &&
         QpObjective(qp_, exact.d) < QpObjective(qp_, found->d)) {
       found->d = std::move(exact.d);
     }
@@ -289,6 +296,7 @@ class QpStepSolver final : public StepSolver {
   std::unique_ptr<QpBackend> backend_;
   bool polish_;
   bool falls_back_;
+  double tolerance_;
   KktEqualityStep kkt_step_;
   std::unique_ptr<ActiveSet> active_set_;  // Only to polish.
   bool is_set_up_ = false;
@@ -338,20 +346,28 @@ absl::StatusOr<std::unique_ptr<StepSolver>> MakeQpStepSolver(
   }
   const auto& options = std::get<QpSolver>(config.subproblem);
   const bool is_interior = options.backend == QpBackendType::kInterior;
-  absl::StatusOr<std::unique_ptr<QpBackend>> convex =
-      is_interior && std::holds_alternative<OcpLayout>(info.layout)
-          ? MakeInteriorQp(MakeRiccati())
-          : MakeQpBackend(options.backend);
+  const bool has_stages = std::holds_alternative<OcpLayout>(info.layout);
+  const bool is_small = UsesDenseQp(info.layout, info.num_steps);
+  absl::StatusOr<std::unique_ptr<QpBackend>> convex;
+  if (is_interior) {
+    convex = has_stages ? MakeInteriorQp(MakeRiccati())
+             : is_small ? MakeInteriorQp(MakeDenseLdl(), 1e-9)
+                        : MakeInteriorQp(MakeMumps(), 1e-9);
+  } else {
+    convex = MakeQpBackend(options.backend);
+  }
   if (!convex.ok()) return convex.status();
-  if (is_interior || !UsesDenseQp(info.layout, info.num_steps)) {
+  const bool by_stages = is_interior && has_stages;
+  if (by_stages || !is_small) {
     const auto* shift = std::get_if<Shift>(&config.convexification);
     const auto* exact = std::get_if<ExactHessian>(&config.curvature);
     return std::make_unique<QpStepSolver>(
         std::make_unique<ShiftedQp>(*std::move(convex),
                                     shift != nullptr ? *shift : Shift{},
-                                    /*convex_matrix=*/!is_interior),
+                                    /*convex_matrix=*/!by_stages),
         /*polish=*/options.equality_step, evaluator,
-        exact != nullptr && exact->fall_back != HessianFallback::kShift);
+        exact != nullptr && exact->fall_back != HessianFallback::kShift,
+        is_interior && !has_stages ? kInteriorTolerance : kQpTolerance);
   }
   // Each steps in where the other fails.
   return std::make_unique<QpStepSolver>(

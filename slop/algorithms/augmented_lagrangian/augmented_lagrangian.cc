@@ -48,9 +48,8 @@ constexpr int kPatience = 10;
 // An inner problem may be unbounded below, either while rho is small or, if f
 // falls faster than any quadratic, always. If the violation keeps growing
 // beyond this many times what it was, or 1, rho is raised at once.
+// Without this, avion2 and hs033 are never solved.
 constexpr double kRunaway = 10.0;
-// And beyond this many times, phi is infinite.
-constexpr double kWall = 100.0;
 
 // The first penalty where the problem does not suggest one.
 constexpr double kDefaultPenalty = 10.0;
@@ -99,24 +98,6 @@ Parameter FromHandling(const Handling& handling) {
   p.max = a.max_penalty;
   p.required_reduction = a.required_reduction;
   return p;
-}
-
-// Calls visit(row, col, value) for every stored entry.
-template <typename Visit>
-void ForEachEntry(const StoredMatrix& matrix, const Visit& visit) {
-  if (matrix.is_dense()) {
-    const auto dense = matrix.dense();
-    for (Index j = 0; j < matrix.cols(); ++j) {
-      for (Index i = 0; i < matrix.rows(); ++i) visit(i, j, dense(i, j));
-    }
-    return;
-  }
-  const SparseIndex& index = matrix.index();
-  for (Index j = 0; j < index.cols; ++j) {
-    for (Index p = index.col_start[j]; p < index.col_start[j + 1]; ++p) {
-      visit(index.row[p], j, matrix.values()[index.position[p]]);
-    }
-  }
 }
 
 class AugmentedLagrangianHandler final : public ConstraintHandler {
@@ -289,20 +270,9 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
                    Measures* measures) const override {
     double sum = 0.0;
     for (size_t k = 0; k < rows_.size(); ++k) {
-      const Term t = Evaluate(it, values, k);
-      sum += t.Value();
-      if (rows_[k].fixed_penalty == 0.0 &&
-          IsBehindWall(parameters_[rows_[k].parameter], t, lambda_e_[k])) {
-        sum = kInfinity;
-      }
+      sum += Evaluate(it, values, k).Value();
     }
-    for (size_t k = 0; k < bounds_.size(); ++k) {
-      const Term t = AtBound(it, k);
-      sum += t.Value();
-      if (IsBehindWall(parameters_[bound_parameter_], t, z_e_[k])) {
-        sum = kInfinity;
-      }
-    }
+    for (size_t k = 0; k < bounds_.size(); ++k) sum += AtBound(it, k).Value();
     measures->objective += sum;
   }
 
@@ -588,11 +558,6 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
     for (size_t k = 0; k < bounds_.size(); ++k) {
       SetBoundMultiplier(k, AtBound(*it, k).target, it);
     }
-  }
-
-  static bool IsBehindWall(const Parameter& p, const Term& t, double estimate) {
-    return std::abs(t.target - estimate) >
-           kWall * std::max(1.0, p.reference) * t.rho;
   }
 
   // For the current estimates. Includes complementarity.

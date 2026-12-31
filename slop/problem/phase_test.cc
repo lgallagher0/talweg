@@ -171,6 +171,44 @@ TEST(PhaseTest, RotatingBody) {
   }
 }
 
+// Phases take turns with the same scratch space.
+TEST(PhaseTest, RotationsWithOtherControlsDoNotAllocate) {
+  const auto state = Product({UnitQuaternion(), Euclidean(3)});
+  const Eigen::VectorXd x = Eigen::VectorXd::Constant(7, 0.5), p;
+  for (Scheme scheme : {Scheme::kEuler, Scheme::kSemiImplicitEuler,
+                        Scheme::kRk4, Scheme::kRadau5}) {
+    OcpProblem problem(x);
+    for (Index num_controls : {1, 4}) {
+      Phase phase(state, num_controls);
+      phase.SetAcceleration(
+          Autodiff(3, [](auto&&, auto&& v, auto&& u, auto&& a) {
+            a[0] = u[0] - v[1] * v[2];
+            a[1] = v[0];
+            a[2] = u[0];
+          }));
+      phase.AddStages({.duration = 0.1, .scheme = scheme, .steps = 2},
+                      &problem);
+    }
+    const auto evaluate = [&](int k, const Eigen::VectorXd& u,
+                              MatrixRef jacobian, VectorRef next) {
+      const StagePoint at = {k, x, u, p};
+      problem.stage(k).NewPoint(at);
+      problem.stage(k).Dynamics(at, next, &jacobian);
+    };
+    const Eigen::VectorXd few = Eigen::VectorXd::Ones(1),
+                          many = Eigen::VectorXd::Ones(4);
+    Eigen::MatrixXd narrow(6, 7), wide(6, 10);
+    Eigen::VectorXd next(7);
+    for (bool allowed : {true, false}) {
+      AllowEigenAllocation(allowed);
+      evaluate(0, few, narrow, next);
+      evaluate(1, many, wide, next);
+      evaluate(0, few, narrow, next);
+      AllowEigenAllocation(true);
+    }
+  }
+}
+
 // Everything that a stage of three steps contains, written out by hand.
 TEST(PhaseTest, CountsAtEveryStep) {
   OcpProblem problem = ProblemOf(Everything(false, LeastSquares{.weight = 0.5}),

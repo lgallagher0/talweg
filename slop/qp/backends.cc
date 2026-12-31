@@ -12,7 +12,7 @@ absl::StatusOr<std::unique_ptr<QpBackend>> MakeQpBackend(
     case QpBackendType::kPiqp:
       return MakePiqp();
     case QpBackendType::kInterior:
-      return absl::InvalidArgumentError("Interior needs a problem with stages");
+      return absl::InvalidArgumentError("Interior needs a linear solver");
     case QpBackendType::kAuto:
       break;
   }

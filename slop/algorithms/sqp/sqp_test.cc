@@ -171,15 +171,15 @@ TEST(FilterSqpTest, RedundantRowsAndFixedVariables) {
   EXPECT_NEAR(result.solution.x[2], 0.15, 1e-8);
 }
 
-TEST(FilterSqpTest, InteriorQpNeedsStages) {
+TEST(FilterSqpTest, InteriorQpWithoutStages) {
   SolverConfig config = presets::FilterSqp();
-  config.subproblem =
-      QpSolver{.backend = QpBackendType::kInterior, .equality_step = false};
-  const absl::Status status =
-      Solver::Create(std::make_unique<Hs071>(), config).status();
-  EXPECT_NE(status.message().find("needs a problem with stages"),
-            std::string::npos)
-      << status;
+  config.subproblem = QpSolver{.backend = QpBackendType::kInterior};
+  auto problem = std::make_unique<Hs071>();
+  absl::StatusOr<Solver> solver = Solver::Create(std::move(problem), config);
+  ASSERT_TRUE(solver.ok()) << solver.status();
+  const SolveResult result = solver->Solve(Eigen::Vector4d(1.0, 5.0, 5.0, 1.0));
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_NEAR(result.objective, 17.0140173, 1e-6);
 }
 
 TEST(SlpTest, FindsTheVertexOfANonlinearProblem) {

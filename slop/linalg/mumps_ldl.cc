@@ -6,6 +6,8 @@
 // makes solvers safe on any number of threads, but their calls take turns.
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -21,6 +23,8 @@
 
 namespace slop {
 namespace {
+
+using Clock = std::chrono::steady_clock;
 
 ABSL_CONST_INIT absl::Mutex mumps_mutex(absl::kConstInit);
 
@@ -109,10 +113,20 @@ class MumpsLdl final : public KktSolver {
       if (id_.infog[0] < 0) return {FactorStatus::kFailed, std::nullopt};
       analyzed_ = true;
     }
+    Clock::time_point began = Clock::now();
     Call(2);
     while (std::ranges::find(kTooLittleMemory, id_.infog[0]) !=
                std::end(kTooLittleMemory) &&
            Control(14) < 10000) {
+      // The work grows with the size of the fronts to the power of 3, and the
+      // memory with that of 2. On `opf_case78484_epigrids` the attempts take 2,
+      // 7 and 75 s, and the next three more than an hour and a half together.
+      const Clock::time_point now = Clock::now();
+      if (system.deadline != Clock::time_point::max() &&
+          std::pow(3.0, 1.5) * (now - began) >= system.deadline - now) {
+        return {FactorStatus::kFailed, std::nullopt};
+      }
+      began = now;
       Control(14) *= 3;
       Call(2);
     }

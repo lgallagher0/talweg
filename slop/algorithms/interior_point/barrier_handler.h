@@ -34,9 +34,6 @@ class BarrierHandler : public ConstraintHandler {
   // on the central path, so this is where gaps and multipliers are equal, and
   // rows that turned active or inactive since are equally far from it.
   void PreparePoint(const Trajectory* warm, Iterate* iterate) override;
-  void ConfigChanged(const SolverConfig& config) override {
-    options_ = std::get<Barrier>(config.inequalities);
-  }
   // A warm start continues with the mu it brings or, if it comes from a method
   // without one, with the mean of the products gap * z that are not zero. The
   // KKT error at the start says nothing about mu: that of a moved initial state

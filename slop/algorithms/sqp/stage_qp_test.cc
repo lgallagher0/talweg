@@ -1,5 +1,7 @@
 // InteriorQp with Riccati, as FilterSqp uses it for problems with stages.
 
+#include <cmath>
+
 #include "gtest/gtest.h"
 #include "slop/core/allocation_test_util.h"
 #include "slop/qp/backends.h"
@@ -67,6 +69,33 @@ TEST(StageQpTest, AgreesWithPiqp) {
     ASSERT_EQ(Solve(*MakePiqp(), qp, &expected), QpStatus::kSolved) << k;
     ASSERT_EQ(Solve(solver, qp, &result), QpStatus::kSolved) << k;
     EXPECT_EQ(solver.shift(), 0.0) << k;
+    EXPECT_LT((result.d - expected.d).lpNorm<Eigen::Infinity>(), 1e-5) << k;
+  }
+}
+
+// The unit of a constraint must not matter.
+TEST(StageQpTest, BadlyScaledRows) {
+  for (int k = 0; k < 200; ++k) {
+    StageQp problem(k);
+    QpProblem& qp = problem.qp;
+    QpResult expected, result;
+    ASSERT_EQ(Solve(*MakeInteriorQp(MakeRiccati()), qp, &expected),
+              QpStatus::kSolved)
+        << k;
+    StoredMatrix& jacobian = problem.ocp.jacobian;
+    for (size_t t = 0; t < jacobian.ocp().stages.size(); ++t) {
+      const StageOffsets& stage = jacobian.ocp().stages[t];
+      for (Index i = 0; i < stage.num_constraints; ++i) {
+        const double unit =
+            std::pow(10.0, 5.0 * problem.ocp.RandomMatrix(1, 1)(0));
+        jacobian.stage(t).row(stage.num_dynamics + i) *= unit;
+        qp.row_lower[stage.constraints + i] *= unit;
+        qp.row_upper[stage.constraints + i] *= unit;
+      }
+    }
+    EXPECT_EQ(Solve(*MakeInteriorQp(MakeRiccati()), qp, &result),
+              QpStatus::kSolved)
+        << k;
     EXPECT_LT((result.d - expected.d).lpNorm<Eigen::Infinity>(), 1e-5) << k;
   }
 }

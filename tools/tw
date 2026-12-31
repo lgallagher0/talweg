@@ -281,7 +281,8 @@ def sample(command, env, pass_fds, out):
                   " above 1?")
   text = subprocess.run([SAMPLER, "script", "-i", out, "-F", "ip,sym"],
                         text=True, capture_output=True).stdout
-  stacks = [[line.split(None, 1)[-1] for line in block.splitlines()]
+  stacks = [[line.split(None, 1)[-1] for line in block.splitlines()
+               if line.strip()]
             for block in text.split("\n\n") if block.strip()]
   return [(stack[::-1], 1) for stack in stacks]
 

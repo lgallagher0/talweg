@@ -47,19 +47,23 @@ class LocalRate final : public StageTerm {
   void Evaluate(const StagePoint&, const SharedValues& data, VectorRef out,
                 MatrixRef* jacobian) const override {
     const Index n = size(), m = rate_.size();
-    Scratch<double> memory(n);
+    // Stages with other controls use the same scratch, so what depends on
+    // their number must not be a matrix that is resized.
+    const Index cols = jacobian ? jacobian->cols() - n : 0;
+    Scratch<double> memory(n + n * cols);
     Interval::Vector velocity(memory.data(), n);
+    Interval::Matrix df(memory.data() + n, n, cols);
     if (acceleration_) velocity.head(m) = at_.x.tail(m);
 
     Scratch<Derivatives> scratch(1);
-    auto& [a, b, df, by_base, by_x, lu] = scratch[0];
+    auto& [a, b, by_base, by_x, lu] = scratch[0];
     a.resize(n, n);
     b.resize(n, n);
     if (jacobian) {
-      df.setZero(n, jacobian->cols() - n);
+      df.setZero();
       if (acceleration_) df.block(0, m, m, m).setIdentity();
       EvaluateTangent(state_, rate_, at_, data, velocity.tail(m),
-                      MatrixRef(df).Block(n - m, 0, m, df.cols()));
+                      MatrixRef(df.data() + n - m, m, cols, n));
     } else {
       rate_.Evaluate(at_, data, velocity.tail(m), nullptr);
     }
@@ -82,7 +86,7 @@ class LocalRate final : public StageTerm {
     SolveIntervalSystem(lu, by_x.transpose(), j.leftCols(n).transpose());
     j.rightCols(n) = by_base;
     j.rightCols(n).noalias() -= j.leftCols(n) * a;
-    j.middleCols(n, df.cols() - n).noalias() = b * df.rightCols(df.cols() - n);
+    j.middleCols(n, cols - n).noalias() = b * df.rightCols(cols - n);
   }
 
  private:
@@ -92,7 +96,7 @@ class LocalRate final : public StageTerm {
   ConstVectorRef base_;
   StagePoint at_;
   struct Derivatives {
-    Eigen::MatrixXd a, b, df, by_base, by_x;
+    Eigen::MatrixXd a, b, by_base, by_x;
     Eigen::PartialPivLU<Eigen::MatrixXd> lu;
   };
 };
@@ -118,21 +122,24 @@ void Interval::RunManifold(const StagePoint& at, SharedAt shared,
   const std::shared_ptr<const StageTerm> borrowed(
       std::shared_ptr<const StageTerm>(), &rate);
   const bool semi = scheme_ == Scheme::kSemiImplicitEuler;
-  const Interval step(borrowed, h_.ScaledBy(1.0 / steps_),
-                      semi ? Scheme::kEuler : scheme_, 1, false);
+  Interval step(borrowed, h_.ScaledBy(1.0 / steps_),
+                semi ? Scheme::kEuler : scheme_, 1, false);
   const Index cols = pass.n + nx;
   const bool derivatives = differentiate || is_implicit();
   Scratch<double> memory(Pass::Size(step, cols, derivatives));
   const Pass local(step, cols, derivatives, memory.data());
   const StagePoint origin{at.index, zero, at.u, at.parameters};
   struct Output {
-    Eigen::MatrixXd a, b, rhs;
+    Eigen::MatrixXd a, b;
     Factors lu;
   };
   Scratch<Output> output(1);
-  auto& [a, b, rhs, lu] = output[0];
+  Scratch<double> right(differentiate ? nx * pass.n : 0);
+  Matrix rhs(right.data(), nx, pass.n);
+  auto& [a, b, lu] = output[0];
   for (Index first = 0; first < num_evaluations(); first += tableau_.size) {
     base = pass.Point(first);
+    step.largest_base_ = base.lpNorm<Eigen::Infinity>();
     // Populate the point for both the shared data and the rate.
     step.Run(
         origin,

@@ -68,6 +68,7 @@ include(cmake/install.cmake)
 
 add_subdirectory(examples)
 add_subdirectory(bench)
+slop_check_programs()
 add_subdirectory(python)
 
 slop_write_test_list()

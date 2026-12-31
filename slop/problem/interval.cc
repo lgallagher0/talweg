@@ -84,6 +84,10 @@ absl::Status Interval::Validate(const StageStructure& stage) const {
     return absl::InvalidArgumentError(
         "integration requires matching state manifolds");
   }
+  if (!state_ && !stage.state->is_euclidean()) {
+    return absl::InvalidArgumentError(
+        "on a manifold, an integration has to be given to SetDynamics itself");
+  }
   if (state_ && state_size() == 0) {
     return absl::InvalidArgumentError(
         "integration needs a nonempty tangent space");
@@ -293,7 +297,7 @@ bool Interval::SolveStep(const StagePoint& at, SharedAt shared, Index first,
     FactorNewton(h, first, pass, factors[0]);
     SolveIntervalSystem(factors[0], residual, change);
     if (!change.allFinite()) return false;
-    double largest = 0.0;
+    double largest = largest_base_;
     for (Index i = 0; i < kPoints; ++i) {
       Vector point = pass.Point(first + 1 + i);
       point -= change.segment(i * nx, nx);

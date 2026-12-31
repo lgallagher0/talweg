@@ -23,6 +23,13 @@ void Inspect(SolverState& state) {
       ComputeResiduals(state.evaluator->info(), at, state.lagrangian_gradient);
 }
 
+// Factorizations so far, those inside QP solvers included.
+int CountFactorizations(const SolverState& state) {
+  return state.stats->qp_iterations +
+         (state.kkt_solver == nullptr ? 0
+                                      : state.kkt_solver->num_factorizations());
+}
+
 Action ReportIteration(SolverState& state) {
   if (!state.observers->wants(Interest::kIterations)) return Action::kContinue;
   const ProblemInfo& info = state.evaluator->info();
@@ -125,7 +132,8 @@ LoopStatus RunLoop(SolverState& state,
     return LoopStatus::kStopped;
   };
   Clock::time_point began = Clock::now();
-  Clock::duration last_iteration{0};
+  Clock::duration needed{0};
+  int factorizations = CountFactorizations(state);
   while (true) {
     Inspect(state);
     if (ReportIteration(state) == Action::kStop) {
@@ -135,9 +143,11 @@ LoopStatus RunLoop(SolverState& state,
     if (state.stats->iterations >= state.config->max_iterations) {
       return stop(SolveStatus::kMaxIterations);
     }
-    // Another iteration should take about as long as the last one.
+    // Step solvers and relaxations watch the time between factorizations, so
+    // there only has to be enough for one, with its share of the rest. The last
+    // iteration tells how long that takes.
     if (state.deadline != Clock::time_point::max() &&
-        Clock::now() + last_iteration >= state.deadline) {
+        Clock::now() + needed >= state.deadline) {
       return stop(SolveStatus::kTimeLimit);
     }
 
@@ -224,7 +234,9 @@ LoopStatus RunLoop(SolverState& state,
             ? -1
             : state.step.kkt_solver->num_factorizations();
     const Clock::time_point now = Clock::now();
-    last_iteration = now - std::exchange(began, now);
+    const int count = CountFactorizations(state);
+    needed = (now - std::exchange(began, now)) /
+             std::max(1, count - std::exchange(factorizations, count));
     ++state.stats->iterations;
     if (state.in_restoration) ++state.stats->restoration_iterations;
   }

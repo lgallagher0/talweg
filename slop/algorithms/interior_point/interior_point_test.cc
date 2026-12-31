@@ -311,7 +311,7 @@ TEST(BarrierHandlerTest, ModelIsTheDerivativeOfPhi) {
   const ProblemInfo& info = evaluator->info();
   const std::vector<RowTreatment> rows =
       AssignTreatments(info, presets::InteriorPoint());
-  BarrierHandler handler({.subproblem_tolerance = 10.0}, {}, info, rows);
+  BarrierHandler handler({}, {}, info, rows);
 
   Iterate it;
   it.Resize(info);
@@ -355,7 +355,7 @@ TEST(BarrierHandlerTest, MakesRoomWhereMultipliersExplode) {
   const auto evaluator = *MakeEvaluator(std::move(problem), {});
   evaluator->StartSolve();
   const ProblemInfo& info = evaluator->info();
-  BarrierHandler handler({.subproblem_tolerance = 10.0}, {}, info,
+  BarrierHandler handler({}, {}, info,
                          AssignTreatments(info, presets::InteriorPoint()));
   Iterate it;
   it.Resize(info);

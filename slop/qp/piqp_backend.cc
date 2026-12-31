@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -158,33 +159,24 @@ using SparseSolver =
 // bound are left out: PIQP warns about them on the console. If they lose their
 // bounds later, they become 0 x = 0, to keep the structure. A soft row gets two
 // variables at the end of x: a' d - above + below.
+//
+// The first QP after Setup() or Reset() decides this. PIQP starts anew there,
+// or rounding would depend on the QPs of earlier solves.
 class PiqpBackend final : public QpBackend {
  public:
-  absl::Status Setup(const QpProblem& qp) override {
-    n_ = qp.a->cols();
-    const Index m = qp.a->rows();
-    place_.resize(m);
-    is_equality_.resize(m);
-    soft_.clear();
-    num_equalities_ = num_inequalities_ = 0;
+  absl::Status Setup(const QpProblem&) override {
+    Reset();
+    return absl::OkStatus();
+  }
+  void Reset() override {
+    has_structure_ = false;
     dense_.reset();
     sparse_.reset();
-    for (Index i = 0; i < m; ++i) {
-      is_equality_[i] = qp.row_lower[i] == qp.row_upper[i];
-      place_[i] = -1;
-      if (IsFree(qp, i)) continue;
-      place_[i] = is_equality_[i] ? num_equalities_++ : num_inequalities_++;
-      if (qp.is_soft(i)) soft_.push_back(i);
-    }
-    total_ = n_ + 2 * static_cast<Index>(soft_.size());
-    is_dense_ =
-        qp.a->is_dense() && (qp.hessian == nullptr || qp.hessian->is_dense());
-    return absl::OkStatus();
   }
 
   void Solve(const QpProblem& qp, double tolerance, const QpResult*,
              QpResult* result) override {
-    if (HasNewStructure(qp)) (void)Setup(qp);
+    if (!has_structure_ || HasNewStructure(qp)) SetStructure(qp);
     state_ = {.qp = &qp};
     if (is_dense_) {
       Run(dense_, qp, tolerance, result);
@@ -201,6 +193,27 @@ class PiqpBackend final : public QpBackend {
     return std::isinf(qp.row_lower[i]) && std::isinf(qp.row_upper[i]);
   }
 
+  void SetStructure(const QpProblem& qp) {
+    Reset();
+    has_structure_ = true;
+    n_ = qp.a->cols();
+    const Index m = qp.a->rows();
+    place_.resize(m);
+    is_equality_.resize(m);
+    soft_.clear();
+    num_equalities_ = num_inequalities_ = 0;
+    for (Index i = 0; i < m; ++i) {
+      is_equality_[i] = qp.row_lower[i] == qp.row_upper[i];
+      place_[i] = -1;
+      if (IsFree(qp, i)) continue;
+      place_[i] = is_equality_[i] ? num_equalities_++ : num_inequalities_++;
+      if (qp.is_soft(i)) soft_.push_back(i);
+    }
+    total_ = n_ + 2 * static_cast<Index>(soft_.size());
+    is_dense_ =
+        qp.a->is_dense() && (qp.hessian == nullptr || qp.hessian->is_dense());
+  }
+
   // Rounding far from a solution can make different bounds equal for a while.
   bool HasNewStructure(const QpProblem& qp) const {
     for (Index i = 0; i < qp.a->rows(); ++i) {
@@ -213,35 +226,16 @@ class PiqpBackend final : public QpBackend {
     return false;
   }
 
-  template <typename F>
-  static void ForEach(const StoredMatrix& matrix, const F& f) {
-    if (matrix.is_dense()) {
-      const auto dense = matrix.dense();
-      for (Index j = 0; j < dense.cols(); ++j) {
-        for (Index i = matrix.symmetric() ? j : 0; i < dense.rows(); ++i) {
-          f(i, j, dense(i, j));
-        }
-      }
-      return;
-    }
-    const SparseIndex& index = matrix.index();
-    for (Index j = 0; j < index.cols; ++j) {
-      for (Index p = index.col_start[j]; p < index.col_start[j + 1]; ++p) {
-        f(index.row[p], j, matrix.values()[index.position[p]]);
-      }
-    }
-  }
-
   // Entries keep their place even if they are zero, so the pattern is fixed.
   void Load(const QpProblem& qp, Sparse& p, Sparse& a, Sparse& g) const {
     Triplets hessian, equalities, inequalities;
     for (Index j = 0; j < n_; ++j) hessian.emplace_back(j, j, qp.diagonal[j]);
     if (qp.hessian != nullptr) {
-      ForEach(*qp.hessian, [&](Index i, Index j, double value) {
+      ForEachEntry(*qp.hessian, [&](Index i, Index j, double value) {
         hessian.emplace_back(j, i, value);  // The upper triangle.
       });
     }
-    ForEach(*qp.a, [&](Index i, Index j, double value) {
+    ForEachEntry(*qp.a, [&](Index i, Index j, double value) {
       if (place_[i] < 0) return;
       if (IsFree(qp, i)) value = 0.0;
       (is_equality_[i] ? equalities : inequalities)
@@ -267,7 +261,7 @@ class PiqpBackend final : public QpBackend {
     g.setZero(num_inequalities_, total_);
     if (qp.hessian != nullptr) p.topLeftCorner(n_, n_) = qp.hessian->ToDense();
     p.diagonal().head(n_) += qp.diagonal;
-    ForEach(*qp.a, [&](Index i, Index j, double value) {
+    ForEachEntry(*qp.a, [&](Index i, Index j, double value) {
       if (place_[i] < 0) return;
       if (IsFree(qp, i)) value = 0.0;
       (is_equality_[i] ? a : g)(place_[i], j) += value;
@@ -321,6 +315,15 @@ class PiqpBackend final : public QpBackend {
         solver->settings().eps_duality_gap_abs = tolerance;
         // The gap is a difference of terms as large as the objective.
         solver->settings().eps_duality_gap_rel = 1e-2 * tolerance;
+        // With soft rows only, there always is a solution. The two multipliers
+        // of a fixed variable can grow together, and next to them PIQP takes
+        // anything for a proof of the opposite: `opf_case20758_epigrids__sad`.
+        // Its tolerance may not be 0.
+        if (num_equalities_ + num_inequalities_ ==
+            static_cast<Index>(soft_.size())) {
+          solver->settings().eps_primal_inf =
+              std::numeric_limits<double>::min();
+        }
         solver->setup(p, c, a, b, g, low, high, lower, upper);
         solver->Watch(&state_);
       } else {
@@ -357,6 +360,7 @@ class PiqpBackend final : public QpBackend {
     }
   }
 
+  bool has_structure_ = false;
   Index n_ = 0;
   Index total_ = 0;
   Index num_equalities_ = 0;

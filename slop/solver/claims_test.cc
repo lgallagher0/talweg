@@ -139,7 +139,7 @@ TEST(ClaimsTest, ASmallSlopeIsNoProofOfInfeasibility) {
 }
 
 // The convergence test looks at equal bounds in another way than at others, so
-// they must stay equal. This used to converge at x = (-5, 8).
+// they must stay equal. Otherwise this converges at x = (-5, 8).
 TEST(ClaimsTest, BoundsThatBreakTheirPromiseEndTheSolve) {
   const auto make = [] {
     auto problem = std::make_unique<FunctionNlp>(2);
@@ -527,8 +527,8 @@ OcpProblem WithoutInterior(Flaw flaw, int seed) {
 }
 
 // The multipliers of an interior point method can grow without limit here, and
-// the convergence test divides by their size. Answers were up to 0.35% too
-// high.
+// the convergence test divides by their size. Without `dual_cap`, answers are
+// up to 0.35% too high.
 TEST(ClaimsTest, LargeMultipliersDoNotHideAWrongAnswer) {
   for (const auto& [flaw, seed] : {std::pair(Flaw::kRedundantRows, 124),
                                    std::pair(Flaw::kFixedVariables, 160),
@@ -547,14 +547,16 @@ TEST(ClaimsTest, LargeMultipliersDoNotHideAWrongAnswer) {
   }
 }
 
-TEST(ClaimsTest, ALooseDualToleranceIsNotCapped) {
-  const KktResiduals residuals{
-      .primal = 0.0, .dual = 5e-3, .complementarity = 0.0};
-  EXPECT_LE(RelativeError(residuals, Tolerances{.dual = 1e-2}), 1.0);
+TEST(ClaimsTest, LooseTolerancesAreNotCapped) {
+  const KktResiduals dual{.primal = 0.0, .dual = 5e-3, .complementarity = 0.0};
+  EXPECT_LE(RelativeError(dual, Tolerances{.dual = 1e-2}), 1.0);
+  const KktResiduals products{
+      .primal = 0.0, .dual = 0.0, .complementarity = 5e-3};
+  EXPECT_LE(RelativeError(products, Tolerances{.complementarity = 1e-2}), 1.0);
 }
 
-// Riccati could not resolve the tiny regularization that restoration gave to
-// the relaxed rows, so that it ran until the iteration limit.
+// Riccati cannot resolve a tiny regularization of the relaxed rows. Restoration
+// would then run until the iteration limit.
 TEST(ClaimsTest, RestorationSoonSeesThatEquationsContradictEachOther) {
   for (const double slope : {-0.5, 0.5}) {
     SCOPED_TRACE(slope);

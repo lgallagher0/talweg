@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -77,6 +78,11 @@ struct KktSystem {
   // low_rank and diagonal have changed. Riccati then keeps what it did to the
   // rows, which saves time when a Hessian is shifted several times.
   bool same_rows = false;
+
+  // Factor() may return kFailed instead of starting something that would
+  // probably end after this. Only for callers that can do without.
+  std::chrono::steady_clock::time_point deadline =
+      std::chrono::steady_clock::time_point::max();
 
   Index num_steps() const { return jacobian->cols(); }
   Index num_rows() const { return jacobian->rows(); }

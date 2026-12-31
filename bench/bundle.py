@@ -13,11 +13,12 @@ solvers run the same ceres::CostFunction objects, with the same number of
 threads. Columns:
 
 - cost: slop's final cost relative to Ceres's, minus 1. Negative is better.
-- steps: tried until within 1e-6 of the best cost that either found. Fairer than
-  the total, since the two stop on different tests. "-" if never.
+- steps: tried until within 1e-9 of the best cost that either found. "-" if never.
+- seconds: until the same moment. The comparison to quote: the two stop on
+  different tests, and Ceres's are set far tighter than ours, so its time until
+  the end holds extra steps. Leaves out Solver::Create and Ceres's preprocessing.
 - tries: steps tried until the end.
-- seconds: solve time. Leaves out Solver::Create and Ceres's preprocessing.
-- ms/step: solve time per tried step. Only `tw time` gives reliable times.
+- ms/step: whole solve time per tried step. Only `tw time` gives reliable times.
 
 Constrained problems are solved twice, with equalities in the augmented
 Lagrangian and exactly, and the two are compared with each other.
@@ -34,11 +35,15 @@ BENCH = pathlib.Path(__file__).resolve().parent
 RAW = BENCH / "raw"
 
 
-def steps_to(run, target):
-  for attempts, cost in run["trace"]:
+SAME_COST = 1e-9
+
+
+def reached(run, target):
+  """Steps and seconds until the cost is at most `target`, as text."""
+  for attempts, cost, seconds in run["trace"]:
     if cost <= target:
-      return str(attempts)
-  return "-"
+      return str(attempts), f"{seconds:.4f}"
+  return "-", "-"
 
 
 def per_step(run):
@@ -51,12 +56,14 @@ def evaluation(run):
 
 def compare(name, ceres, slop):
   best = min(ceres["cost"], slop["cost"])
-  target = best + 1e-6 * abs(best)
+  target = best + SAME_COST * abs(best)
+  (ceres_steps, ceres_time), (steps, time) = (
+      reached(run, target) for run in (ceres, slop))
   print(f"{name:32} {ceres['cost']:12.6g} "
         f"{slop['cost'] / ceres['cost'] - 1:9.1e} "
-        f"{steps_to(ceres, target):>6} {steps_to(slop, target):>6} "
+        f"{ceres_steps:>6} {steps:>6} "
         f"{ceres['attempts']:>6} {slop['attempts']:>6} "
-        f"{ceres['seconds']:8.3f} {slop['seconds']:8.3f} "
+        f"{ceres_time:>8} {time:>8} "
         f"{per_step(ceres):8.2f} {per_step(slop):8.2f} "
         f"{evaluation(ceres):8.2f} {evaluation(slop):8.2f} "
         f"  {slop['status']}")

@@ -72,7 +72,7 @@ std::unique_ptr<Nlp> AroundTheCircle() {
 
 // Damping leaves out the constraint, but that alone would not be enough: a full
 // step along the circle leaves it, at a cost of rho times the fourth power of
-// its size. Before steps were corrected for that, rho = 1e8 took 953
+// its size. Without a correction for that, rho = 1e8 takes 953
 // iterations.
 TEST(LevenbergMarquardtTest, HighPenaltiesDoNotChokeMovementAlongConstraints) {
   for (double rho : {1e2, 1e4, 1e6, 1e8}) {
@@ -321,9 +321,9 @@ TEST(LevenbergMarquardtTest, InfeasibleProblemsEnd) {
 // The multiplier is 1/2 at the solution, so along the circle the Lagrangian
 // has curvature 1 + 2 * 1/2 = 2, while Gauss-Newton sees 1. Its full step from
 // a distance y ends at -y, just as far away. A cold solve has learned a damping
-// near 1 by the time it gets close. A warm start has to learn it there, and
-// used to look bad for it (28 iterations, a cold solve 23), although its
-// multipliers are right. With the circle's curvature, it is fast.
+// near 1 by the time it gets close. A warm start has to learn it there, which
+// can take more iterations than a cold solve, although its multipliers are
+// right. With the circle's curvature, it is fast.
 TEST(LevenbergMarquardtTest, WarmStartsKeepMultipliers) {
   SolverConfig curved = presets::LevenbergMarquardt();
   curved.curvature = ExactHessian{.residuals = false};

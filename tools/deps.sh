@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds the pinned source dependencies once, shared by every worktree.
+# Builds the pinned source dependencies once, for every copy of the source tree.
 #
 #   tools/deps.sh            build if missing, then print the install prefix.
 #                            CMake runs this
 #   tools/deps.sh --prefix   only print the install prefix
 #
 # The install directory is named after the hash of this script, so any edit here
-# (a new version, a new flag) makes a new copy and leaves old worktrees alone.
+# (a new version, a new flag) makes a new copy and leaves the old one alone.
 #
 # SLOP_NATIVE=OFF builds for any processor of this kind, not just this one.
 # CC and CXX pick the compilers, as usual.
@@ -31,7 +31,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   blas_libs="-framework Accelerate"
   fortran="$packages/bin/gfortran"
   shared=.dylib
-  jobs=6  # Leaves some for the agents working on the same machine.
+  jobs=6  # Leaves some for other work.
   export MACOSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0
 else
   sha256() { sha256sum "$@"; }
@@ -56,7 +56,7 @@ prefix="$root/$key"
 
 mkdir -p "$root"
 if [[ -z "${SLOP_DEPS_LOCKED:-}" ]]; then
-  # Two worktrees may ask at once: the second waits, then finds it complete.
+  # Two builds may ask at once: the second waits, then finds it complete.
   export SLOP_DEPS_LOCKED=1
   with_lock "$root/.lock" "${BASH_SOURCE[0]}"
 fi

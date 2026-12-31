@@ -51,7 +51,7 @@ and two Runge–Kutta steps. That gives 51 states including the endpoint, so
 ## Check the result
 
 `ProgressPrinter` reports the cost and constraint errors at each iteration.
-On a reference run, the solver converged in 23 iterations with a cost of
+On a reference run, the solver converged in 50 iterations with a cost of
 12.63 and a midpoint angle of −1.368 radians. A lower cost early
 in the run can mean that the trajectory still misses the target.
 

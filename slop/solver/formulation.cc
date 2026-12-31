@@ -99,10 +99,6 @@ void Formulation::ScalingChanged(const SolverConfig& config) {
   for (const auto& handler : handlers_) handler->SetWeights(treatments_);
 }
 
-void Formulation::ConfigChanged(const SolverConfig& config) {
-  for (const auto& handler : handlers_) handler->ConfigChanged(config);
-}
-
 void Formulation::PreparePoint(const Trajectory* warm, Iterate* iterate) {
   for (Index j = 0; j < info_->num_steps; ++j) {
     if (info_->fixed[j]) iterate->x[info_->point_of_step[j]] = info_->lower[j];

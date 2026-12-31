@@ -112,9 +112,9 @@ class QpStepTest : public ::testing::Test {
 };
 
 // At the second point the last active set solves the first QP, so the QP
-// solver sees the new matrices only when the radius shrinks. It was once told
-// that they were those of the call before. With the old matrices, d_j is 1,
-// where both rows are violated. The polish repairs one pair per step.
+// solver sees the new matrices only when the radius shrinks. With the old
+// matrices, d_j would be 1, where both rows are violated. The polish repairs
+// one pair per step.
 TEST_F(QpStepTest, QpSolverSeesMatricesItWasNotAskedAbout) {
   MoveTo(Vector::Zero(kSize));
   EXPECT_NEAR(StepWithin(10.0)[1], 0.5, 1e-7);

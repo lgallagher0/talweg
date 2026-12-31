@@ -29,8 +29,8 @@ SolverConfig ProximalAl();  // Like ProxDDP in Aligator.
 SolverConfig FilterSqp();  // Convexified, with an equality step.
 SolverConfig FunnelSqp();
 // The next two need HiGHS. Slp uses no curvature, so it is for problems whose
-// solution is a vertex: as many active constraints as variables. It solves 123
-// of our 223 small tuning problems, and FilterSqp 217. Slqp follows the LP with
+// solution is a vertex: as many active constraints as variables. It solves 122
+// of our 223 small tuning problems, and FilterSqp 216. Slqp follows the LP with
 // a step on its active set that uses the exact Hessian.
 SolverConfig Slp();
 SolverConfig Slqp();

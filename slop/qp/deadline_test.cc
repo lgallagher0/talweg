@@ -9,6 +9,8 @@
 
 #include "gtest/gtest.h"
 #include "slop/core/random_test_util.h"
+#include "slop/linalg/kkt_test_util.h"
+#include "slop/qp/active_set.h"
 #include "slop/qp/backends.h"
 #include "slop/qp/nonconvex_qp.h"
 #include "slop/qp/random_qp_test_util.h"
@@ -95,6 +97,26 @@ TEST_P(DeadlineTest, StopsNearIt) {
 
 INSTANTIATE_TEST_SUITE_P(All, DeadlineTest, testing::ValuesIn(Cases()),
                          [](const auto& info) { return info.param.name; });
+
+TEST(ActiveSetTest, FactorsNothingAfterTheDeadline) {
+  const StoredMatrix rows = StoredMatrix::Dense(0, 2, /*symmetric=*/false);
+  QpProblem qp;
+  qp.a = &rows;
+  qp.diagonal.setOnes(2);
+  qp.gradient.setOnes(2);
+  qp.lower.setConstant(2, -9.0);
+  qp.upper.setConstant(2, 9.0);
+  LateKktSolver solver(&qp.deadline);
+  KktEqualityStep step;
+  step.set_solver(&solver);
+  ActiveSet active_set(2, 0, &step);
+  active_set.Load(qp, 1e-9);
+  QpResult result;
+  result.d.setZero(2);
+  int steps = 0;
+  EXPECT_NE(active_set.Run(9, &result, &steps), QpStatus::kSolved);
+  EXPECT_EQ(solver.num_factorizations(), 1);
+}
 
 }  // namespace
 }  // namespace slop

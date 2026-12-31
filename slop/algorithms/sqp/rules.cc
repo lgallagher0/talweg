@@ -16,12 +16,6 @@ void CheckSqpRules(const ConfigCheck& check) {
       !std::holds_alternative<Exact>(config.dynamics)) {
     check.NotSupported("dynamics", "A QP or LP solver needs Exact dynamics");
   }
-  const auto* qp = std::get_if<QpSolver>(&config.subproblem);
-  if (qp != nullptr && qp->backend == QpBackendType::kInterior &&
-      !check.problem.has_ocp_layout()) {
-    check.NotSupported("subproblem",
-                       "The QP solver Interior needs a problem with stages");
-  }
 }
 
 }  // namespace slop

@@ -1,6 +1,7 @@
 // The LDL solvers against the reference solver, over the test collection.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -146,6 +147,40 @@ TEST(MumpsTest, LongChainsAreNotSingular) {
   const auto solver = Make(LdlBackend::kMumps);
   ASSERT_TRUE(solver->Analyze(system).ok());
   EXPECT_EQ(solver->Factor(system).status, FactorStatus::kOk);
+}
+
+// The analysis plans for the first matrix, whose diagonal is large. That of the
+// second is zero, so its pivots are delayed and need more memory.
+TEST(MumpsTest, RepeatsNothingWithMoreMemoryAfterTheDeadline) {
+  constexpr Index kSide = 40;
+  constexpr Index kSize = kSide * kSide;
+  std::mt19937 random = SeededRandom(1);
+  Normal normal;
+  SparsityPattern pattern;
+  for (Index i = 0; i < kSize; ++i) {
+    pattern.nonzeros.emplace_back(i, i);
+    if (i % kSide > 0) pattern.nonzeros.emplace_back(i, i - 1);
+    if (i % kSide < kSide - 1) pattern.nonzeros.emplace_back(i, i + 1);
+    if (i >= kSide) pattern.nonzeros.emplace_back(i, i - kSide);
+    if (i + kSide < kSize) pattern.nonzeros.emplace_back(i, i + kSide);
+  }
+  StoredMatrix jacobian = StoredMatrix::Sparse(kSize, kSize, pattern);
+  for (double& value : jacobian.values()) value = 1e-6 * normal(random);
+  KktSystem system;
+  system.jacobian = &jacobian;
+  system.Reset();
+  system.diagonal.setOnes();
+  system.kinds.assign(kSize, RowKind::kRegularized);
+  system.d.setOnes();
+  const auto solver = Make(LdlBackend::kMumps);
+  ASSERT_TRUE(solver->Analyze(system).ok());
+  ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
+  jacobian.values() *= 1e6;
+  system.Reset();
+  system.deadline = std::chrono::steady_clock::now();
+  EXPECT_EQ(solver->Factor(system).status, FactorStatus::kFailed);
+  system.deadline = std::chrono::steady_clock::time_point::max();
+  EXPECT_NE(solver->Factor(system).status, FactorStatus::kFailed);
 }
 
 class EveryLdlTest : public ::testing::TestWithParam<LdlBackend> {

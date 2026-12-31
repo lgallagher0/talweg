@@ -142,14 +142,6 @@ SolverConfig ResolveAuto(const ProblemTraits& traits, SolverConfig config) {
                   : traits.has_ocp_layout() ? QpBackendType::kInterior
                                             : QpBackendType::kPiqp;
   }
-  if (auto* barrier = std::get_if<Barrier>(&config.inequalities);
-      barrier != nullptr && barrier->subproblem_tolerance == 0.0) {
-    barrier->subproblem_tolerance =
-        traits.has_ocp_layout() &&
-                std::holds_alternative<Exact>(config.dynamics)
-            ? kColdControlTolerance
-            : kSubproblemTolerance;
-  }
   return config;
 }
 

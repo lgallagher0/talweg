@@ -75,5 +75,86 @@ TEST(PiqpTest, RefinesInaccurateSteps) {
   }
 }
 
+// Rows that are all soft always have a solution. PIQP called 5 of these
+// infeasible, misled by the multipliers of the fixed variable. It may end at
+// its iteration limit, as long as SQP can use the result.
+TEST(PiqpTest, SoftRowsAreNeverInfeasible) {
+  constexpr Index kSize = 6;
+  std::mt19937 random = SeededRandom(5);
+  Normal normal;
+  const auto noise = [&] { return normal(random); };
+  const StoredMatrix hessian =
+      Store(Eigen::MatrixXd::Zero(kSize, kSize), /*sparse=*/true,
+            /*symmetric=*/true);
+  for (int k = 0; k < 200; ++k) {
+    const StoredMatrix rows =
+        Store(Eigen::MatrixXd::NullaryExpr(kSize, kSize, noise),
+              /*sparse=*/true, /*symmetric=*/false);
+    QpProblem qp;
+    qp.hessian = &hessian;
+    qp.a = &rows;
+    qp.diagonal.setConstant(kSize, 1e-8);
+    qp.gradient.setZero(kSize);
+    qp.lower.setConstant(kSize, -1e3);
+    qp.upper.setConstant(kSize, 1e3);
+    qp.lower[0] = qp.upper[0] = 0.0;
+    qp.row_lower = 100.0 * Eigen::VectorXd::NullaryExpr(kSize, noise);
+    qp.row_upper = qp.row_lower;
+    for (Index i = 1; i < kSize; i += 2) qp.row_upper[i] = kInfinity;
+    qp.row_weight.setOnes(kSize);
+    const std::unique_ptr<QpBackend> solver = MakePiqp();
+    ASSERT_TRUE(solver->Setup(qp).ok());
+    QpResult result;
+    solver->Solve(qp, 1e-9, nullptr, &result);
+    EXPECT_TRUE(result.status == QpStatus::kSolved ||
+                result.status == QpStatus::kIterationLimit)
+        << k << ": " << static_cast<int>(result.status);
+    EXPECT_LE(CheckQp(qp, result).largest(), kUsableQpError) << k;
+  }
+}
+
+// Reset() leaves nothing behind: neither the scaling of earlier matrices nor
+// rows that had bounds then.
+TEST(PiqpTest, ResetForgetsEarlierProblems) {
+  constexpr Index kSize = 6;
+  std::mt19937 random = SeededRandom(7);
+  Normal normal;
+  const auto noise = [&] { return normal(random); };
+  const std::unique_ptr<QpBackend> reused = MakePiqp();
+  for (int k = 0; k < 20; ++k) {
+    const bool sparse = k >= 10;
+    const Eigen::MatrixXd root =
+        Eigen::MatrixXd::NullaryExpr(kSize, kSize, noise);
+    const StoredMatrix hessian =
+        Store(root * root.transpose(), sparse, /*symmetric=*/true);
+    const StoredMatrix rows =
+        Store(Eigen::MatrixXd::NullaryExpr(4, kSize, noise), sparse,
+              /*symmetric=*/false);
+    QpProblem qp;
+    qp.hessian = &hessian;
+    qp.a = &rows;
+    qp.diagonal.setConstant(kSize, 0.1);
+    qp.gradient = Eigen::VectorXd::NullaryExpr(kSize, noise);
+    qp.lower.setConstant(kSize, -1.0);
+    qp.upper.setConstant(kSize, 1.0);
+    qp.row_lower.setConstant(4, -kInfinity);
+    qp.row_upper.setConstant(4, 0.1);
+    if (k % 2 == 1) qp.row_upper[1] = kInfinity;
+    const std::unique_ptr<QpBackend> fresh = MakePiqp();
+    ASSERT_TRUE(fresh->Setup(qp).ok());
+    if (k == 0) {
+      ASSERT_TRUE(reused->Setup(qp).ok());
+    }
+    reused->Reset();
+    QpResult expected, result;
+    fresh->Solve(qp, 1e-9, nullptr, &expected);
+    reused->Solve(qp, 1e-9, nullptr, &result);
+    ASSERT_EQ(expected.status, QpStatus::kSolved);
+    EXPECT_TRUE(result.d == expected.d && result.y == expected.y &&
+                result.z == expected.z)
+        << k << ": " << (result.d - expected.d).norm();
+  }
+}
+
 }  // namespace
 }  // namespace slop

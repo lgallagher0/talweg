@@ -126,7 +126,8 @@ TEST(AugmentedLagrangianTest, SoftRows) {
 // The point of the unit circle that is closest to (2, 1), from close to its
 // center. There the constraint's curvature outweighs that of the cost.
 TEST(AugmentedLagrangianTest, FallsBackToGaussNewtonIfThereAreResiduals) {
-  const auto solve = [](bool residuals, HessianFallback fall_back) {
+  const auto solve = [](bool residuals, HessianFallback fall_back,
+                        bool with_multipliers = false) {
     NlpBuilder builder;
     const BlockId x = builder.AddVariables(2);
     if (residuals) {
@@ -154,8 +155,12 @@ TEST(AugmentedLagrangianTest, FallsBackToGaussNewtonIfThereAreResiduals) {
         Equal(1.0), {x});
     SolverConfig config = presets::ProximalAl();
     config.curvature = ExactHessian{.fall_back = fall_back};
-    const SolveResult result =
-        SolveFrom(builder.Build(), config, Eigen::Vector2d(0.1, 0.1));
+    auto solver = Solver::Create(builder.Build(), config);
+    EXPECT_TRUE(solver.ok()) << solver.status();
+    Trajectory guess;
+    guess.x = Eigen::Vector2d(0.1, 0.1);
+    if (with_multipliers) guess.lambda = Eigen::VectorXd::Zero(1);
+    const SolveResult result = solver->Solve(guess);
     EXPECT_EQ(result.status, SolveStatus::kConverged);
     EXPECT_NEAR(result.solution.x[0], 2.0 / std::sqrt(5.0), 1e-6);
     EXPECT_NEAR(result.solution.x[1], 1.0 / std::sqrt(5.0), 1e-6);
@@ -166,6 +171,9 @@ TEST(AugmentedLagrangianTest, FallsBackToGaussNewtonIfThereAreResiduals) {
   EXPECT_GT(solve(true, kShift), 0.0);
   EXPECT_GT(solve(false, kShift), 0.0);
   EXPECT_EQ(solve(false, kGaussNewton), solve(false, kShift));
+  // Warm starts keep the curvature that their multipliers weight.
+  EXPECT_GT(solve(true, kGaussNewton, true), 0.0);
+  EXPECT_EQ(solve(true, kGaussNewton, true), solve(true, kShift, true));
 }
 
 // Records the largest penalty at the start.

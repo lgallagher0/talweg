@@ -157,4 +157,25 @@ class StoredMatrix {
   Block initial_;
 };
 
+// Calls visit(row, col, value) for each entry, the lower triangle if symmetric.
+template <typename Visit>
+void ForEachEntry(const StoredMatrix& matrix, const Visit& visit) {
+  const double* values = matrix.values().data();
+  if (matrix.is_dense()) {
+    for (Index j = 0; j < matrix.cols(); ++j) {
+      const double* column = values + j * matrix.rows();
+      for (Index i = matrix.symmetric() ? j : 0; i < matrix.rows(); ++i) {
+        visit(i, j, column[i]);
+      }
+    }
+    return;
+  }
+  const SparseIndex& index = matrix.index();
+  for (Index j = 0; j < matrix.cols(); ++j) {
+    for (Index p = index.col_start[j]; p < index.col_start[j + 1]; ++p) {
+      visit(index.row[p], j, values[index.position[p]]);
+    }
+  }
+}
+
 }  // namespace slop

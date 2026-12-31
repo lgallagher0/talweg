@@ -24,6 +24,7 @@ Direction KktEqualityStep::Compute(const WorkingSet& set,
   system_.hessian = qp.hessian;
   system_.jacobian = qp.a;
   system_.Reset();
+  system_.deadline = qp.deadline;
   system_.diagonal = qp.diagonal;
   system_.pinned.assign(set.n, 0);
   Eigen::VectorXd slope = qp.gradient + qp.diagonal.cwiseProduct(d);
@@ -47,27 +48,31 @@ Direction KktEqualityStep::Compute(const WorkingSet& set,
       rhs_[c] = set.violated[i] == 0 ? 0.0 : set.violated[i] * qp.row_weight[i];
     }
   }
-  FactorStatus status = solver_->Factor(system_).status;
+  const auto factor = [&] {
+    return qp.is_late() ? FactorStatus::kFailed
+                        : solver_->Factor(system_).status;
+  };
+  FactorStatus status = factor();
   if (status == FactorStatus::kSingular) {
     // Dependent constraints, or a direction without curvature.
     system_.dual_regularization = 1e-8;
-    status = solver_->Factor(system_).status;
+    status = factor();
   }
   const double size = std::max(
       {1e-8, qp.hessian == nullptr ? 0.0 : MaxAbs(qp.hessian->values()),
        MaxAbs(qp.diagonal)});
   if (status == FactorStatus::kSingular) {
     system_.diagonal.array() += 1e-8 * size;
-    status = solver_->Factor(system_).status;
+    status = factor();
   }
   const bool is_convex = status == FactorStatus::kOk;
   if (!is_convex) {
     double shift = std::max(1e-4 * size, last_shift_ / 3.0);
     while (status == FactorStatus::kWrongInertia ||
            status == FactorStatus::kSingular) {
-      if (!(shift <= 1e4 * size) || qp.is_late()) return Direction::kFailed;
+      if (!(shift <= 1e4 * size)) return Direction::kFailed;
       system_.diagonal = qp.diagonal.array() + shift;
-      status = solver_->Factor(system_).status;
+      status = factor();
       last_shift_ = shift;
       shift *= 8.0;
     }
@@ -101,13 +106,10 @@ void ActiveSet::Load(const QpProblem& qp, double tolerance) {
     if (qp.a->is_dense()) {
       set_.norms.tail(set_.m) = qp.a->dense().rowwise().norm();
     } else {
-      const SparseIndex& index = qp.a->index();
-      for (Index j = 0; j < index.cols; ++j) {
-        for (Index p = index.col_start[j]; p < index.col_start[j + 1]; ++p) {
-          double& norm = set_.norms[set_.n + index.row[p]];
-          norm = std::hypot(norm, qp.a->values()[index.position[p]]);
-        }
-      }
+      ForEachEntry(*qp.a, [&](Index i, Index, double value) {
+        double& norm = set_.norms[set_.n + i];
+        norm = std::hypot(norm, value);
+      });
     }
     set_.norms.head(set_.n).setOnes();
     set_.norms = set_.norms.cwiseMax(1e-300);

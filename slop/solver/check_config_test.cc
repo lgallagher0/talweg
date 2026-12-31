@@ -120,22 +120,6 @@ TEST(CheckConfigTest, ResolveAuto) {
   EXPECT_TRUE(std::holds_alternative<Riccati>(config.subproblem));
 }
 
-TEST(CheckConfigTest, ResolvesTheToleranceOfBarrierProblems) {
-  const auto tolerance = [](const ProblemTraits& traits,
-                            const SolverConfig& config) {
-    return std::get<Barrier>(ResolveAuto(traits, config).inequalities)
-        .subproblem_tolerance;
-  };
-  ProblemTraits traits;
-  EXPECT_EQ(tolerance(traits, presets::InteriorPoint()), 10.0);
-  traits.layout = OcpLayout{};
-  EXPECT_EQ(tolerance(traits, presets::InteriorPoint()), 100.0);
-  EXPECT_EQ(tolerance(traits, PenalizedInteriorPoint()), 10.0);
-  SolverConfig config = presets::InteriorPoint();
-  config.inequalities = Barrier{.subproblem_tolerance = 30.0};
-  EXPECT_EQ(tolerance(traits, config), 30.0);
-}
-
 TEST(CheckConfigTest, OneStatusListsEveryIssue) {
   EXPECT_TRUE(ToStatus({}).ok());
   const absl::Status status =

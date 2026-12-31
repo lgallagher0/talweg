@@ -61,14 +61,7 @@ ProblemTraits GetTraits(const OcpProblem& problem);
 std::vector<ConfigIssue> CheckConfig(const ProblemTraits& traits,
                                      const SolverConfig& config);
 
-// What Barrier::subproblem_tolerance = 0 stands for. The first is for control
-// problems with Exact dynamics. Their solves that start warm, and all other
-// problems, take the second.
-inline constexpr double kColdControlTolerance = 100.0;
-inline constexpr double kSubproblemTolerance = 10.0;
-
-// Replaces Auto, and kAuto backends, by what the layout calls for. Assumes cold
-// starts.
+// Replaces Auto, and kAuto backends, by what the layout calls for.
 SolverConfig ResolveAuto(const ProblemTraits& traits, SolverConfig config);
 
 // Rules see the resolved config.

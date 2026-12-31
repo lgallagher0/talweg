@@ -172,6 +172,9 @@ class Interval {
   int steps_;
   bool is_acceleration_;
   Tableau tableau_;
+  // The largest coordinate of the point that local states are relative to. Its
+  // roundoff reaches the rates.
+  double largest_base_ = 0.0;
 };
 
 }  // namespace slop

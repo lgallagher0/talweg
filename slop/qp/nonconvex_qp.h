@@ -65,7 +65,6 @@ class NonconvexQp final : public QpBackend {
   // added in the directions that E should leave alone.
   double shift() const { return shift_; }
   bool used_convex_solver() const { return used_convex_; }
-  int active_set_steps() const { return active_set_steps_; }
 
  private:
   class DenseStep;

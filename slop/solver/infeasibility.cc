@@ -158,7 +158,6 @@ InfeasibilityTest::Reduction InfeasibilityTest::ReduceViolation(Point* point,
   Point next = *point;
   double first = 0.0;
   for (int k = 0; k < kMaxSteps; ++k) {
-    if (Clock::now() >= state_.deadline) return Reduction::kGaveUp;
     if (!state_.evaluator->EvaluateDerivatives(point->iterate.x))
       return Reduction::kGaveUp;
     const KktResiduals residuals = UpdateResiduals(*point, &state_);
@@ -181,6 +180,7 @@ InfeasibilityTest::Reduction InfeasibilityTest::ReduceViolation(Point* point,
       system.pinned = pinned;
       bool solved = false;
       for (bool changed = true; changed;) {
+        if (Clock::now() >= state_.deadline) return Reduction::kGaveUp;
         solved = state_.kkt_solver->Factor(system).status == FactorStatus::kOk;
         if (!solved) break;
         for (Index j = 0; j < info.num_steps; ++j) {

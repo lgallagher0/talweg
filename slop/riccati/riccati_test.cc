@@ -558,7 +558,7 @@ TEST(RiccatiTest, ReusesItsMemory) {
         }
         return false;
       }();
-      RowKind kind = kAllKinds[ocp.Integer(0, 3)];
+      RowKind kind = kAllKinds[ocp.Integer(0, kAllKinds.size() - 1)];
       if (i < ocp.offsets->num_initial_rows) kind = RowKind::kExact;
       if (dynamics && kind != RowKind::kExact) kind = RowKind::kRegularized;
       ocp.system.kinds[i] = kind;

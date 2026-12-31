@@ -16,8 +16,6 @@ namespace {
 constexpr double kZeroCurvature = 1e-10;
 // Unit normals whose part outside the span of others is smaller depend on them.
 constexpr double kDependent = 1e-8;
-// Solutions that violate a constraint by more than this are not used.
-constexpr double kUsable = 1e-6;
 // Instead of NonconvexQpOptions::min_curvature, if that led to failure.
 constexpr double kStrongCurvature = 1e-1;
 
@@ -294,7 +292,7 @@ void NonconvexQp::SolveConvex(const QpProblem& qp, double tolerance,
     return (r.status == QpStatus::kSolved ||
             (r.status == QpStatus::kIterationLimit &&
              options_.equality_step)) &&
-           CheckQp(convex_problem_, r).primal <= kUsable;
+           CheckQp(convex_problem_, r).primal <= kUsableQpError;
   };
   convex_->Solve(convex_problem_, tolerance, nullptr, result);
   // DAQP sometimes finds a QP infeasible when many constraints meet in the only
@@ -379,7 +377,7 @@ void NonconvexQp::Solve(const QpProblem& qp, double tolerance,
     if (status == QpStatus::kUnbounded && !options_.needs_descent) {
       found.status = status;
     } else if (status == QpStatus::kSolved &&
-               CheckQp(qp, exact).primal <= kUsable &&
+               CheckQp(qp, exact).primal <= kUsableQpError &&
                !(options_.needs_descent && is_uphill(exact))) {
       exact.iterations = found.iterations + active_set_steps_;
       found = std::move(exact);
@@ -390,7 +388,7 @@ void NonconvexQp::Solve(const QpProblem& qp, double tolerance,
       int steps = 0;
       active_set_->Guess(other, /*prune=*/true);
       if (active_set_->Run(limit, &other, &steps) == QpStatus::kSolved &&
-          CheckQp(qp, other).primal <= kUsable) {
+          CheckQp(qp, other).primal <= kUsableQpError) {
         other.iterations = found.iterations + steps;
         found = std::move(other);
       }

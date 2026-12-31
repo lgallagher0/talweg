@@ -30,17 +30,12 @@ endfunction()
 
 bench_ocp_program(check_ocp_solution)
 
-find_library(IPOPT_LIBRARY ipopt)
-find_path(IPOPT_INCLUDE_DIR IpIpoptApplication.hpp
-          PATH_SUFFIXES coin-or coin)
 if(IPOPT_LIBRARY AND IPOPT_INCLUDE_DIR)
-  bench_ocp_program(run_ocp_ipopt ${IPOPT_LIBRARY})
+  bench_ocp_program(run_ocp_ipopt ${IPOPT_LIBRARIES})
   target_include_directories(run_ocp_ipopt SYSTEM PRIVATE ${IPOPT_INCLUDE_DIR})
 endif()
 
 # FATROP comes with CasADi's Python package.
-file(GLOB CASADI_DIR
-     "$ENV{HOME}/.cache/slop/venv/lib/python*/site-packages/casadi")
 if(CASADI_DIR AND EXISTS "${CASADI_DIR}/libfatrop${CMAKE_SHARED_LIBRARY_SUFFIX}")
   bench_ocp_program(run_ocp_fatrop
                     ${CASADI_DIR}/libfatrop${CMAKE_SHARED_LIBRARY_SUFFIX}

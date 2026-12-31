@@ -12,6 +12,11 @@
 // A bound has a gap t > 0 to v and a multiplier z > 0. Only d and the rows
 // reach the linear solver. The others have no curvature but that of their
 // bounds, z / t, so their inverse makes up the D of the rows.
+//
+// The unit of a hard row does not matter. All that is not invariant (the start,
+// the smallest curvature and D, the stopping test) acts as if the row were
+// divided by its largest entry. Units of soft rows are left alone: their
+// weights are often equal, and would not be after a division.
 
 #include <algorithm>
 #include <cmath>
@@ -27,8 +32,8 @@ using Vector = Eigen::VectorXd;
 
 class InteriorQp final : public QpBackend {
  public:
-  explicit InteriorQp(std::unique_ptr<KktSolver> solver)
-      : solver_(std::move(solver)) {}
+  InteriorQp(std::unique_ptr<KktSolver> solver, double min_curvature)
+      : solver_(std::move(solver)), min_curvature_(min_curvature) {}
 
   absl::Status Setup(const QpProblem& qp) override {
     n_ = qp.a->cols();
@@ -51,8 +56,9 @@ class InteriorQp final : public QpBackend {
     for (; k < kMaxIterations; ++k) {
       Residuals(qp);
       const double error =
-          std::max({dual_.lpNorm<Eigen::Infinity>(),
-                    rows_.lpNorm<Eigen::Infinity>(), Products()});
+          std::max({ScaledDual(),
+                    (scale_ * rows_.array()).matrix().lpNorm<Eigen::Infinity>(),
+                    Products()});
       if (error <= tolerance) {
         result->status = QpStatus::kSolved;
         break;
@@ -110,8 +116,9 @@ class InteriorQp final : public QpBackend {
 
  private:
   static constexpr int kMaxIterations = 100;
-  static constexpr double kMinCurvature = 1e-5;
   static constexpr double kMinD = 1e-8;
+
+  double MinD(Index i) const { return kMinD / (scale_[i] * scale_[i]); }
 
   // One kind of bound: t = v - lower, or t = upper - v. Without a bound, t = 1
   // and z = 0 forever. Steps keep the equation, because it is linear.
@@ -160,6 +167,11 @@ class InteriorQp final : public QpBackend {
     for (Index j = 0; j < n_; ++j) kkt_.pinned[j] = is_fixed_[j];
     kkt_.hessian = qp.hessian;
     kkt_.jacobian = qp.a;
+    scale_.setZero(m_);
+    ForEachEntry(*qp.a, [&](Index i, Index, double value) {
+      if (!qp.is_soft(i)) scale_[i] = std::max(scale_[i], std::abs(value));
+    });
+    scale_ = (scale_ > 0.0).select(1.0 / scale_, 1.0);
   }
 
   // d = 0, moved into its bounds; every other variable moved into its own.
@@ -172,7 +184,8 @@ class InteriorQp final : public QpBackend {
             is_fixed_[j] || lower_.has[j] > 0.0 ? lower_.bound[j] : -kInfinity;
         const double hi =
             is_fixed_[j] || upper_.has[j] > 0.0 ? upper_.bound[j] : kInfinity;
-        const double margin = std::min(1.0, 0.25 * (hi - lo));
+        const double unit = j < n_ ? 1.0 : 1.0 / scale_[(j - n_) % m_];
+        const double margin = std::min(unit, 0.25 * (hi - lo));
         v_[j] = std::min(std::max(v_[j], lo + margin), hi - margin);
       }
     };
@@ -213,6 +226,15 @@ class InteriorQp final : public QpBackend {
     for (Index i = 0; i < m_; ++i) {
       if (is_free_[i]) rows_[i] = dual_[n_ + i] = 0.0;
     }
+  }
+
+  // As if hard rows were divided by their largest entry.
+  double ScaledDual() const {
+    double largest = dual_.head(n_).lpNorm<Eigen::Infinity>();
+    for (Index j = n_; j < dual_.size(); ++j) {
+      largest = std::max(largest, std::abs(dual_[j]) / scale_[(j - n_) % m_]);
+    }
+    return largest;
   }
 
   double Products() const {
@@ -261,7 +283,9 @@ class InteriorQp final : public QpBackend {
   //   unique if rows are dependent, nor bounded if nothing is strictly inside.
   bool Factor() {
     curvature_ = lower_.z / lower_.t + upper_.z / upper_.t;
-    curvature_.tail(blocks_ * m_) += kMinCurvature;
+    for (int k = 0; k < blocks_; ++k) {
+      curvature_.segment(n_ + k * m_, m_) += min_curvature_ * scale_.square();
+    }
     kkt_.diagonal = *diagonal_ + curvature_.head(n_).matrix();
     FactorStatus status = FactorRows();
     if (status == FactorStatus::kSingular) {
@@ -277,7 +301,7 @@ class InteriorQp final : public QpBackend {
     for (Index i = 0; i < m_; ++i) {
       kkt_.d[i] = 0.0;
       if (kkt_.kinds[i] != RowKind::kRegularized) continue;
-      kkt_.d[i] = kMinD;
+      kkt_.d[i] = MinD(i);
       for (Index j = n_ + i; j < v_.size(); j += m_) {
         if (!is_fixed_[j]) kkt_.d[i] += 1.0 / curvature_[j];
       }
@@ -312,7 +336,7 @@ class InteriorQp final : public QpBackend {
       // what is left of the row instead, which leaves an error of `curvature_`
       // times the change in its stationarity.
       double left = rows_[i] + products_.jacobian_dx[i];
-      if (kkt_.kinds[i] == RowKind::kRegularized) left -= kMinD * dy_[i];
+      if (kkt_.kinds[i] == RowKind::kRegularized) left -= MinD(i) * dy_[i];
       int last = -1;
       for (int k = 0; k < blocks_; ++k) {
         const Index j = n_ + k * m_ + i;
@@ -325,7 +349,7 @@ class InteriorQp final : public QpBackend {
       }
       if (last < 0) continue;
       const Index j = n_ + last * m_ + i;
-      if (curvature_[j] < 1.0) dv_[j] -= kSign[last] * left;
+      if (curvature_[j] < scale_[i] * scale_[i]) dv_[j] -= kSign[last] * left;
     }
     lower_.dt = lower_.has * dv_;
     upper_.dt = -upper_.has * dv_;
@@ -372,9 +396,11 @@ class InteriorQp final : public QpBackend {
   Index m_ = 0;
   int blocks_ = 1;  // Without p and n if no row is soft.
   double num_bounds_ = 0.0;
+  double min_curvature_;
   const Vector* diagonal_ = nullptr;
   Eigen::ArrayX<bool> is_fixed_;  // Of v.
   Eigen::ArrayX<bool> is_free_;   // Rows without any bound.
+  Eigen::ArrayXd scale_;          // 1 / largest entry of a hard row.
   Side lower_, upper_;
   Eigen::ArrayXd cost_, v_, dv_, y_, dy_, curvature_, force_;
   Vector dual_, fixed_dual_, rows_, rhs_, solution_;
@@ -383,8 +409,9 @@ class InteriorQp final : public QpBackend {
 
 }  // namespace
 
-std::unique_ptr<QpBackend> MakeInteriorQp(std::unique_ptr<KktSolver> solver) {
-  return std::make_unique<InteriorQp>(std::move(solver));
+std::unique_ptr<QpBackend> MakeInteriorQp(std::unique_ptr<KktSolver> solver,
+                                          double min_curvature) {
+  return std::make_unique<InteriorQp>(std::move(solver), min_curvature);
 }
 
 }  // namespace slop

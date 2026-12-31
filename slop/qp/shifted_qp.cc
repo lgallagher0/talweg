@@ -19,23 +19,6 @@ bool IsHardEquality(const QpProblem& qp, Index i) {
   return qp.row_lower[i] == qp.row_upper[i] && !qp.is_soft(i);
 }
 
-// Entry (i, j) for each stored value. Lower triangle if symmetric.
-template <typename F>
-void ForEach(const StoredMatrix& matrix, const F& f) {
-  for (Index j = 0; j < matrix.cols(); ++j) {
-    if (matrix.is_dense()) {
-      for (Index i = matrix.symmetric() ? j : 0; i < matrix.rows(); ++i) {
-        f(i, j, matrix.dense()(i, j));
-      }
-      continue;
-    }
-    const SparseIndex& index = matrix.index();
-    for (Index p = index.col_start[j]; p < index.col_start[j + 1]; ++p) {
-      f(index.row[p], j, matrix.values()[index.position[p]]);
-    }
-  }
-}
-
 }  // namespace
 
 absl::Status ShiftedQp::Setup(const QpProblem& qp) {
@@ -76,8 +59,8 @@ void ShiftedQp::ChooseRows(const QpProblem& qp) {
   in_e_.assign(m, 0);
   std::vector<Index> count(m, 0);
   Index size = qp.a->cols();
-  ForEach(*qp.hessian, [&](Index, Index, double) { ++size; });
-  ForEach(*qp.a, [&](Index i, Index, double) {
+  ForEachEntry(*qp.hessian, [&](Index, Index, double) { ++size; });
+  ForEachEntry(*qp.a, [&](Index i, Index, double) {
     ++count[i];
     ++size;
   });
@@ -100,7 +83,7 @@ void ShiftedQp::Load(const QpProblem& qp) {
   const Index n = qp.a->cols();
   std::vector<Eigen::Triplet<double>> entries;
   for (Index j = 0; j < n; ++j) entries.emplace_back(j, j, qp.diagonal[j]);
-  ForEach(*qp.hessian, [&](Index i, Index j, double value) {
+  ForEachEntry(*qp.hessian, [&](Index i, Index j, double value) {
     entries.emplace_back(i, j, value);
   });
   hessian_.resize(n, n);
@@ -111,11 +94,11 @@ void ShiftedQp::Load(const QpProblem& qp) {
   if (kkt_solver_ != nullptr) {
     // Of length 1, so that no row needs a larger weight than others.
     row_norm_.setZero(qp.a->rows());
-    ForEach(*qp.a, [&](Index i, Index, double value) {
+    ForEachEntry(*qp.a, [&](Index i, Index, double value) {
       row_norm_[i] = std::hypot(row_norm_[i], value);
     });
     row_norm_ = (row_norm_.array() > 0.0).select(row_norm_, 1.0);
-    ForEach(*qp.a, [&](Index i, Index j, double value) {
+    ForEachEntry(*qp.a, [&](Index i, Index j, double value) {
       if (in_e_[i]) entries.emplace_back(i, j, value / row_norm_[i]);
     });
   }
@@ -278,6 +261,12 @@ void ShiftedQp::Solve(const QpProblem& qp, double tolerance,
   }
   convex_->Solve(problem_, tolerance, warm_start != nullptr ? &start : nullptr,
                  result);
+  // PIQP measures its residuals with slacks, whose rounding errors alone are
+  // 2e-9 on `opf_case1888_rte__api`, where it is asked for 1e-9.
+  if (result->status == QpStatus::kIterationLimit &&
+      CheckQp(problem_, *result).largest() <= kUsableQpError) {
+    result->status = QpStatus::kSolved;
+  }
   result->y /= scale_;
   result->z /= scale_;
 }

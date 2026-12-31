@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <chrono>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -87,5 +89,23 @@ Inertia TrueInertia(const KktSystem& system);
 // scaling its rows and columns to size 1. Below about 1e-13 no solver can be
 // expected to find the inertia, unless its small eigenvalues are exactly zero.
 double InertiaMargin(const KktSystem& system);
+
+// Calls every matrix singular, and has the time run out with the first one.
+class LateKktSolver final : public KktSolver {
+ public:
+  explicit LateKktSolver(std::chrono::steady_clock::time_point* deadline)
+      : deadline_(deadline) {}
+  absl::Status Analyze(const KktSystem&) override { return absl::OkStatus(); }
+
+ protected:
+  FactorResult DoFactor(const KktSystem&) override {
+    *deadline_ = std::chrono::steady_clock::now();
+    return {FactorStatus::kSingular, std::nullopt};
+  }
+  void SolveFactored(Eigen::Ref<Eigen::MatrixXd>) override {}
+
+ private:
+  std::chrono::steady_clock::time_point* deadline_;
+};
 
 }  // namespace slop

@@ -43,16 +43,6 @@ bool IsWarm(const Trajectory& guess) {
   return guess.lambda.size() > 0 || guess.z.size() > 0 || guess.barrier > 0.0;
 }
 
-// Whether the tolerance of barrier problems is left to the solver, and depends
-// on how it starts.
-bool ChoosesTolerance(const SolverConfig& config,
-                      const SolverConfig& resolved) {
-  const auto* given = std::get_if<Barrier>(&config.inequalities);
-  return given != nullptr && given->subproblem_tolerance == 0.0 &&
-         std::get<Barrier>(resolved.inequalities).subproblem_tolerance ==
-             kColdControlTolerance;
-}
-
 bool PenalizesBounds(const SolverConfig& config, const ProblemInfo& info) {
   if (!IsAugmentedLagrangian(config.inequalities)) return false;
   for (Index j = 0; j < info.num_steps; ++j) {
@@ -124,7 +114,6 @@ struct Solver::Impl {
   // Each step of a solve returns false if it cannot go on.
   void ReportStart();
   bool Start(const Trajectory& guess);
-  void ChooseSubproblemTolerance(const Trajectory& guess);
   void Scale();
   bool Done(SolverState& state);
   SolveStatus Finish(LoopStatus status);
@@ -168,7 +157,6 @@ struct Solver::Impl {
   Eigen::VectorXd prepared_x;  // Before StepApplier::PreparePoint.
   Trajectory warm;             // Only mu and rho of the guess, scaled.
   bool restarted = false;
-  bool chooses_tolerance = false;   // Of barrier problems, for every solve.
   bool has_feasible_point = false;  // The restart found one.
   std::string failure;              // Why Start failed, if it is known.
   bool crossing_bounds = false;     // That is why.
@@ -187,7 +175,6 @@ absl::Status Solver::Impl::Create(Problem problem, const SolverConfig& given) {
   const absl::Status status = ToStatus(CheckConfig(traits, given));
   if (!status.ok()) return status;
   config = ResolveAuto(traits, given);
-  chooses_tolerance = ChoosesTolerance(given, config);
   return SetUp();
 }
 
@@ -336,19 +323,6 @@ void Solver::Impl::Scale() {
   } else {
     formulation->ScalingChanged(config);
   }
-}
-
-// The user's guess decides, once per solve. When a solve starts again by
-// itself, its guess has multipliers too, but that is no warm start.
-void Solver::Impl::ChooseSubproblemTolerance(const Trajectory& guess) {
-  if (!chooses_tolerance) return;
-  double& tolerance =
-      std::get<Barrier>(config.inequalities).subproblem_tolerance;
-  const double choice =
-      IsWarm(guess) ? kSubproblemTolerance : kColdControlTolerance;
-  if (tolerance == choice) return;
-  tolerance = choice;
-  if (formulation != nullptr) formulation->ConfigChanged(config);
 }
 
 bool Solver::Impl::Start(const Trajectory& guess) {
@@ -744,7 +718,7 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
   const int linear_solves =
       kkt_solver == nullptr ? 0 : kkt_solver->num_solves();
 
-  ChooseSubproblemTolerance(guess);
+  state.has_multipliers = guess.lambda.size() > 0;
   if (!(result->config == config)) result->config = config;
   // Export overwrites the rest. A cold guess would give the memory back.
   if (!result->solution.SharesShape(guess)) result->solution = guess;
