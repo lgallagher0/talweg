@@ -71,7 +71,9 @@ with `InteriorPoint` or `FilterSqp`.
 Consider $N$ control intervals. At knot $k$, the state is $x_k$ and the
 control is $u_k$. A transition $F_k$ predicts the next state. A parameter
 vector $p$ can hold unknowns common to every stage, such as a duration.
-For clarity the equations below use Euclidean states and a fixed initial state.
+The equations below use Euclidean coordinates and a fixed initial state.
+All solver presets also support [manifold-valued states](guide/problems.md#manifolds)
+in discrete time.
 
 ```math
 \begin{aligned}

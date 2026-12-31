@@ -179,6 +179,17 @@ The [cart controller](../examples/python/mpc.py) constructs a transition with
 `Integrate` and repeats the same stage 20 times. Use different stages when
 the dynamics, cost or number of controls changes over time.
 
+### Manifolds
+
+All solver presets support manifold-valued states in discrete-time OCPs.
+Pass a [`Manifold`](../slop/problem/manifold.h) to `StageBuilder` and supply
+the transition with `SetDynamics`. `Autodiff` operates on point coordinates.
+slop expresses the resulting derivatives in tangent coordinates.
+
+`UnitQuaternion()` uses Eigen coefficient order $(x,y,z,w)$ and body-frame
+increments. Use `Product` for composite states. The built-in continuous-time
+integrators currently require Euclidean states.
+
 ### Specializing a stage
 
 Consider a robot arm with a tracking cost and a clearance constraint. Both
@@ -253,36 +264,3 @@ The default is one thread. In C++, raise `config.threads` only if your
 functions can run concurrently. slop can evaluate separate stages or
 variable blocks in parallel. Keep Python models that use CasADi on one
 thread. Use each solver instance from one calling thread at a time.
-
-## Manifolds
-
-A pose in three dimensions takes seven numbers to store and six to update.
-The position uses three coordinates. A unit quaternion uses four coefficients,
-but a rotation has only three degrees of freedom. slop computes the optimization
-step in these six independent directions.
-
-```cpp
-auto pose = slop::Product({slop::Euclidean(3), slop::UnitQuaternion()});
-slop::StageBuilder stage(pose, /*num_controls=*/6);
-```
-
-Use the same `pose` with `NlpBuilder::AddVariables` for a pose estimation
-problem. In Python, build it with
-`slop.Product([slop.Euclidean(3), slop.UnitQuaternion()])`.
-
-A [`Manifold`](../slop/problem/manifold.h) defines how to apply a tangent
-step to a point (`Integrate`) and how to recover the step between two points
-(`Difference`). For a quaternion $q$, a body-frame rotation vector
-$\delta\theta$ gives the update $q^+ = q\,\exp(\delta\theta)$.
-Initialize the quaternion to unit length in $(x,y,z,w)$ order. The identity
-rotation is $(0,0,0,1)$. Express orientation limits as constraints on the
-rotation. Bounds on individual quaternion coefficients are unsupported.
-
-For discrete dynamics, `StageBuilder::SetDynamics` takes a transition that
-returns the next point. With `Autodiff`, write the function in the stored
-coordinates. slop converts the derivatives to tangent coordinates.
-The [rigid-body test](../slop/problem/builder_test.cc) compares these
-derivatives with finite differences.
-
-`Phase` and the time integrator `slop::Integrate` require Euclidean states.
-For a quaternion state, supply the discrete transition yourself.
