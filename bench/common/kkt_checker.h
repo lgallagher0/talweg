@@ -33,6 +33,18 @@ struct KktResiduals {
   // multiplier that points at a missing bound also counts here, because it has
   // the wrong sign and should have been zero.
   double stationarity = 0.0;
+  // The same for each variable alone: the largest min(r^2, r / T_j), where r is
+  // |grad f + J' lambda + z|_j and
+  //
+  //   T_j = max(1, |grad f|_inf, |z_j| + sum_i |lambda_i| max(1, |J_ij|))
+  //
+  // over the entries of J. An error of r costs about r^2 in the objective where
+  // the curvature is 1. More than that is excused only relative to the units
+  // of the objective, or to what an error in an entry of J does. So a large
+  // multiplier excuses errors only in variables that its row depends on. A
+  // multiplier that points at a missing bound counts as r too, with the least
+  // T_j that it meets.
+  double imbalance = 0.0;
   // Largest |multiplier| * |distance to the bound its sign selects|, before
   // dividing by `scale`. Equalities have none.
   double complementarity = 0.0;
@@ -44,8 +56,8 @@ struct KktResiduals {
 KktResiduals ComputeKktResiduals(const KktPoint& point);
 
 // True if violation <= tolerance, stationarity / scale <= tolerance,
-// complementarity / scale <= tolerance, and the unscaled caps hold: 1 for
-// stationarity and 1e-4 for complementarity.
+// imbalance <= tolerance, complementarity / scale <= tolerance, and the
+// unscaled caps hold: 1 for stationarity and 1e-4 for complementarity.
 bool IsKktPoint(const KktResiduals& residuals, double tolerance);
 
 // Measures how close an infeasible point is to a local minimum of the

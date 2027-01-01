@@ -124,6 +124,9 @@ objective, constraints and derivatives using the returned variables and
 multipliers. The [checker](../bench/common/kkt_checker.h) requires primal,
 scaled stationarity and scaled complementarity errors at most `1e-6`.
 It also caps unscaled stationarity at 1 and complementarity at `1e-4`.
+An error above `1e-3`, the square root of the tolerance, has to be small
+relative to the objective's gradient or to the multipliers of the constraints
+that depend on that variable. Large multipliers elsewhere do not excuse it.
 These are benchmark thresholds. The [solver defaults](methods.md#residuals)
 use a tighter stationarity cap.
 
