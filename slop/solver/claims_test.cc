@@ -463,7 +463,9 @@ enum class Flaw { kRedundantRows, kFixedVariables, kShiftedRows };
 // A convex problem of 6 stages. Many of its constraints hold with equality at a
 // feasible point, so that nothing may be strictly inside of all of them.
 OcpProblem WithoutInterior(Flaw flaw, int seed) {
-  std::mt19937 rng = SeededRandom(seed);
+  // Not SeededRandom: the seeds are picked, and with others nothing may satisfy
+  // the shifted rows.
+  std::mt19937 rng(seed);
   const auto uniform = [&](double a, double b) {
     return UniformReal(a, b)(rng);
   };
