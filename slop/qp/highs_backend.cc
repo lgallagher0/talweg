@@ -29,6 +29,7 @@ class HighsBackend final : public QpBackend {
       return absl::InvalidArgumentError("HiGHS is only used for LPs");
     }
     n_ = qp.a->cols();
+    soft_.clear();
     for (Index i = 0; i < qp.a->rows(); ++i) {
       if (qp.is_soft(i)) soft_.push_back(i);
     }
