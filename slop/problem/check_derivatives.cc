@@ -135,8 +135,8 @@ Eigen::VectorXd Detour(const ProbeSpace& space, const Eigen::VectorXd& z) {
   return result;
 }
 
-// The derivatives of f(z), a vector, by each step coordinate. `lengths` gets the
-// distances between the two points of each.
+// The derivatives of f(z), a vector, by each step coordinate. `lengths` gets
+// the distances between the two points of each.
 template <typename F>
 Eigen::MatrixXd Differences(ProbeSpace& space, const Eigen::VectorXd& z,
                             double central, double one_sided, const F& f,
@@ -773,7 +773,8 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
         &lengths);
     const Slopes slopes = find_slopes(x);
     const Eigen::VectorXd noise =
-        2.0 * (slopes.noise + kRoundoff * slopes.values.cwiseAbs()).transpose() *
+        2.0 *
+        (slopes.noise + kRoundoff * slopes.values.cwiseAbs()).transpose() *
         weights.cwiseAbs();
     Eigen::MatrixXd h = Eigen::MatrixXd::Zero(n, n);
     for (Index j = 0; j < n; ++j) {
@@ -855,7 +856,8 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
   for (const ResidualGroup& group : s.residuals) {
     if (group.hessian.has_value() || s.residual_hessian.has_value()) {
       const auto rows = residuals.middleRows(row, group.size);
-      residual_hessian += (rows.transpose() * rows).triangularView<Eigen::Lower>();
+      residual_hessian +=
+          (rows.transpose() * rows).triangularView<Eigen::Lower>();
     }
     row += group.size;
   }

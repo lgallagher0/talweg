@@ -255,8 +255,8 @@ TEST(CheckDerivativesTest, ChecksCustomLosses) {
   };
   for (const double size : {1e-4, 1.0, 1e4}) {
     for (const int wrong : {0, 1, 2}) {
-      const CustomLoss loss{.function = std::make_shared<Logarithm>(
-                                size * size, wrong)};
+      const CustomLoss loss{
+          .function = std::make_shared<Logarithm>(size * size, wrong)};
       NlpBuilder builder;
       const BlockId x = builder.AddVariables(1);
       builder.AddResidual(
@@ -271,8 +271,8 @@ TEST(CheckDerivativesTest, ChecksCustomLosses) {
       std::vector<std::string> expected;
       if (wrong == 1) expected = {"loss of residual r"};
       if (wrong > 0) expected.push_back("slope of the loss of residual r");
-      EXPECT_EQ(names(CheckDerivatives(
-                    *builder.Build(), Eigen::VectorXd::Constant(1, size))),
+      EXPECT_EQ(names(CheckDerivatives(*builder.Build(),
+                                       Eigen::VectorXd::Constant(1, size))),
                 expected);
       EXPECT_EQ(names(CheckDerivatives(ocp, ocp.MakeTrajectory())), expected);
     }

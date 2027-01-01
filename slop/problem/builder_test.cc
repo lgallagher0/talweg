@@ -209,9 +209,9 @@ TEST(DocExamplesTest, ArmSharesItsKinematics) {
 TEST(StageBuilderTest, SharedValuesBelongToOneBuilder) {
   StageBuilder one(Euclidean(4), 2), other(Euclidean(4), 2);
   one.Share(ForwardKinematics());
-  other.AddConstraint("clearance",
-                      std::make_shared<Clearance>(one.Share(ForwardKinematics())),
-                      {.lower = 0.02});
+  other.AddConstraint(
+      "clearance", std::make_shared<Clearance>(one.Share(ForwardKinematics())),
+      {.lower = 0.02});
   other.Share(ForwardKinematics());
   for (int count : {1, 2}) {
     if (count == 2) other.Share(ForwardKinematics());
