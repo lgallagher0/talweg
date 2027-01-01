@@ -146,9 +146,9 @@ void CheckNotSupported(const ConfigCheck& check) {
           !Is<NoRelaxation>(config.relaxation)) {
         check.NotSupported(
             "step.box_controls",
-            "Box controls need Euclidean states, a given initial state without "
-            "equal bounds, no parameters, AL for other constraints, and a line "
-            "search without corrections or relaxation");
+            "Box controls need Euclidean states, a given initial state, no "
+            "parameters, AL for other constraints, and a line search without "
+            "corrections or relaxation");
       }
     }
     if (!Is<Exact>(config.dynamics)) {

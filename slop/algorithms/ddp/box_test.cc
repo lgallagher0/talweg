@@ -309,15 +309,52 @@ TEST(BoxDdp, EqualBoundsOnLaterStates) {
   EXPECT_TRUE(results[0].solution.x.isApprox(results[1].solution.x, 1e-4));
 }
 
-TEST(BoxDdp, RejectEqualBoundsOnTheFirstState) {
-  StageBuilder stage(Euclidean(1), 1);
-  stage.AddResidual(
-      "effort", Autodiff(1, [](auto&&, auto&& u, auto&& y) { y[0] = u[0]; }));
-  stage.SetControlBounds({.upper = 1.});
-  stage.SetStateBounds(Equal(0.));
-  OcpProblem p(Eigen::VectorXd::Zero(1));
-  p.AddStages(*stage.Build(), 1);
-  EXPECT_FALSE(Solver::Create(std::move(p), Box()).ok());
+// A given first state ignores its bounds, also if it violates them. The
+// waypoint of x = 1 on stage 1 gets there when the horizon moves on.
+TEST(BoxDdp, WaypointReachesTheFirstState) {
+  std::vector<SolveResult> results;
+  for (const SolverConfig& config : {Box(), presets::Ddp()}) {
+    const auto running = [](const Bounds& bounds) {
+      StageBuilder stage(Euclidean(1), 1);
+      stage.SetDynamics(Autodiff(
+          1, [](auto&& x, auto&& u, auto&& y) { y[0] = x[0] + 0.5 * u[0]; }));
+      stage.SetControlBounds({.lower = -3., .upper = 3.});
+      stage.SetStateBounds(bounds);
+      stage.AddResidual("cost", Autodiff(2, [](auto&& x, auto&& u, auto&& y) {
+                          y[0] = x[0] - 4.;
+                          y[1] = 0.1 * u[0];
+                        }));
+      return stage.Build();
+    };
+    StageBuilder goal(Euclidean(1), 0);
+    OcpProblem p(Eigen::VectorXd::Zero(1));
+    p.AddStages(*running({}), 1);
+    p.AddStages(*running(Equal(1.)), 1);
+    p.AddStages(*running({}), 3);
+    p.AddStages(*goal.Build(), 1);
+    auto solver = Solver::Create(std::move(p), config);
+    ASSERT_TRUE(solver.ok()) << solver.status();
+    SolveResult result = solver->Solve(solver->MakeTrajectory());
+    ASSERT_EQ(result.status, SolveStatus::kConverged);
+    EXPECT_NEAR(result.solution.state(1)[0], 1., 1e-5);
+
+    const absl::Status shifted = solver->ShiftHorizon();
+    ASSERT_TRUE(shifted.ok()) << shifted;
+    ASSERT_TRUE(
+        solver->SetInitialState(Eigen::VectorXd::Constant(1, 0.8)).ok());
+    results.push_back(solver->Solve(solver->MakeTrajectory()));
+    ASSERT_EQ(results.back().status, SolveStatus::kConverged);
+    EXPECT_EQ(results.back().solution.state(0)[0], 0.8);
+    EXPECT_LT(results.back().residuals.primal, 1e-6);
+  }
+  const SolveResult &box = results[0], &plain = results[1];
+  EXPECT_TRUE(box.solution.x.isApprox(plain.solution.x, 1e-5));
+  EXPECT_TRUE(box.solution.lambda.isApprox(plain.solution.lambda, 1e-4));
+  ASSERT_EQ(box.gains.size(), plain.gains.size());
+  ASSERT_FALSE(box.gains.empty());
+  for (size_t k = 0; k < box.gains.size(); ++k) {
+    EXPECT_LT((box.gains[k] - plain.gains[k]).norm(), 1e-3) << "stage " << k;
+  }
 }
 
 TEST(BoxDdp, RejectBarrier) {
