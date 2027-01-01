@@ -57,9 +57,9 @@ class Solver {
   // ---- Updating between solves ----
   // All bounds may change. Solve accepts any change that a new solver would:
   // where bounds become finite, infinite, equal or different, it sets up its
-  // method again, for less than the time of an iteration. So a contact force
-  // may have limits of [0, 0] in one solve and others in the next. If a lower
-  // bound is above its upper bound, Solve returns kLocallyInfeasible.
+  // method again, which allocates memory. So a contact force may have limits of
+  // [0, 0] in one solve and others in the next. If a lower bound is above its
+  // upper bound, Solve returns kLocallyInfeasible.
   //
   // Sizes and sparsity must not change, and no bound may be NaN. Otherwise
   // Solve returns kNumericalFailure.
