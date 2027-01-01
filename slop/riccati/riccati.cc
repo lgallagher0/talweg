@@ -781,7 +781,7 @@ PivotStatus Riccati::FactorStage(Index k) {
   MatrixMap m = Mat(m_.data(), n, n);
   LoadHessian(k, m);
   largest_hessian_ =
-      std::max(largest_hessian_, m.diagonal().cwiseAbs().maxCoeff());
+      std::max(largest_hessian_, m.diagonal().lpNorm<Eigen::Infinity>());
   const bool last = k + 1 == num_stages_;
   const CostToGo cost = last ? CostToGo() : stages_[k + 1].smoothed;
   // The dynamics by nonzeros, in the order of M.
@@ -919,9 +919,8 @@ void Riccati::MeasureStates(Index k, const ConstMatrixMap& rows) {
     const Index column = j < s.nx ? j : j + s.nu;
     column_size_[j] = std::max(column_size_[j], block.col(column)
                                                     .head(s.num_dynamics)
-                                                    .cwiseAbs()
                                                     .cwiseProduct(inverse)
-                                                    .maxCoeff());
+                                                    .lpNorm<Eigen::Infinity>());
   }
 }
 

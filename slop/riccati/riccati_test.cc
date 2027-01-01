@@ -601,6 +601,36 @@ TEST(RiccatiTest, GainReactsToAPinnedState) {
   EXPECT_NEAR(solver->gains()->state[1](0, 0), -0.5, 1e-14);
 }
 
+// min |u|^2 / 2 with x + u = 2 and x - u = 0 on a stage whose successor has no
+// states. One of the rows is left for the state.
+TEST(RiccatiTest, RowsBeforeAStageWithoutStates) {
+  OcpLayout layout;
+  layout.stages.push_back(
+      {.num_states = 1, .num_controls = 1, .num_constraints = 2});
+  layout.stages.push_back({.num_states = 0, .num_controls = 0});
+  layout.stages.push_back({.num_states = 1, .num_controls = 0});
+  const auto offsets = std::make_shared<const OcpOffsets>(layout);
+  StoredMatrix hessian = StoredMatrix::OcpHessian(offsets);
+  StoredMatrix jacobian = StoredMatrix::OcpJacobian(offsets);
+  hessian.stage(0)(1, 1) = 1.0;
+  hessian.stage(2).setIdentity();
+  jacobian.stage(0) << 1.0, 1.0, 1.0, -1.0;
+  jacobian.next_state(1)(0, 0) = -1.0;
+  KktSystem system;
+  system.hessian = &hessian;
+  system.jacobian = &jacobian;
+  system.Reset();
+  auto solver = MakeRiccati();
+  ASSERT_TRUE(solver->Analyze(system).ok());
+  ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
+  Eigen::VectorXd rhs = Eigen::VectorXd::Zero(6);
+  rhs[system.num_steps() + offsets->stages[0].constraints] = 2.0;
+  Eigen::MatrixXd solution(6, 1);
+  EXPECT_TRUE(solver->Solve(rhs, solution).accurate);
+  EXPECT_NEAR(solution(offsets->stages[0].x), 1.0, 1e-12);
+  EXPECT_NEAR(solution(offsets->stages[0].u), 1.0, 1e-12);
+}
+
 // One solver, many factorizations with other kinds and values, no allocation.
 TEST(RiccatiTest, ReusesItsMemory) {
   RandomOcpOptions options;
