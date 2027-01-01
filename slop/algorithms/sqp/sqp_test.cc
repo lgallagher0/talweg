@@ -416,6 +416,29 @@ TEST(FilterSqpTest, RadiusGrowsWithoutEqualityStep) {
   EXPECT_NEAR(result.solution.state(60)[0], 1e4, 1.0);
 }
 
+// The same with weaker curvature and a small radius. Interior solutions end
+// well short of the radius, and only its multiplier shows that it is active.
+TEST(FilterSqpTest, MultipliersOfTheRadiusLetItGrow) {
+  const auto goal = Autodiff(1, [](auto&& x, auto&&, auto&& out) {
+    out[0] = 5e-6 * (x[0] - 10.0) * (x[0] - 10.0);
+  });
+  StageBuilder running(Euclidean(1), 1);
+  running.AddCost("goal", goal);
+  running.AddCost("u", Autodiff(1, [](auto&&, auto&& u, auto&& out) {
+                    out[0] = 5e-6 * u[0] * u[0];
+                  }));
+  StageBuilder last(Euclidean(1), 0);
+  last.AddCost("goal", goal);
+  SolverConfig config = presets::FilterSqp();
+  config.subproblem =
+      QpSolver{.backend = QpBackendType::kInterior, .equality_step = false};
+  config.tolerances.dual = 1e-9;
+  std::get<TrustRegion>(config.mechanism).initial_radius = 0.01;
+  const SolveResult result = SolveFromRest(Integrator(running, last), config);
+  EXPECT_EQ(result.status, SolveStatus::kConverged) << result.message;
+  EXPECT_NEAR(result.solution.state(60)[0], 10.0, 1e-2);
+}
+
 // A pendulum swung up with weak torque, in 200 steps, as a sparse NLP: angles,
 // speeds, torques. It is upright at the end, by its bounds.
 class SwingUp final : public Nlp {
