@@ -399,5 +399,27 @@ TEST(DetectSparsityTest, KeepsSmallEntries) {
   }
 }
 
+// However close the bounds, a square is not linear between them.
+TEST(DetectSparsityTest, FindsCurvatureBetweenCloseBounds) {
+  for (const double width : {1.0, 1e-2, 1e-3}) {
+    for (const double at : {0.0, 0.5, 1.0}) {
+      NlpBuilder builder(3);
+      builder.SetBounds({.lower = Eigen::Vector3d(0.0, 290.0, -1.0),
+                         .upper = Eigen::Vector3d(width, 290.0 + width, 1.0)});
+      builder.SetObjective(
+          [](const ConstVectorRef& x) {
+            return x[0] * x[0] + x[1] * x[1] + 3.0 * x[2];
+          },
+          FiniteDifference{});
+      auto problem = builder.Build();
+      const auto layout = DetectSparsity(
+          *problem, Eigen::Vector3d(at * width, 290.0 + at * width, 0.0));
+      ASSERT_TRUE(layout.ok()) << layout.status();
+      EXPECT_THAT(layout->hessian.nonzeros,
+                  ElementsAre(Pair(0, 0), Pair(1, 1)));
+    }
+  }
+}
+
 }  // namespace
 }  // namespace slop

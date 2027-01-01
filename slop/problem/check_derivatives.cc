@@ -135,12 +135,12 @@ Eigen::VectorXd Detour(const ProbeSpace& space, const Eigen::VectorXd& z) {
   return result;
 }
 
-// The derivatives of f(z), a vector, by each step coordinate. `lengths` gets
-// the distances between the two points of each.
+// The derivatives of f(z), a vector, by each step coordinate. `used` gets the
+// steps.
 template <typename F>
 Eigen::MatrixXd Differences(ProbeSpace& space, const Eigen::VectorXd& z,
                             double central, double one_sided, const F& f,
-                            Eigen::VectorXd* lengths = nullptr) {
+                            ProbeSteps* used = nullptr) {
   const Index n = space.num_steps();
   ProbeSteps steps{Eigen::VectorXd::Zero(n), Eigen::VectorXd::Zero(n)};
   space.ChooseSteps(z, central, one_sided, &steps);
@@ -161,7 +161,7 @@ Eigen::MatrixXd Differences(ProbeSpace& space, const Eigen::VectorXd& z,
     if (difference(j)) continue;
     space.TryEachSide(z, j, one_sided, &steps, [&] { return difference(j); });
   }
-  if (lengths != nullptr) *lengths = steps.plus + steps.minus;
+  if (used != nullptr) *used = std::move(steps);
   return result;
 }
 
@@ -696,6 +696,7 @@ namespace {
 struct Slopes {
   Eigen::MatrixXd values;
   Eigen::MatrixXd noise;
+  ProbeSteps steps;  // For the rows that are differences.
 };
 
 // What is undefined counts as not zero.
@@ -739,6 +740,21 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
   weights[0] = 1.0;
   weights.tail(num_rows) = SomeWeights(num_rows);
 
+  // Rows of the Lagrangian without first derivatives of their own, and the
+  // weights of those that have them.
+  std::vector<Index> numeric_rows;
+  Eigen::VectorXd analytic_weights = weights;
+  for (Index i = 0; i < jacobian.rows(); ++i) {
+    if (!is_analytic[i] && weights[i] != 0.0) {
+      numeric_rows.push_back(i);
+      analytic_weights[i] = 0.0;
+    }
+  }
+  ProbeSpace& space = checker.space();
+  const auto values_at = [&](const Eigen::VectorXd& z) {
+    return checker.Values(z);
+  };
+
   // First derivatives of all rows. Those the problem does not write are
   // differences over long steps. They are not accurate, but show whether a
   // function depends on a variable, which they do best far above the roundoff.
@@ -748,10 +764,9 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
     slopes.values = checker.Analytic(x, &matrices);
     slopes.noise = Eigen::MatrixXd::Zero(jacobian.rows(), n);
     if (absl::c_all_of(is_analytic, [](bool b) { return b; })) return slopes;
-    Eigen::VectorXd lengths;
-    const Eigen::MatrixXd differences = Differences(
-        checker.space(), x, kDetour, kDetour,
-        [&](const Eigen::VectorXd& z) { return checker.Values(z); }, &lengths);
+    const Eigen::MatrixXd differences =
+        Differences(space, x, kDetour, kDetour, values_at, &slopes.steps);
+    const Eigen::VectorXd lengths = slopes.steps.plus + slopes.steps.minus;
     const Eigen::VectorXd values = checker.Values(x).cwiseAbs();
     for (Index i = 0; i < jacobian.rows(); ++i) {
       if (is_analytic[i]) continue;
@@ -762,29 +777,73 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
     return slopes;
   };
   // The lower triangle of the Lagrangian's Hessian in the same way, with zeros
-  // for what may be roundoff.
-  const auto curvature = [&](const Eigen::VectorXd& x) {
-    Eigen::VectorXd lengths;
+  // for what may be roundoff. First the rows with analytic first derivatives.
+  const auto add_differences_of_slopes = [&](const Eigen::VectorXd& x,
+                                             const Slopes& slopes,
+                                             Eigen::MatrixXd* h) {
+    ProbeSteps steps;
     const Eigen::MatrixXd differences = Differences(
-        checker.space(), x, kDetour, kDetour,
+        space, x, kDetour, kDetour,
         [&](const Eigen::VectorXd& z) -> Eigen::VectorXd {
-          return find_slopes(z).values.transpose() * weights;
+          return checker.Analytic(z, &matrices).transpose() * analytic_weights;
         },
-        &lengths);
-    const Slopes slopes = find_slopes(x);
-    const Eigen::VectorXd noise =
-        2.0 *
-        (slopes.noise + kRoundoff * slopes.values.cwiseAbs()).transpose() *
-        weights.cwiseAbs();
-    Eigen::MatrixXd h = Eigen::MatrixXd::Zero(n, n);
+        &steps);
+    const Eigen::VectorXd noise = 2.0 * kRoundoff *
+                                  slopes.values.cwiseAbs().transpose() *
+                                  analytic_weights.cwiseAbs();
     for (Index j = 0; j < n; ++j) {
+      const double length = steps.plus[j] + steps.minus[j];
       for (Index i = 0; i < n; ++i) {
-        if (IsNonzero(differences(i, j), noise[i] / lengths[j])) {
-          h(std::max(i, j), std::min(i, j)) = 1.0;
+        if (IsNonzero(differences(i, j), noise[i] / length)) {
+          (*h)(std::max(i, j), std::min(i, j)) = 1.0;
         }
       }
     }
-    return h;
+  };
+  // Then the others, from second differences of their values.
+  const auto add_second_differences = [&](const Eigen::VectorXd& x,
+                                          const Slopes& slopes,
+                                          Eigen::MatrixXd* h) {
+    // One step for each coordinate, in a direction where values are defined.
+    const Eigen::VectorXd steps =
+        (slopes.steps.plus.array() > 0.0)
+            .select(slopes.steps.plus, -slopes.steps.minus);
+    Eigen::VectorXd point = x;
+    Eigen::VectorXd dx = Eigen::VectorXd::Zero(n);
+    const auto moved = [&](absl::Span<const Index> cols, double fraction) {
+      space.Move(x, cols, fraction, steps, dx, point);
+      const Eigen::VectorXd values = checker.Values(point);
+      space.Restore(x, cols, point);
+      return values;
+    };
+    // Whether a - b - c + d is not zero in some row.
+    const auto differ = [&](const Eigen::VectorXd& a, const Eigen::VectorXd& b,
+                            const Eigen::VectorXd& c, const Eigen::VectorXd& d,
+                            const Eigen::VectorXd& noise) {
+      return absl::c_any_of(numeric_rows, [&](Index i) {
+        const double size =
+            std::abs(a[i]) + std::abs(b[i]) + std::abs(c[i]) + std::abs(d[i]);
+        return IsNonzero((a[i] - b[i]) - (c[i] - d[i]),
+                         kRoundoff * size + noise[i]);
+      });
+    };
+    const Eigen::VectorXd here = checker.Values(x);
+    const Eigen::VectorXd none = Eigen::VectorXd::Zero(here.size());
+    std::vector<Eigen::VectorXd> ends(n);
+    for (Index j = 0; j < n; ++j) ends[j] = moved({j}, 1.0);
+    for (Index j = 0; j < n; ++j) {
+      // The middle of the step is rounded.
+      const Index p = info.point_of_step[j];
+      const Eigen::VectorXd noise = kRoundoff * (p < 0 ? 0.0 : std::abs(x[p])) *
+                                    slopes.values.col(j).cwiseAbs();
+      const Eigen::VectorXd middle = moved({j}, 0.5);
+      if (differ(ends[j], middle, middle, here, noise)) (*h)(j, j) = 1.0;
+      for (Index i = j + 1; i < n; ++i) {
+        if (differ(moved({i, j}, 1.0), ends[i], ends[j], here, none)) {
+          (*h)(i, j) = 1.0;
+        }
+      }
+    }
   };
 
   std::mt19937 random(1);
@@ -805,7 +864,8 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
     Eigen::VectorXd x = x0;
     checker.evaluator().Integrate(x0, dx, x);
     if (!checker.Values(x).allFinite()) continue;
-    Eigen::MatrixXd h;
+    const Slopes slopes = find_slopes(x);
+    Eigen::MatrixXd h = Eigen::MatrixXd::Zero(n, n);
     if (exact) {
       checker.evaluator().StartSolve();
       if (!checker.evaluator().EvaluateDerivatives(x) ||
@@ -814,10 +874,11 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
       }
       h = checker.evaluator().hessian().ToDense();
     } else {
-      h = curvature(x);
+      if (!analytic_weights.isZero(0.0))
+        add_differences_of_slopes(x, slopes, &h);
+      if (!numeric_rows.empty()) add_second_differences(x, slopes, &h);
     }
     ++num_points;
-    const Slopes slopes = find_slopes(x);
     for (Index j = 0; j < n; ++j) {
       // At the one value of a fixed variable, an entry can be zero that is not
       // when the bounds change.
