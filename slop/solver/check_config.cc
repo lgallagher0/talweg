@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -16,10 +17,13 @@ namespace {
 // What an Evaluator calls the rows that an OCP layout adds.
 const std::vector<std::string> kReservedGroups = {"dynamics", "initial state"};
 
-void AddRow(double lower, double upper, ProblemTraits* traits) {
+void AddRow(double lower, double upper, const std::optional<Penalty>& soft,
+            ProblemTraits* traits) {
   if (!std::isfinite(lower) && !std::isfinite(upper)) return;
   traits->has_constraints = true;
   (lower == upper ? traits->has_equalities : traits->has_inequalities) = true;
+  traits->has_soft_l2 |=
+      soft.has_value() && std::holds_alternative<L2Penalty>(*soft);
 }
 
 // Equal bounds fix a variable, which takes no method at all, except for later
@@ -59,7 +63,7 @@ ProblemTraits GetTraits(const Nlp& problem) {
     traits.groups.push_back(group.name);
     for (Index i = 0; i < group.lower.size(); ++i, ++row) {
       if (row < reserved.size() && reserved[row]) continue;
-      AddRow(group.lower[i], group.upper[i], &traits);
+      AddRow(group.lower[i], group.upper[i], group.soft, &traits);
     }
   }
   AddBounds(s.x_lower, s.x_upper, &traits);
@@ -96,7 +100,7 @@ ProblemTraits GetTraits(const OcpProblem& problem) {
     for (const ConstraintGroup& group : s.constraints) {
       traits.groups.push_back(group.name);
       for (Index i = 0; i < group.lower.size(); ++i) {
-        AddRow(group.lower[i], group.upper[i], &traits);
+        AddRow(group.lower[i], group.upper[i], group.soft, &traits);
       }
     }
     AddBounds(s.x_lower, s.x_upper, &traits);

@@ -720,7 +720,7 @@ TEST(FeedbackTest, KnowsTheBoundsOfThisMoment) {
   EXPECT_EQ(control(1), 0.25);
 }
 
-// The new stage passes the first checks, and the QP solver refuses it later.
+// The new stage has a soft row of a kind that QP solvers do not support.
 TEST(ShiftHorizonReuseTest, AFailedShiftChangesNothing) {
   std::mt19937 random = SeededRandom(9);
   const Instance instance = Draw(6, random);
@@ -733,7 +733,7 @@ TEST(ShiftHorizonReuseTest, AFailedShiftChangesNothing) {
   const absl::Status status = solver->ShiftHorizon(
       std::make_unique<TunableStage>(soft, false, instance.stages[0]), nullptr,
       nullptr);
-  ASSERT_EQ(status.code(), absl::StatusCode::kUnimplemented) << status;
+  ASSERT_EQ(status.code(), absl::StatusCode::kInvalidArgument) << status;
   ExpectSame(solver->Solve(guess), fresh->Solve(guess));
   // It can still be shifted.
   ASSERT_TRUE(solver->ShiftHorizon().ok());

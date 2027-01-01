@@ -312,11 +312,11 @@ TEST(GainsTest, KnowWhichConstraintsHold) {
       const auto& [problem, first, second] = examples[i];
       SCOPED_TRACE(testing::Message() << "example " << i << "\n"
                                       << ToText(config));
-      auto solver = Solver::Create(problem.Build(), config);
-      if (solver.status().code() == absl::StatusCode::kUnimplemented) {
-        EXPECT_TRUE(std::holds_alternative<L2Penalty>(problem.soft.value()));
+      if (IsQpOrLp(config.subproblem) && problem.soft.has_value() &&
+          std::holds_alternative<L2Penalty>(*problem.soft)) {
         continue;  // QP solvers have no soft rows of this kind.
       }
+      auto solver = Solver::Create(problem.Build(), config);
       ASSERT_TRUE(solver.ok()) << solver.status();
       Trajectory guess = solver->MakeTrajectory();
       // The second solve starts at the solution.

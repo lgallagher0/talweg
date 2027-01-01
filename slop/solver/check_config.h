@@ -45,6 +45,7 @@ struct ProblemTraits {
   bool has_constraints = false;     // Rows or bounds, but not dynamics.
   bool has_equalities = false;      // Neither dynamics nor initial rows.
   bool has_inequalities = false;    // Including bounds that are not equal.
+  bool has_soft_l2 = false;         // Any soft row with an L2Penalty.
   bool fixes_later_states = false;  // By equal bounds.
   bool has_residuals = false;
   Index num_steps = 0;

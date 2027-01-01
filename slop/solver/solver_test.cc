@@ -13,8 +13,10 @@
 #include "gtest/gtest.h"
 #include "slop/problem/autodiff.h"
 #include "slop/problem/nlp_builder.h"
+#include "slop/problem/quadratic_test_util.h"
 #include "slop/problem/stage_builder.h"
 #include "slop/problem/test_problems_test_util.h"
+#include "slop/solver/check_config.h"
 #include "slop/solver/presets.h"
 #include "slop/solver/trace_recorder.h"
 
@@ -275,8 +277,9 @@ TEST(SolverTest, TheObjectiveIncludesSoftPenalties) {
           presets::LevenbergMarquardt(), presets::FilterSqp()}) {
       config.scaling =
           UserScaling{.objective = 10.0, .constraints = {{"c", 5.0}}};
-      auto solver = Solver::Create(builder.Build(), config);
-      if (solver.status().code() == absl::StatusCode::kUnimplemented) continue;
+      auto problem = builder.Build();
+      if (!CheckConfig(*problem, config).empty()) continue;  // L2 in SQP.
+      auto solver = Solver::Create(std::move(problem), config);
       ASSERT_TRUE(solver.ok()) << solver.status();
       const auto trace = std::make_shared<TraceRecorder>();
       solver->AddObserver(trace);
@@ -284,6 +287,25 @@ TEST(SolverTest, TheObjectiveIncludesSoftPenalties) {
       ASSERT_EQ(result.status, SolveStatus::kConverged) << ToText(config);
       EXPECT_NEAR(result.objective, best, 1e-5) << ToText(config);
       EXPECT_EQ(result.objective, trace->rows().back().view.objective);
+    }
+  }
+}
+
+// min x^2 / 2 - 10 x with a price on |x|, which stops short of 0 or not.
+TEST(SolverTest, SoftL1Equalities) {
+  for (const auto& [weight, best] : {std::pair(1.0, 9.0), {20.0, 0.0}}) {
+    for (const SolverConfig& config :
+         {presets::Newton(), presets::InteriorPoint(), presets::ProximalAl(),
+          presets::FilterSqp()}) {
+      auto problem = std::make_unique<QuadraticNlp>(1);
+      problem->Q(0, 0) = 1.0;
+      problem->q[0] = -10.0;
+      problem->AddRow(Vector::Ones(1), 0.0, 0.0, 0.0, L1Penalty{weight});
+      auto solver = Solver::Create(std::move(problem), config);
+      ASSERT_TRUE(solver.ok()) << solver.status();
+      const SolveResult result = solver->Solve(Vector::Constant(1, 1.0));
+      EXPECT_EQ(result.status, SolveStatus::kConverged) << ToText(config);
+      EXPECT_NEAR(result.solution.x[0], best, 1e-5) << ToText(config);
     }
   }
 }
