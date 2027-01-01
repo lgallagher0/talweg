@@ -502,7 +502,8 @@ PivotStatus Riccati::FactorStages(bool relax, bool same_rows) {
 // variance of J z if z has covariance H^-1. That is a Kalman filter over the
 // stages: the controls are noise of covariance R^-1, and the costs of the
 // states before are measurements. An estimate will do, so only the diagonal of
-// H counts, parameters do not vary, and the other rows are left out.
+// H counts, parameters do not vary, and the other rows and the cost of the
+// row's own state are left out.
 void Riccati::MeasureRelaxation() {
   const auto curvature = [&](Index k, Index j) {
     const double diagonal = system_->diagonal[ocp_.stages[k].x + j];
