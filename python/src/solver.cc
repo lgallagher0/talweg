@@ -232,7 +232,14 @@ class PythonObserver final : public Observer {
     const nb::object action =
         Call("OnIteration", [&] { return nb::cast(Iteration(view)); });
     // A method without a return statement goes on.
-    return action.is_none() ? Action::kContinue : nb::cast<Action>(action);
+    if (action.is_none()) return Action::kContinue;
+    // A cast would make an Action of True.
+    if (!action.type().is(nb::type<Action>())) {
+      throw nb::type_error(
+          ("OnIteration has to return an Action or None, not " + Repr(action))
+              .c_str());
+    }
+    return nb::cast<Action>(action);
   }
   void OnTrial(const TrialView& view) override {
     Call("OnTrial", [&] { return nb::cast(view, nb::rv_policy::copy); });

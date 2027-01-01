@@ -69,6 +69,14 @@ class ConfigTest(unittest.TestCase):
     barrier.mu0 = 0.3
     self.assertEqual(config.inequalities.mu0, 0.2)
 
+  def test_comparisons(self):
+    self.assertFalse(slop.SolverConfig() == None)  # pylint: disable=C0121
+    self.assertTrue(slop.Barrier() != None)  # pylint: disable=C0121
+    self.assertNotEqual(slop.Barrier(), slop.Exact())
+    for mutable in (slop.Barrier(), slop.SolverConfig()):
+      with self.assertRaises(TypeError):
+        hash(mutable)
+
   def test_mistakes(self):
     config = slop.SolverConfig()
     with self.assertRaises(AttributeError):

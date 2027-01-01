@@ -53,11 +53,14 @@ void BindOption(nb::module_& m, const char* name, const char* doc) {
     using T = std::decay_t<decltype(setting)>;
     if constexpr (std::is_enum_v<T>) BindEnum<T>(m);
   });
-  BindSettings<S>(m, name, kVisit, doc)
-      .def("__eq__", [](const S& a, nb::handle b) {
-        S other;
-        return nb::try_cast(b, other) && a == other;
-      });
+  auto c = BindSettings<S>(m, name, kVisit, doc);
+  c.def(
+      "__eq__",
+      [](const S& a, nb::handle b) {
+        return nb::isinstance<S>(b) && a == nb::cast<const S&>(b);
+      },
+      "other"_a.none());
+  c.attr("__hash__") = nb::none();  // Options can change.
 }
 
 template <typename... Ts>
@@ -125,10 +128,14 @@ void BindSolverConfig(nb::module_& m) {
   const auto to_text = [](const Config& self) { return ToText(self.Get()); };
   const auto copy = [](const Config& self) { return Config(self.Get()); };
   c.def("__repr__", to_text);
-  c.def("__eq__", [](const Config& self, nb::handle other) {
-    return nb::isinstance<Config>(other) &&
-           self.Get() == nb::cast<const Config&>(other).Get();
-  });
+  c.def(
+      "__eq__",
+      [](const Config& self, nb::handle other) {
+        return nb::isinstance<Config>(other) &&
+               self.Get() == nb::cast<const Config&>(other).Get();
+      },
+      "other"_a.none());
+  c.attr("__hash__") = nb::none();
   c.def("__copy__", copy);
   c.def("__deepcopy__",
         [copy](const Config& self, nb::handle) { return copy(self); });

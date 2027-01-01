@@ -115,6 +115,21 @@ class FunctionsTest(unittest.TestCase):
     manifold = slop.UnitQuaternion()
     np.testing.assert_allclose(
         manifold.Integrate(a, manifold.Difference(a, b)), b)
+    with self.assertRaises(TypeError):
+      slop.Product([slop.Euclidean(1), None])
+
+  def test_arrays(self):
+    bounds = slop.Bounds([1.0, 2.0], 3.0)
+    with self.assertRaises(ValueError):
+      bounds.lower[0] = 1.5
+    builder = slop.NlpBuilder()
+    builder.AddVariables(1)
+    block = builder.AddVariables(2)
+    x = np.arange(3.0)
+    block.In(x)[0] = 5.0
+    self.assertEqual(x[1], 5.0)
+    x.flags.writeable = False
+    self.assertEqual(list(block.In(x)), [5.0, 2.0])
 
   def test_undefined_shortens_the_step(self):
     x = ca.SX.sym("x")

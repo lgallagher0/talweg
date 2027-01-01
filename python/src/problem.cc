@@ -42,9 +42,13 @@ BoundValue ToBound(const Vector& v) {
   if (v.is_scalar) return BoundValue(v.value[0]);
   return BoundValue(v.value);
 }
+// An array is a copy, so it is read-only: a change would be lost.
 nb::object ToPython(const BoundValue& bound) {
   const Eigen::VectorXd value = bound.Expand(1);
-  return bound.is_scalar() ? nb::cast(value[0]) : nb::cast(value);
+  if (bound.is_scalar()) return nb::cast(value[0]);
+  nb::object array = nb::cast(value);
+  array.attr("setflags")("write"_a = false);
+  return array;
 }
 
 // All but CustomLoss, which only C++ can define.
@@ -155,9 +159,17 @@ void BindManifolds(nb::module_& m) {
   m.def("UnitQuaternion", &UnitQuaternion,
         "Orientations, stored (x, y, z, w). A step is a rotation vector in the "
         "body frame.");
-  m.def("Product", &Product, "parts"_a,
-        "Points of the parts, one after the other. A floating-base robot is "
-        "Product([Euclidean(3), UnitQuaternion(), Euclidean(n)]).");
+  m.def(
+      "Product",
+      [](std::vector<ManifoldPtr> parts) {
+        for (const ManifoldPtr& part : parts) {
+          if (part == nullptr) throw nb::type_error("a part is None");
+        }
+        return Product(std::move(parts));
+      },
+      "parts"_a,
+      "Points of the parts, one after the other. A floating-base robot is "
+      "Product([Euclidean(3), UnitQuaternion(), Euclidean(n)]).");
 }
 
 // ---- Nonlinear programs ----
@@ -169,10 +181,16 @@ void BindNlps(nb::module_& m) {
       .def_ro("size", &BlockId::size)
       .def(
           "In",
-          [](const BlockId& b, nb::ndarray<nb::numpy> x) {
-            return nb::cast(x)[nb::slice(b.start, b.start + b.size)];
+          [](const BlockId& b, nb::handle x) {
+            if (!nb::ndarray_check(x)) {
+              throw nb::type_error("x has to be an array");
+            }
+            return nb::object(x[nb::slice(b.start, b.start + b.size)]);
           },
-          "x"_a, "This block's part of x, as a view: point.In(solution.x).");
+          "x"_a,
+          nb::sig("def In(self, x: numpy.typing.NDArray) -> "
+                  "numpy.typing.NDArray"),
+          "This block's part of x, as a view: point.In(solution.x).");
   nb::class_<Nlp>(m, "Nlp", "A problem from NlpBuilder or AsNlp.")
       .def("Validate", [](const Nlp& self) { Check(self.Validate()); });
 

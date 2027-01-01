@@ -220,6 +220,18 @@ class ObserverTest(unittest.TestCase):
     solver.RemoveObserver(observer)
     self.assertEqual(solver.Solve([-1.2, 1.0]).status, slop.SolveStatus.Converged)
 
+  def test_only_actions_stop(self):
+
+    class Yes(slop.Observer):
+
+      def OnIteration(self, view):
+        return True
+
+    solver = valley()
+    solver.AddObserver(Yes())
+    with self.assertRaisesRegex(TypeError, "Action or None, not True"):
+      solver.Solve([-1.2, 1.0])
+
   def test_printer(self):
     lines = []
     solver = valley()
