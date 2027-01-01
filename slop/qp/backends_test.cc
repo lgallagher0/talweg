@@ -128,5 +128,27 @@ INSTANTIATE_TEST_SUITE_P(
                     Case{"HighsSparse", MakeHighs, true, true, 1e-7}),
     [](const auto& info) { return info.param.name; });
 
+// DAQP leaves the multipliers alone if it fails.
+TEST(DaqpTest, AFailureReturnsNoOldMultipliers) {
+  StoredMatrix rows = StoredMatrix::Dense(1, 1);
+  rows.dense().setOnes();
+  QpProblem qp;
+  qp.a = &rows;
+  qp.diagonal = qp.upper = qp.row_upper = Eigen::VectorXd::Ones(1);
+  qp.gradient = Eigen::VectorXd::Constant(1, -5.0);
+  qp.lower = qp.row_lower = Eigen::VectorXd::Zero(1);
+  auto solver = MakeDaqp();
+  ASSERT_TRUE(solver->Setup(qp).ok());
+  QpResult result;
+  solver->Solve(qp, 1e-9, nullptr, &result);
+  ASSERT_EQ(result.status, QpStatus::kSolved);
+  ASSERT_GT(result.z[0] + result.y[0], 1.0);
+  qp.row_lower[0] = qp.row_upper[0] = 2.0;
+  solver->Solve(qp, 1e-9, nullptr, &result);
+  ASSERT_EQ(result.status, QpStatus::kInfeasible);
+  EXPECT_EQ(result.z[0], 0.0);
+  EXPECT_EQ(result.y[0], 0.0);
+}
+
 }  // namespace
 }  // namespace slop

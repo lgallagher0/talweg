@@ -157,6 +157,8 @@ class DaqpBackend final : public QpBackend {
     const double seconds = qp.SecondsLeft();
     if (seconds <= 0.0) return DAQP_EXIT_TIMELIMIT;
     work_.settings->time_limit = seconds < 1e9 ? seconds : 0.0;  // 0: none.
+    // DAQP sets them only if it succeeds.
+    multipliers_.setZero();
     DAQPResult result = {};
     result.x = x_.data();
     result.lam = multipliers_.data();
