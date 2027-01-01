@@ -126,22 +126,36 @@ class KktStepSolver final : public StepSolver {
       }
       return status;
     };
-    const bool was_downhill = step->model.linear < 0.0;
-    int k = 0;
-    for (; k < kMaxPlans &&
-           state.formulation->PlanActiveSet(at.iterate, at.values, step);
+    bool planned = false;
+    for (int k = 0; k < kMaxPlans && state.formulation->PlanActiveSet(
+                                         at.iterate, at.values, step);
          ++k) {
+      planned = true;
       if (const StepStatus status = solve_again(); status != StepStatus::kOk) {
         return status;
       }
     }
-    // An unfinished plan may lead uphill where the original step does not. A
-    // finished one goes uphill only to reduce the infeasibility.
-    if (k == kMaxPlans && was_downhill && step->model.linear >= 0.0) {
+    // An unfinished plan may not lead downhill. The original step does.
+    if (planned && !IsDescent(state, *step)) {
       state.formulation->PlanActiveSet(at.iterate, at.values, nullptr);
       return solve_again();
     }
     return StepStatus::kOk;
+  }
+
+  // Whether phi + nu * theta falls along the step, nu being the step's largest
+  // multiplier of an exact row. Newton steps on a convex model fulfill this.
+  static bool IsDescent(const SolverState& state, const Step& step) {
+    const auto& treatments = state.formulation->treatments();
+    double nu = 0.0;
+    for (size_t i = 0; i < treatments.size(); ++i) {
+      if (treatments[i].method != RowMethod::kExact) continue;
+      nu = std::max(nu,
+                    std::abs(state.current.iterate.lambda[i] + step.lambda[i]));
+    }
+    const double reduction =
+        state.current.measures.infeasibility - step.model.infeasibility;
+    return step.model.linear < nu * reduction;
   }
 
   // Finds the shift and dual regularization that make the matrix usable, and
