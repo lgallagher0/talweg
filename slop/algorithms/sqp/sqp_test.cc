@@ -2,10 +2,12 @@
 
 #include "slop/algorithms/sqp/sqp.h"
 
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <numbers>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -386,6 +388,27 @@ TEST(FilterSqpTest, FallsBackToGaussNewton) {
   };
   EXPECT_EQ(solve(HessianFallback::kGaussNewton), 0.0);
   EXPECT_GT(solve(HessianFallback::kShift), 0.0);
+}
+
+// One iteration can reject many steps. QP solvers give up after the deadline.
+TEST(FilterSqpTest, WatchesTheTimeBetweenTrials) {
+  int trials = 0;
+  NlpBuilder builder(1);
+  builder.SetObjective(
+      [&trials](const ConstVectorRef& x) {
+        if (x[0] == 1.0) return 1.0;
+        ++trials;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return std::nan("");
+      },
+      [](const ConstVectorRef&, VectorRef g) { g[0] = 1.0; });
+  SolverConfig config = presets::FilterSqp();
+  config.curvature = QuasiNewton{};
+  config.max_seconds = 0.02;
+  const SolveResult result =
+      SolveWith(builder.Build(), Vector::Constant(1, 1.0), config);
+  EXPECT_EQ(result.status, SolveStatus::kTimeLimit);
+  EXPECT_LE(trials, 1);
 }
 
 }  // namespace
