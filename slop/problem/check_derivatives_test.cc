@@ -279,6 +279,43 @@ TEST(CheckDerivativesTest, ChecksCustomLosses) {
   }
 }
 
+// Neither the roundoff of small values nor a kink in the slope is a mistake.
+TEST(CheckDerivativesTest, AcceptsCorrectLosses) {
+  // Tukey's loss with the scale b^2, and Huber's.
+  class Loss final : public LossFunction {
+   public:
+    Loss(double b, bool huber) : b_(b), huber_(huber) {}
+    LossValue Evaluate(double s) const override {
+      if (!huber_) {
+        const double w = std::max(0.0, 1.0 - s / (b_ * b_));
+        return {b_ * b_ / 3.0 * (1.0 - w * w * w), w * w, -2.0 * w / (b_ * b_)};
+      }
+      if (s <= b_ * b_) return {s, 1.0, 0.0};
+      const double r = std::sqrt(s);
+      return {2.0 * b_ * r - b_ * b_, b_ / r, -0.5 * b_ / (r * s)};
+    }
+
+   private:
+    double b_;
+    bool huber_;
+  };
+  for (const bool huber : {false, true}) {
+    for (const double size : {1e-9, 1e-6, 1e-4, 1e-2, 1.0, 100.0, 1e4}) {
+      NlpBuilder builder;
+      const BlockId x = builder.AddVariables(1);
+      builder.AddResidual(
+          "r", Autodiff(1, [](auto&& x, auto&& out) { out[0] = x[0]; }),
+          CustomLoss{.function = std::make_shared<Loss>(100.0, huber)}, {x});
+      const auto errors = CheckDerivatives(*builder.Build(),
+                                           Eigen::VectorXd::Constant(1, size));
+      ASSERT_TRUE(errors.ok()) << errors.status();
+      for (const DerivativeError& e : *errors) {
+        ADD_FAILURE() << "at " << size << ": " << ToString(e);
+      }
+    }
+  }
+}
+
 TEST(CheckDerivativesTest, NamesTheStage) {
   OcpProblem problem = MakeIrregularProblem({.rotations = false});
   // Claims that its dynamics do not depend on the last control.

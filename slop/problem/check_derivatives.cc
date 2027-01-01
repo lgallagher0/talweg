@@ -77,16 +77,36 @@ class Report {
   void CheckLoss(const ResidualGroup& group, double squared_norm) {
     const auto* custom = std::get_if<CustomLoss>(&group.loss);
     if (custom == nullptr || squared_norm == 0.0) return;
-    const double step = kCentralStep * squared_norm;
-    const LossValue at = custom->function->Evaluate(squared_norm);
-    const LossValue plus = custom->function->Evaluate(squared_norm + step);
-    const LossValue minus = custom->function->Evaluate(squared_norm - step);
+    const LossFunction& loss = *custom->function;
+    const LossValue at = loss.Evaluate(squared_norm);
+    const double size = std::max(1.0, std::abs(at.first));
     const std::string name = absl::StrCat("loss of residual ", group.name);
+
+    const double step = kCentralStep * squared_norm;
+    // Losses compute small values from numbers as large as the squared norm at
+    // which their slope changes, and leave the roundoff of those.
+    const double scale =
+        at.second == 0.0 ? 0.0 : std::abs(at.first / at.second);
+    const double roundoff =
+        kRoundoff * (std::abs(at.value) + size * scale) / step;
     CompareNumbers(name, 0, 0, "|r|^2", at.first,
-                   (plus.value - minus.value) / (2.0 * step), tolerance_, 1.0);
+                   (loss.Evaluate(squared_norm + step).value -
+                    loss.Evaluate(squared_norm - step).value) /
+                       (2.0 * step),
+                   tolerance_ + roundoff, 1.0);
+
+    // Where two pieces of a loss meet, the slope has a kink. Either side will
+    // do.
+    const auto slope = [&](double h) {
+      return (loss.Evaluate(squared_norm + h).first - at.first) / h;
+    };
+    const double after = slope(kOneSidedStep * squared_norm);
+    const double before = slope(-kOneSidedStep * squared_norm);
+    const bool is_after =
+        std::abs(after - at.second) <= std::abs(before - at.second);
     CompareNumbers(absl::StrCat("slope of the ", name), 0, 0, "|r|^2",
-                   at.second, (plus.first - minus.first) / (2.0 * step),
-                   tolerance_, 1.0 / squared_norm);
+                   at.second, is_after ? after : before, tolerance_,
+                   size / squared_norm);
   }
 
   void Drop(size_t size) { errors_.resize(size); }
