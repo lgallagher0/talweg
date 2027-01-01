@@ -68,7 +68,7 @@ Setting `config.threads` above one lets independent stages run concurrently. Eac
 A robot can pass through an obstacle between control updates. slop can check clearance along the path while holding the control fixed. Section 3 shows how to choose where to check.
 
 == Reusing a solution
-In model predictive control and #link("https://github.com/lgallagher0/talweg/blob/745bf38/examples/mhe.cc")[moving horizon estimation], the time window advances with each new measurement. `ShiftHorizon` shifts the previous states, controls and multipliers to give the next solve a starting point. The solver can reuse its workspace while dimensions, sparsity and bound types stay fixed.
+In model predictive control and #link("https://github.com/lgallagher0/talweg/blob/745bf38/examples/mhe.cc")[moving horizon estimation], the time window advances with each new measurement. `ShiftHorizon` shifts the previous states, controls and multipliers to give the next solve a starting point. The solver can reuse its workspace while dimensions and sparsity stay fixed. Bounds may change.
 ]
 
 #pagebreak()

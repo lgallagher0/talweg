@@ -92,7 +92,8 @@ after accepted steps. Use them when second derivatives are expensive.
   `FunnelSqp` expand the low-rank update into a dense matrix for the QP. They
   accept it for dense NLPs, and for other problems with at most 100 step
   variables, unless `kInterior` solves the QP of a control problem. Above that
-  size, they need `NoConvexification` and a `QpSolver` without `equality_step`.
+  size, they need `NoConvexification` and a `QpSolver` with the backend `kPiqp`
+  and without `equality_step`.
 
 ```cpp
 auto stagewise = slop::presets::InteriorPoint();
@@ -175,8 +176,8 @@ and terminal targets still use the augmented Lagrangian and can be violated
 at an early exit. Check the status and residuals before using a plan.
 Project commands again if applying the returned gains to a different state.
 
-Box controls require a fully specified initial state, Euclidean states,
-no shared decision parameters and no equal bounds on the first state. Set a
+Box controls require a fully specified initial state, Euclidean states
+and no shared decision parameters. Set a
 terminal target with equal state bounds or an AL equality row. Keep the preset's
 line search without corrections, exact dynamics and no restoration. The [lane
 change](../examples/box_ddp.cc) combines input limits with a speed-dependent

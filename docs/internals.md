@@ -118,8 +118,9 @@ are close to the exact ones only if the tolerances are small for the units of
 the cost. In all other cases, and after a solve without a step, a bound or row
 either holds in the gains or has no effect. It holds if its bounds are equal or
 if it is active, unless it is a soft row that is violated at a constant price.
-If more rows hold than later controls can satisfy from another state, a soft row
-would have to give way there. The gains do not know which one, and can be wrong.
+If more rows hold than later controls can satisfy from another state, some row
+has to give way or become inactive there. The gains do not know which one, and
+can be wrong.
 A pinned state has a column like any other, because the state that a controller
 measures need not equal the planned one.
 

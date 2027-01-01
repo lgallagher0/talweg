@@ -58,11 +58,11 @@ class Solver {
   // All bounds may change. Solve accepts any change that a new solver would:
   // where bounds become finite, infinite, equal or different, it sets up its
   // method again, which allocates memory. So a contact force may have limits of
-  // [0, 0] in one solve and others in the next. If a lower bound is above its
-  // upper bound, Solve returns kLocallyInfeasible.
+  // [0, 0] in one solve and others in the next. If a hard lower bound is above
+  // its upper bound, Solve returns kLocallyInfeasible.
   //
-  // Sizes and sparsity must not change, and no bound may be NaN. Otherwise
-  // Solve returns kNumericalFailure.
+  // Sizes and sparsity must not change, no bound may be NaN, and those of a
+  // soft row must not cross. Otherwise Solve returns kNumericalFailure.
   //
   // Every user object gets a NewPoint at the start of each solve.
 

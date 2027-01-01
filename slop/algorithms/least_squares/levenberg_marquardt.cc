@@ -1,5 +1,5 @@
-// Levenberg-Marquardt: every step is a full step, and a bad one is computed
-// again with more damping.
+// Levenberg-Marquardt: a bad step is computed again with more damping. Steps
+// are only shortened where damping cannot do it.
 
 #include <algorithm>
 #include <chrono>

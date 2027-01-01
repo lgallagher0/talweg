@@ -92,7 +92,8 @@ struct EvaluatorOptions {
 // Evaluate methods return false if any output is NaN or infinite. Outputs are
 // then unspecified.
 //
-// Nothing here allocates after construction, apart from what user code does.
+// Nothing here allocates after construction, apart from UpdateBoundKinds and
+// what user code does.
 class Evaluator {
  public:
   virtual ~Evaluator() = default;
@@ -114,7 +115,7 @@ class Evaluator {
   // method and the convergence test rely on there being nothing.
   struct BoundsMistake {
     std::string message;      // Empty if there is none.
-    bool infeasible = false;  // No value is within the bounds.
+    bool infeasible = false;  // They are hard, and no value is within them.
   };
   BoundsMistake CheckBounds() const;
 
