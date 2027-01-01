@@ -17,8 +17,9 @@ enum class SolveStatus {
   // reports it once only roundoff is left of the gradient.
   kConverged,
   kAcceptable,         // Stalled or ended early, but looser tolerances pass.
-  kLocallyInfeasible,  // No small step reduces the violation, or a lower bound
-                       // is above its upper bound.
+  kLocallyInfeasible,  // No small step reduces the violation, a lower bound is
+                       // above its upper bound, or fixed variables alone
+                       // violate a row.
   kUnbounded,          // f falls without limit at feasible points.
   kMaxIterations,
   kTimeLimit,

@@ -124,6 +124,7 @@ struct Solver::Impl {
   SolveStatus Finish(LoopStatus status);
   bool GoToBest();
   bool RestartFromGuess();
+  Index FindViolatedFreeRow() const;
   void BuildFormulation();
   std::string ExplainFailure();
   bool HaveGains(SolveStatus status);
@@ -446,17 +447,29 @@ bool Solver::Impl::Start(const Trajectory& guess) {
   formulation->PreparePoint(is_warm ? &warm : nullptr, &it);
   prepared_x = it.x;
   applier->PreparePoint(*evaluator, &it);
-  // A rollout can leave the bounds, where a barrier is undefined. Then the
-  // solve starts from the point before it, and later steps close the gaps in
-  // the dynamics.
-  if (std::holds_alternative<Barrier>(config.inequalities) &&
-      !IsInside(info, it.x)) {
+  // A rollout can leave the bounds, where a barrier is undefined, or grow until
+  // the cost overflows. Then the solve starts from the point before it, and
+  // later steps close the gaps in the dynamics.
+  const auto evaluate = [&] {
+    return evaluator->EvaluateValues(it.x, &state.current.values) &&
+           evaluator->EvaluateDerivatives(it.x);
+  };
+  const bool is_inside =
+      !std::holds_alternative<Barrier>(config.inequalities) ||
+      IsInside(info, it.x);
+  if (!is_inside || !evaluate()) {
     it.x = prepared_x;
+    if (!evaluate()) return false;
   }
   if (!restarted) first_x = it.x;
-  if (!evaluator->EvaluateValues(it.x, &state.current.values)) return false;
+  if (const Index i = FindViolatedFreeRow(); i >= 0) {
+    start_is_infeasible = true;
+    return Fail(absl::StrCat(RowName(info, i), " is ",
+                             state.current.values.rows[i] / info.row_scale[i],
+                             ", out of its bounds, and depends only on "
+                             "variables that equal bounds hold"));
+  }
   formulation->Initialize(is_warm ? &warm : nullptr, state.current.values, &it);
-  if (!evaluator->EvaluateDerivatives(it.x)) return false;
   formulation->ChooseParameters(is_warm ? &warm : nullptr, state.current.values,
                                 evaluator->derivatives(), &it);
   if (guess.lambda.size() == 0 && kkt_solver != nullptr) {
@@ -468,6 +481,23 @@ bool Solver::Impl::Start(const Trajectory& guess) {
   mechanism->Reset();
   acceptance->Reset(state.current.measures);
   return true;
+}
+
+// A hard row that no step can change, violated by more than any result may be.
+// Or -1 if there is none.
+Index Solver::Impl::FindViolatedFreeRow() const {
+  const ProblemInfo& info = evaluator->info();
+  const double tolerance =
+      config.tolerances.acceptable_factor * config.tolerances.primal;
+  for (Index i = 0; i < info.num_rows; ++i) {
+    if (info.row_type[i] != RowType::kFree || info.soft(i).has_value()) {
+      continue;
+    }
+    const double room = tolerance * info.row_scale[i];
+    const double c = state.current.values.rows[i];
+    if (c < info.row_lower[i] - room || c > info.row_upper[i] + room) return i;
+  }
+  return -1;
 }
 
 bool Solver::Impl::Done(SolverState& s) {
@@ -548,10 +578,11 @@ bool Solver::Impl::RestartFromGuess() {
   Point start = state.current;
   start.iterate.x = first_x;
   if (info.ocp != nullptr) {
-    // The guess need not have the given initial state. This point does.
-    const StagePoints& first = info.stage_points[0];
-    start.iterate.x.segment(first.x, first.nx) =
-        state.current.iterate.x.segment(first.x, first.nx);
+    // The guess need not have the given initial state. The current point does.
+    Eigen::VectorXd move(info.num_steps);
+    evaluator->Difference(first_x, state.current.iterate.x, move);
+    move.tail(info.num_steps - info.ocp->stages[0].nx).setZero();
+    evaluator->Integrate(first_x, move, start.iterate.x);
   }
   bool restart = infeasibility.FindFeasiblePoint(&start);
   has_feasible_point = restart;

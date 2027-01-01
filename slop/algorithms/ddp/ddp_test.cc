@@ -660,6 +660,33 @@ TEST(DdpSolveTest, ProjectsWithoutResiduals) {
               projected.result.stats.max_regularization, 1e-12);
 }
 
+// x+ = x^2 + u from 10. Without control, the states after 9 steps overflow.
+// After 8 steps they are finite, but the cost is not. Either way the solve
+// starts from the states of the guess.
+TEST(DdpSolveTest, StartsFromTheGuessIfTheRolloutHasNoCost) {
+  for (const int steps : {9, 8}) {
+    SCOPED_TRACE(steps);
+    StageBuilder square(Euclidean(1), 1), last(Euclidean(1), 0);
+    square.SetDynamics(Autodiff(1, [](auto&& x, auto&& u, auto&& next) {
+      next[0] = x[0] * x[0] + u[0];
+    }));
+    square.AddResidual("effort", Autodiff(1, [](auto&&, auto&& u, auto&& out) {
+                         out[0] = 0.01 * u[0];
+                       }));
+    last.AddResidual("one", Autodiff(1, [](auto&& x, auto&&, auto&& out) {
+                       out[0] = x[0] - 1.0;
+                     }));
+    OcpProblem problem(Eigen::VectorXd::Constant(1, 10.0));
+    problem.AddStages(*square.Build(), steps);
+    problem.AddStages(*last.Build(), 1);
+    auto solver = Solver::Create(std::move(problem), presets::Ddp());
+    ASSERT_TRUE(solver.ok()) << solver.status();
+    Trajectory guess = solver->MakeTrajectory();
+    for (int k = 1; k <= steps; ++k) guess.state(k)[0] = 1.0;
+    EXPECT_EQ(solver->Solve(guess).status, SolveStatus::kConverged);
+  }
+}
+
 // x+ = x + x^3 + u explodes in a few steps from controls that are too large.
 TEST(DdpSolveTest, DivergingRolloutsShortenTheStep) {
   StageBuilder cubic(Euclidean(1), 1);
