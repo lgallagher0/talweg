@@ -506,10 +506,12 @@ bool Solver::Impl::Done(SolverState& s) {
     verdict = SolveStatus::kConverged;
     return true;
   }
-  const double objective =
-      s.current.values.objective / evaluator->info().objective_scale;
-  if (objective < kUnboundedObjective &&
-      s.residuals.primal <= config.tolerances.primal) {
+  // Soft penalties only add to it, so they need a look only if this is low.
+  const ProblemInfo& info = evaluator->info();
+  const Values& values = s.current.values;
+  if (values.objective / info.objective_scale < kUnboundedObjective &&
+      s.residuals.primal <= config.tolerances.primal &&
+      UserObjective(info, values) < kUnboundedObjective) {
     verdict = SolveStatus::kUnbounded;
     return true;
   }

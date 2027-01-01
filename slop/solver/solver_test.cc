@@ -336,6 +336,22 @@ TEST(SolverTest, NoticesThatAProblemIsUnbounded) {
   EXPECT_EQ(result.status, SolveStatus::kUnbounded);
 }
 
+TEST(SolverTest, ASoftPenaltyCanBoundTheObjective) {
+  // Without the penalty it is below any limit at the first step.
+  NlpBuilder builder(1);
+  builder.SetObjective([](const ConstVectorRef& x) { return -1e12 * x[0]; },
+                       FiniteDifference{});
+  builder.AddConstraint(
+      "c", 1, [](const ConstVectorRef& x, VectorRef c) { c[0] = x[0]; },
+      FiniteDifference{}, {.upper = 0.0}, L1Penalty{2e12});
+  builder.SetHessian(FiniteDifference{});
+  SolverConfig config = presets::ProximalAl();
+  config.scaling = NoScaling{};
+  auto solver = Solver::Create(builder.Build(), config);
+  ASSERT_TRUE(solver.ok()) << solver.status();
+  EXPECT_NE(solver->Solve(Vector::Zero(1)).status, SolveStatus::kUnbounded);
+}
+
 TEST(SolverTest, NoticesThatConstraintsContradictEachOther) {
   auto p = Circle();
   p->c = [](const ConstVectorRef& x, VectorRef v, MatrixRef* j) {
