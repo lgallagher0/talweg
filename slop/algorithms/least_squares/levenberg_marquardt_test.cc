@@ -17,6 +17,7 @@
 #include "slop/linalg/backends.h"
 #include "slop/problem/autodiff.h"
 #include "slop/problem/nlp_builder.h"
+#include "slop/problem/quadratic_test_util.h"
 #include "slop/solver/config_test_util.h"
 #include "slop/solver/presets.h"
 #include "slop/solver/solver.h"
@@ -381,6 +382,22 @@ TEST(LevenbergMarquardtTest, AGuessWithoutMultipliersChoosesPenalties) {
     ASSERT_FALSE(given.rows.empty());
     EXPECT_NEAR(given.rows[0].view.rho, 3e3, 1e-6);
   }
+}
+
+// The slack of a barrier starts away from its row. With more damping, it only
+// moves there, across its bound.
+TEST(LevenbergMarquardtTest, ShortensStepsWhereDampingCannot) {
+  SolverConfig config = presets::LevenbergMarquardt();
+  config.equalities = Exact{};
+  config.inequalities = Barrier{};
+  auto problem = std::make_unique<QuadraticNlp>(1);
+  problem->Q(0, 0) = 1.0;
+  problem->q[0] = -2.0;
+  problem->AddRow(Eigen::VectorXd::Constant(1, 0.25), 0.0, -kInfinity, -0.6);
+  const Traced traced = SolveTraced(std::move(problem), config,
+                                    At(Eigen::VectorXd::Constant(1, -0.8)));
+  EXPECT_EQ(traced.result.status, SolveStatus::kConverged);
+  EXPECT_NEAR(traced.result.solution.x[0], -2.4, 1e-4);
 }
 
 }  // namespace

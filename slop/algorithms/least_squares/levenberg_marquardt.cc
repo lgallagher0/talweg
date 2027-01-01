@@ -2,9 +2,11 @@
 // again with more damping.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <variant>
 
 #include "slop/algorithms/augmented_lagrangian/augmented_lagrangian.h"
 #include "slop/solver/convergence.h"
@@ -38,6 +40,9 @@ constexpr double kPoorRatio = 0.75;
 // ratio. Without this, corrections that hardly matter keep some problems from
 // converging.
 constexpr double kMinGain = 0.1;
+// Of the longest step allowed, where damping does not help. A direction that
+// needs shorter ones leads nowhere.
+constexpr double kShortestStep = 1e-3;
 
 class LevenbergMarquardtMechanism final : public StepMechanism {
  public:
@@ -60,6 +65,7 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
       state.stop = SolveStatus::kConverged;
       return AdvanceStatus::kNoStep;
     }
+    double first_damping = 0.0;  // The first that gave a step.
     while (damping_ <= options_.max_damping) {
       state.damping = damping_;
       switch (state.step_solver->Compute({.damping = damping_}, state,
@@ -74,6 +80,7 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
         case StepStatus::kFailed:
           return AdvanceStatus::kFailed;
       }
+      if (first_damping == 0.0) first_damping = damping_;
       const Step& step = state.step;
       state.acceptance->StartStep(current, step.model);
       const double alpha = step.max_primal;
@@ -126,9 +133,15 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
       }
       Raise();
     }
+    trusted_ = 0;
+    if (first_damping > 0.0 && HasUndampedSlacks(state) &&
+        Shorten(state, first_damping)) {
+      damping_ = first_damping;
+      growth_ = 2.0;
+      return AdvanceStatus::kAccepted;
+    }
     // Leaves room to go on if the inner problem changes.
     damping_ = options_.max_damping;
-    trusted_ = 0;
     return AdvanceStatus::kNoStep;
   }
 
@@ -144,6 +157,52 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
     return trial.verdict.accepted
                ? trial.ratio < kPoorRatio
                : trial.verdict.reason == RejectReason::kInsufficientDecrease;
+  }
+
+  // Whether damping may fail to shorten steps. However small it makes dx, the
+  // slacks of a barrier still move to where their rows are, perhaps into a
+  // bound. At infeasible points a relaxation does better than short steps.
+  static bool HasUndampedSlacks(const SolverState& state) {
+    return std::holds_alternative<Barrier>(state.config->inequalities) &&
+           !state.formulation->treatments().empty() &&
+           (state.relaxation == nullptr ||
+            state.residuals.primal <= state.config->tolerances.primal);
+  }
+
+  // Goes a part of the way with the given damping. Returns whether a step was
+  // accepted.
+  bool Shorten(SolverState& state, double damping) {
+    state.damping = damping;
+    if (state.step_solver->Compute({.damping = damping}, state, &state.step) !=
+        StepStatus::kOk) {
+      return false;
+    }
+    const Step& step = state.step;
+    const Measures& current = state.current.measures;
+    state.acceptance->StartStep(current, step.model);
+    const double shortest =
+        std::max(kShortestStep * step.max_primal,
+                 state.acceptance->MinStep(current, step.model));
+    // The full step was tried before.
+    for (double alpha = 0.5 * step.max_primal; alpha >= shortest;
+         alpha *= 0.5) {
+      if (std::chrono::steady_clock::now() >= state.deadline) return false;
+      Verdict verdict{.accepted = false, .reason = RejectReason::kUndefined};
+      if (EvaluateTrial(state, step, alpha, step.max_dual)) {
+        verdict = state.acceptance->Test(current, state.trial.measures,
+                                         step.model, alpha);
+        if (verdict.accepted && !EvaluateTrialDerivatives(state)) {
+          verdict = {.accepted = false, .reason = RejectReason::kUndefined};
+        }
+      }
+      ReportTrial(state, verdict, alpha);
+      if (!verdict.accepted) continue;
+      state.step_length = alpha;
+      state.acceptance->Accept(current, state.trial.measures, step.model,
+                               alpha);
+      return true;
+    }
+    return false;
   }
 
   // Makes an accepted full step longer if the cost says that it is too short.
