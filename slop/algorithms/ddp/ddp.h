@@ -21,7 +21,8 @@ namespace slop {
 // and with them that of FDDP (Mastalli et al., 2020). With box_controls,
 // project the feedback command before evaluating each stage.
 //
-// Multipliers take the linear step. A state that is fixed by its bounds stays
+// Multipliers take the linear step. Equal bounds on a later state are penalized
+// along with the other constraints. Where those are exact, such a state stays
 // where it is, and what the rollout misses becomes a gap.
 std::unique_ptr<StepApplier> MakeRollout(const NonlinearRollout& options);
 

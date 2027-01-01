@@ -151,6 +151,9 @@ class ConstraintHandler {
   // For logs and warm starts: sets `barrier`, or its groups' `penalties`, which
   // has the right size already. Values are those of the scaled problem.
   virtual void SaveParameters(Trajectory* /*trajectory*/) const {}
+
+  // Of its rows and bounds, in the units of SaveParameters. 0 without any.
+  virtual double LargestPenalty() const { return 0.0; }
 };
 
 }  // namespace slop

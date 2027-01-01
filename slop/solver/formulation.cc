@@ -310,4 +310,12 @@ void Formulation::SaveParameters(Trajectory* trajectory) const {
   for (const auto& handler : handlers_) handler->SaveParameters(trajectory);
 }
 
+double Formulation::LargestPenalty() const {
+  double largest = 0.0;
+  for (const auto& handler : handlers_) {
+    largest = std::max(largest, handler->LargestPenalty());
+  }
+  return largest;
+}
+
 }  // namespace slop

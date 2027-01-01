@@ -99,6 +99,10 @@ std::vector<Case> Cases() {
          c.inequalities = AugmentedLagrangian{};
        },
        "relaxation", "penalized inequalities", kNo},
+      {"RestorationWithPenalizedBounds",
+       With(Ocp(), [](T& t) { t.fixes_later_states = true; }), ddp,
+       [](C& c) { c.relaxation = Restoration{}; }, "relaxation",
+       "penalized inequalities or bounds", kNo},
       {"NoHessian",
        With(Unconstrained(), [](T& t) { t.missing_objective_hessian = 0; }),
        newton, [](C&) {}, "curvature", "second derivatives"},

@@ -475,6 +475,30 @@ TEST(DdpSolveTest, TellsWhatIsOutOfReach) {
   }
 }
 
+// The same with a target set by equal bounds, which have penalties of their
+// own.
+TEST(DdpSolveTest, TellsThatBoundsAreOutOfReach) {
+  StageBuilder swing(Euclidean(2), 1), goal(Euclidean(2), 0);
+  swing.SetDynamics(Autodiff(2, [](auto&& x, auto&& u, auto&& out) {
+    using std::sin;
+    out[1] = x[1] + 0.1 * (u[0] - 9.81 * sin(x[0]));
+    out[0] = x[0] + 0.1 * out[1];
+  }));
+  swing.AddResidual("effort", Autodiff(1, [](auto&&, auto&& u, auto&& out) {
+                      out[0] = u[0];
+                    }));
+  swing.SetControlBounds({.lower = -0.5, .upper = 0.5});
+  goal.SetStateBounds(Equal(Eigen::Vector2d(1.0, 0.0)));
+  OcpProblem problem(Eigen::VectorXd::Zero(2));
+  problem.AddStages(*swing.Build(), 20);
+  problem.AddStages(*goal.Build(), 1);
+  auto solver = Solver::Create(std::move(problem), presets::Ddp());
+  ASSERT_TRUE(solver.ok()) << solver.status();
+  const SolveResult result = solver->Solve(solver->MakeTrajectory());
+  EXPECT_EQ(result.status, SolveStatus::kLocallyInfeasible);
+  EXPECT_LT(result.stats.iterations, 100);  // Not at the limit.
+}
+
 // A particle moved by an electric field, in the least time. Without the
 // constraints, that time drops to its lower bound, where the goal is out of
 // reach and the violation has a minimum.

@@ -116,12 +116,7 @@ bool InfeasibilityTest::CurvesUp(const Point& point) {
 // Whether a penalty can grow no further, so that the method has nothing left to
 // push the violation down with.
 bool InfeasibilityTest::PenaltiesAreExhausted() {
-  Trajectory& parameters = state_.parameters;
-  parameters.penalties.setZero(
-      static_cast<Index>(state_.evaluator->info().groups.size()));
-  state_.formulation->SaveParameters(&parameters);
-  return parameters.penalties.size() > 0 &&
-         parameters.penalties.maxCoeff() >= MaxPenalty();
+  return state_.formulation->LargestPenalty() >= MaxPenalty();
 }
 
 double InfeasibilityTest::MaxPenalty() const {

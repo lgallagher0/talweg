@@ -457,6 +457,12 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
     }
   }
 
+  double LargestPenalty() const override {
+    double largest = 0.0;
+    for (const Parameter& p : parameters_) largest = std::max(largest, p.rho);
+    return largest;
+  }
+
  private:
   struct Row {
     Index index = 0;

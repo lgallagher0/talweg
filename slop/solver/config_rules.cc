@@ -166,9 +166,12 @@ void CheckNotSupported(const ConfigCheck& check) {
   // A Filter or Funnel has a rule of its own below.
   if (Is<Restoration>(config.relaxation) &&
       Is<MeritFunction>(config.acceptance) && !qp_or_lp &&
-      problem.has_inequalities && IsAugmentedLagrangian(config.inequalities)) {
+      ((problem.has_inequalities &&
+        IsAugmentedLagrangian(config.inequalities)) ||
+       (problem.fixes_later_states && PenalizesFixedStates(config)))) {
     check.NotSupported("relaxation",
-                       "Restoration does not work with penalized inequalities");
+                       "Restoration does not work with penalized inequalities "
+                       "or bounds");
   }
   if (Is<Elastic>(config.relaxation) && !qp_or_lp) {
     check.NotSupported("relaxation", "Elastic needs a QP or LP solver");

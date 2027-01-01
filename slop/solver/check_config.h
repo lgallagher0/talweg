@@ -42,9 +42,10 @@ struct ProblemTraits {
   MatrixLayout layout;
   bool is_ocp_problem = false;  // An OcpProblem, not only an OCP layout.
   bool box_compatible = false;
-  bool has_constraints = false;   // Rows or bounds, but not dynamics.
-  bool has_equalities = false;    // Neither dynamics nor initial rows.
-  bool has_inequalities = false;  // Including bounds that are not equal.
+  bool has_constraints = false;     // Rows or bounds, but not dynamics.
+  bool has_equalities = false;      // Neither dynamics nor initial rows.
+  bool has_inequalities = false;    // Including bounds that are not equal.
+  bool fixes_later_states = false;  // By equal bounds.
   bool has_residuals = false;
   Index num_steps = 0;
   std::vector<std::string> groups;  // Names, as in ProblemInfo::groups.

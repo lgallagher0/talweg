@@ -87,6 +87,7 @@ class Formulation {
               Iterate* iterate);
 
   void SaveParameters(Trajectory* trajectory) const;
+  double LargestPenalty() const;
 
  private:
   const ProblemInfo* info_;

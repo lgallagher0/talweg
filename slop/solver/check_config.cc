@@ -22,8 +22,8 @@ void AddRow(double lower, double upper, ProblemTraits* traits) {
   (lower == upper ? traits->has_equalities : traits->has_inequalities) = true;
 }
 
-// Equal bounds fix a variable, which takes no method at all. Either vector may
-// be empty.
+// Equal bounds fix a variable, which takes no method at all, except for later
+// states in a rollout: see PenalizesFixedStates. Either vector may be empty.
 void AddBounds(const Eigen::VectorXd& lower, const Eigen::VectorXd& upper,
                ProblemTraits* traits) {
   for (Index j = 0; j < std::max(lower.size(), upper.size()); ++j) {
@@ -89,10 +89,10 @@ ProblemTraits GetTraits(const OcpProblem& problem) {
     const StageStructure& s = problem.stage(k).structure();
     // Equal bounds fix entries of the first state, which the box sweep does not
     // know about. On later states they are part of the augmented Lagrangian.
-    const bool fixes_first =
-        k == 0 && s.x_lower.size() > 0 && s.x_upper.size() > 0 &&
-        (s.x_lower.array() == s.x_upper.array()).any();
-    traits.box_compatible &= s.state->is_euclidean() && !fixes_first;
+    const bool is_fixed = s.x_lower.size() > 0 && s.x_upper.size() > 0 &&
+                          (s.x_lower.array() == s.x_upper.array()).any();
+    traits.fixes_later_states |= k > 0 && is_fixed;
+    traits.box_compatible &= s.state->is_euclidean() && !(k == 0 && is_fixed);
     for (const ConstraintGroup& group : s.constraints) {
       traits.groups.push_back(group.name);
       for (Index i = 0; i < group.lower.size(); ++i) {

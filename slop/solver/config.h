@@ -372,6 +372,15 @@ struct SolverConfig {
   bool operator==(const SolverConfig&) const = default;
 };
 
+// A rollout cannot keep a later state where it is, only leave a gap before it.
+// With exact dynamics the whole gap then has to close in every step. So where
+// constraints are penalized, a state with equal bounds is one of them.
+inline bool PenalizesFixedStates(const SolverConfig& config) {
+  return std::holds_alternative<NonlinearRollout>(config.step) &&
+         IsAugmentedLagrangian(config.equalities) &&
+         IsAugmentedLagrangian(config.inequalities);
+}
+
 inline bool UsesBoxControls(const SolverConfig& config) {
   const auto* rollout = std::get_if<NonlinearRollout>(&config.step);
   return rollout != nullptr && rollout->box_controls;
