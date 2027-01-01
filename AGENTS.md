@@ -92,6 +92,10 @@ The wrapper builds the target before executing the script. Read
 `SLOP_BUILD_DIR`, `SLOP_JOBS` and `SLOP_TIMING` from the environment.
 Store raw output under the ignored directory `bench/raw/`.
 
+Always pass `--suite` to suites that accept it, and tune only on suites with
+`tune` in the name. Some defaults include problems held back to keep tuning
+honest. Do not run or inspect those during development.
+
 Quote only clean runs. The timing wrapper records interference from programs
 using more than 30% of a core in `bench/raw/timing_runs.jsonl`. Relative
 profiling costs can be useful even on a busy machine.

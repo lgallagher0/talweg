@@ -156,7 +156,7 @@ config.step = slop::NonlinearRollout{
 
 ### Hard actuator limits in DDP
 
-For componentwise limits set with `SetControlBounds`, try the experimental
+For componentwise limits set with `SetControlBounds`, use the
 control-limited backward sweep. Start from the DDP preset.
 
 ```cpp
