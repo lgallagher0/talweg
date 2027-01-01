@@ -236,18 +236,75 @@ void CheckValues(const ConfigCheck& check) {
     require(s->shrink > 0.0 && s->shrink < 1.0, "mechanism",
             "LineSearch.shrink must be between 0 and 1");
   }
+  if (const auto* r = std::get_if<TrustRegion>(&config.mechanism)) {
+    require(r->shrink > 0.0 && r->shrink < 1.0 && r->grow >= 1.0, "mechanism",
+            "TrustRegion needs 0 < shrink < 1 and grow >= 1");
+    // Iterations start with at least 1e-4.
+    require(r->initial_radius > 0.0 && r->max_radius >= 1e-4, "mechanism",
+            "TrustRegion needs initial_radius > 0 and max_radius >= 1e-4");
+  }
   if (const auto* m = std::get_if<MeritFunction>(&config.acceptance)) {
     require(m->armijo > 0.0 && m->armijo < 0.5, "acceptance",
             "MeritFunction.armijo must be between 0 and 0.5");
     require(m->max_infeasibility >= 1.0, "acceptance",
             "MeritFunction.max_infeasibility must be at least 1");
   }
+  if (const auto* f = std::get_if<Filter>(&config.acceptance)) {
+    require(f->infeasibility_margin >= 0.0 && f->infeasibility_margin < 1.0 &&
+                f->objective_margin >= 0.0,
+            "acceptance",
+            "Filter needs 0 <= infeasibility_margin < 1 and objective_margin "
+            ">= 0");
+    require(f->armijo >= 0.0 && f->armijo < 1.0, "acceptance",
+            "Filter.armijo must be at least 0 and below 1");
+    require(f->max_infeasibility > 0.0, "acceptance",
+            "Filter.max_infeasibility must be positive");
+  }
+  if (const auto* f = std::get_if<Funnel>(&config.acceptance)) {
+    require(f->shrink >= 0.0 && f->shrink < 1.0 && f->margin > 0.0 &&
+                f->margin < 1.0,
+            "acceptance", "Funnel needs 0 <= shrink < 1 and 0 < margin < 1");
+    require(f->armijo >= 0.0 && f->armijo < 1.0, "acceptance",
+            "Funnel.armijo must be at least 0 and below 1");
+  }
+  if (const auto* r = std::get_if<Restoration>(&config.relaxation)) {
+    require(r->proximity >= 0.0 && r->required_reduction > 0.0, "relaxation",
+            "Restoration needs proximity >= 0 and required_reduction > 0");
+  }
+  if (const auto* e = std::get_if<Elastic>(&config.relaxation)) {
+    require(e->initial_weight > 0.0 && e->initial_weight < kInfinity,
+            "relaxation", "Elastic.initial_weight must be positive and finite");
+  }
+  if (const auto* b = std::get_if<Barrier>(&config.inequalities)) {
+    require(b->mu0 > 0.0 && b->mu0 < kInfinity, "inequalities",
+            "Barrier.mu0 must be positive and finite");
+    require(b->linear_decrease >= 0.0 && b->linear_decrease < 1.0,
+            "inequalities",
+            "Barrier.linear_decrease must be at least 0 and below 1, or mu may "
+            "never fall");
+    require(b->subproblem_tolerance > 0.0, "inequalities",
+            "Barrier.subproblem_tolerance must be positive");
+    require(
+        b->min_fraction_to_boundary > 0.0 && b->min_fraction_to_boundary <= 1.0,
+        "inequalities",
+        "Barrier.min_fraction_to_boundary must be above 0 and at most 1");
+    require(b->bound_push >= 0.0 && b->bound_fraction >= 0.0 &&
+                b->bound_fraction <= 1.0,
+            "inequalities",
+            "Barrier needs bound_push >= 0 and 0 <= bound_fraction <= 1, or "
+            "variables start outside their bounds");
+  }
+  if (const auto* l = std::get_if<LBfgs>(&config.curvature)) {
+    require(l->memory >= 1, "curvature", "LBfgs.memory must be at least 1");
+  }
   if (const auto* s = std::get_if<Shift>(&config.convexification)) {
-    require(s->initial > 0.0 && s->min > 0.0 && s->max >= s->initial,
+    require(s->initial > 0.0 && s->min > 0.0 && s->max >= s->initial &&
+                s->max >= s->min,
             "convexification",
-            "Shift needs initial > 0, min > 0 and max >= initial");
-    require(s->growth > 1.0 && s->shrink >= 1.0, "convexification",
-            "Shift needs growth > 1 and shrink >= 1");
+            "Shift needs 0 < initial <= max and 0 < min <= max");
+    require(s->growth > 1.0 && s->growth < kInfinity && s->shrink >= 1.0,
+            "convexification",
+            "Shift needs a finite growth > 1, and shrink >= 1");
   }
   if (const auto* s = std::get_if<GradientScaling>(&config.scaling)) {
     require(s->max_gradient > 0.0, "scaling",
