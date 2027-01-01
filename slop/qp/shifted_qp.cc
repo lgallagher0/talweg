@@ -24,6 +24,8 @@ bool IsHardEquality(const QpProblem& qp, Index i) {
 absl::Status ShiftedQp::Setup(const QpProblem& qp) {
   problem_ = qp;
   if (qp.hessian == nullptr) return convex_->Setup(problem_);
+  units_ = qp.step_size;
+  if (units_.size() == 0) units_.setOnes(qp.a->cols());
   is_analyzed_ = false;
   is_equality_.resize(qp.a->rows());
   for (Index i = 0; i < qp.a->rows(); ++i) {
@@ -88,18 +90,20 @@ void ShiftedQp::Load(const QpProblem& qp) {
   });
   hessian_.resize(n, n);
   hessian_.setFromTriplets(entries.begin(), entries.end());
+  hessian_ = units_.asDiagonal() * hessian_ * units_.asDiagonal();
   size_ = std::max(1.0, MaxAbs(hessian_));
 
   entries.clear();
   if (kkt_solver_ != nullptr) {
     // Of length 1, so that no row needs a larger weight than others.
     row_norm_.setZero(qp.a->rows());
-    ForEachEntry(*qp.a, [&](Index i, Index, double value) {
-      row_norm_[i] = std::hypot(row_norm_[i], value);
+    ForEachEntry(*qp.a, [&](Index i, Index j, double value) {
+      row_norm_[i] = std::hypot(row_norm_[i], value * units_[j]);
     });
     row_norm_ = (row_norm_.array() > 0.0).select(row_norm_, 1.0);
     ForEachEntry(*qp.a, [&](Index i, Index j, double value) {
-      if (in_e_[i]) entries.emplace_back(i, j, value / row_norm_[i]);
+      if (in_e_[i])
+        entries.emplace_back(i, j, value * units_[j] / row_norm_[i]);
     });
   }
   equalities_.resize(qp.a->rows(), n);
@@ -124,7 +128,7 @@ bool ShiftedQp::IsPositiveOnNullSpace(const QpProblem& qp, double shift) {
   kkt_.hessian = qp.hessian;
   kkt_.jacobian = qp.a;
   kkt_.Reset();
-  kkt_.diagonal = qp.diagonal.array() + shift;
+  kkt_.diagonal = qp.diagonal.array() + shift / units_.array().square();
   for (Index i = 0; i < qp.a->rows(); ++i) {
     if (in_e_[i]) continue;
     // As good as inactive, which Riccati does not allow for dynamics.
@@ -165,11 +169,12 @@ bool ShiftedQp::TryShift(const QpProblem& qp, double shift) {
   return false;
 }
 
-bool ShiftedQp::IsConvex(const QpProblem& qp) {
+bool ShiftedQp::NeedsShift(const QpProblem& qp) {
+  if (qp.hessian == nullptr) return false;
   kkt_.same_rows = false;
-  if (!convex_matrix_) return TryShift(qp, 0.0);
+  if (!convex_matrix_) return !TryShift(qp, 0.0);
   Load(qp);
-  return IsPositive(kZeroCurvature * size_, 0.0) || TryShift(qp, 0.0);
+  return !IsPositive(kZeroCurvature * size_, 0.0) && !TryShift(qp, 0.0);
 }
 
 bool ShiftedQp::Convexify(const QpProblem& qp) {
@@ -220,7 +225,11 @@ void ShiftedQp::Solve(const QpProblem& qp, double tolerance,
       if (convex_matrix_) Load(qp);
       is_convex_ = Convexify(qp);
       if (convex_matrix_) {
-        if (is_convex_) convex_hessian_.values() = sum_.coeffs();
+        if (is_convex_) {
+          const Eigen::VectorXd inverse = units_.cwiseInverse();
+          sum_ = inverse.asDiagonal() * sum_ * inverse.asDiagonal();
+          convex_hessian_.values() = sum_.coeffs();
+        }
       } else {
         convex_hessian_.values() = qp.hessian->values();
       }
@@ -231,17 +240,15 @@ void ShiftedQp::Solve(const QpProblem& qp, double tolerance,
       return;
     }
     problem_.hessian = &convex_hessian_;
-    if (convex_matrix_) {  // It has the diagonal already.
-      problem_.diagonal.setConstant(shift_);
-    } else {
-      problem_.diagonal.array() += shift_;
-    }
+    if (convex_matrix_) problem_.diagonal.setZero();  // It is in the matrix.
+    problem_.diagonal.array() += shift_ / units_.array().square();
     if (weight_ > 0.0) {
       Eigen::VectorXd target = Eigen::VectorXd::Zero(qp.a->rows());
       for (Index i = 0; i < target.size(); ++i) {
         if (in_e_[i]) target[i] = qp.row_lower[i] / row_norm_[i];
       }
-      problem_.gradient -= weight_ * (equalities_.transpose() * target);
+      problem_.gradient -=
+          weight_ * (equalities_.transpose() * target).cwiseQuotient(units_);
     }
   }
   if (!problem_.same_matrices) {

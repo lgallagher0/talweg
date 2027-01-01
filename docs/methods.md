@@ -84,8 +84,10 @@ after accepted steps. Use them when second derivatives are expensive.
   with Riccati recursion. Full BFGS also works with dense NLPs. A general
   sparse NLP layout has no space for the dense update.
 - **L-BFGS** works with sparse NLPs. On a control problem its update couples
-  stages, so use an LDL factorization in place of Riccati. The SQP backend
-  expands the low-rank update into a dense matrix for the QP.
+  stages, so use an LDL factorization in place of Riccati. `FilterSqp` and
+  `FunnelSqp` expand the low-rank update into a dense matrix for the QP. They
+  accept it for dense NLPs, and for other problems with at most 100 step
+  variables, unless `kInterior` solves the QP of a control problem.
 
 ```cpp
 auto stagewise = slop::presets::InteriorPoint();

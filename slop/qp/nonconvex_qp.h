@@ -51,7 +51,6 @@ class NonconvexQp final : public QpBackend {
               const NonconvexQpOptions& options);
   ~NonconvexQp() override;
 
-  bool accepts_indefinite() const override { return true; }
   absl::Status Setup(const QpProblem& qp) override;
   void Reset() override {
     convex_->Reset();
@@ -63,7 +62,7 @@ class NonconvexQp final : public QpBackend {
 
   // About the last call to Solve, for logs. The shift is the most curvature
   // added in the directions that E should leave alone.
-  double shift() const { return shift_; }
+  double shift() const override { return shift_; }
   bool used_convex_solver() const { return used_convex_; }
 
  private:

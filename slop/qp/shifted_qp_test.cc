@@ -216,6 +216,27 @@ TEST(ShiftedQpTest, ShiftIsNotMuchTooLarge) {
   EXPECT_LE(solver.shift(), 4.0 * 3.2);
 }
 
+// In units of the typical sizes, both variables have the same curvature and
+// gradient, and so the same step.
+TEST(ShiftedQpTest, ShiftFollowsTheSizesOfVariables) {
+  Box box;
+  QpProblem& qp = box.qp;
+  const Eigen::Vector2d sizes(1.0, 1000.0);
+  qp.step_size = sizes;
+  box.hessian.dense().diagonal() = -sizes.array().square().inverse();
+  qp.gradient = -1e-3 * sizes.cwiseInverse();
+  qp.lower = -sizes;
+  qp.upper = sizes;
+  ShiftedQp solver(MakePiqp(), Shift{});
+  ASSERT_TRUE(solver.Setup(qp).ok());
+  QpResult result;
+  solver.Solve(qp, 1e-9, nullptr, &result);
+  ASSERT_EQ(result.status, QpStatus::kSolved);
+  EXPECT_GT(solver.shift(), 1.0);
+  EXPECT_LT(result.d[0], 0.5);
+  EXPECT_NEAR(result.d[1] / 1000.0, result.d[0], 1e-3 * result.d[0]);
+}
+
 // A search starts from the last shift, but not from that of another solve.
 TEST(ShiftedQpTest, ResetForgetsTheLastShift) {
   Chain hard(500, -300.0, 1.0);

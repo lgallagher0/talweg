@@ -22,9 +22,6 @@ class DaqpBackend final : public QpBackend {
   absl::Status Setup(const QpProblem& qp) override {
     n_ = static_cast<int>(qp.a->cols());
     m_ = static_cast<int>(qp.a->rows());
-    if (qp.hessian == nullptr) {
-      return absl::InvalidArgumentError("DAQP needs a Hessian");
-    }
     lower_.resize(n_ + m_);
     upper_.resize(n_ + m_);
     x_.resize(n_);
@@ -45,7 +42,8 @@ class DaqpBackend final : public QpBackend {
       flag = daqp_update_ldp(DAQP_UPDATE_v | DAQP_UPDATE_d, &work_, &problem_);
       if (flag >= 0) flag = Run(qp, &iterations);
     } else {
-      hessian_ = qp.hessian->ToDense();
+      hessian_.setZero(n_, n_);
+      if (qp.hessian != nullptr) hessian_ = qp.hessian->ToDense();
       hessian_.diagonal() += qp.diagonal;
       rows_ = qp.a->ToDense();
       if (warm_start != nullptr && warm_start->z.size() == n_ &&

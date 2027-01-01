@@ -265,6 +265,42 @@ TEST(FilterSqpTest, LargeSparseProblem) {
   EXPECT_EQ(result.solution.x[Chain::kN], 0.3);
 }
 
+// From an infeasible start, restoration asks whether the Hessian is convex.
+TEST(FilterSqpTest, LargeSparseProblemWithoutCurvature) {
+  for (const QpBackendType backend :
+       {QpBackendType::kPiqp, QpBackendType::kDaqp, QpBackendType::kInterior}) {
+    SolverConfig config = presets::FilterSqp();
+    config.curvature = ZeroCurvature{};
+    config.subproblem = QpSolver{.backend = backend};
+    config.max_iterations = 20;
+    auto problem = std::make_unique<Chain>();
+    problem->s.constraints[0].upper.setConstant(0.5);
+    const SolveResult result = SolveWith(
+        std::move(problem), Vector::Constant(2 * Chain::kN, 3.0), config);
+    EXPECT_LT(result.residuals.primal, 1e-6) << static_cast<int>(backend);
+  }
+}
+
+// Minimizes |x|^2 / 2 - sum(x) with sum(x) <= 1. Every entry is 1 / n. With
+// more than 300 variables, QPs have sparse matrices, but the layout is dense.
+TEST(FilterSqpTest, LargeDenseProblem) {
+  constexpr Index kSize = 301;
+  SolverConfig interior = presets::FilterSqp();
+  interior.subproblem = QpSolver{.backend = QpBackendType::kInterior};
+  SolverConfig limited = presets::FilterSqp();
+  limited.curvature = LBfgs{};
+  for (const SolverConfig& config : {interior, limited}) {
+    auto p = std::make_unique<QuadraticNlp>(kSize);
+    p->Q.setIdentity();
+    p->q.setConstant(-1.0);
+    p->AddRow(Vector::Ones(kSize), 0.0, -kInfinity, 1.0);
+    const SolveResult result =
+        SolveWith(std::move(p), Vector::Zero(kSize), config);
+    EXPECT_EQ(result.status, SolveStatus::kConverged) << result.message;
+    EXPECT_NEAR(result.solution.x[0], 1.0 / kSize, 1e-6);
+  }
+}
+
 // At the largest weight, the violation of 1e-5 x >= 1 still costs less than
 // the objective gains. Restoration gets to x = 1e5.
 TEST(FilterSqpTest, ElasticDropsTheObjectiveInTheEnd) {

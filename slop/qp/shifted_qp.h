@@ -15,12 +15,12 @@ namespace slop {
 //
 //   H + shift * I + weight * E' E
 //
-// where E d = b are hard equality rows, scaled to length 1. The last part
-// changes nothing at feasible points, so the shift only has to make the Hessian
-// positive definite on the null space of E. An LDL or Riccati solver finds it.
-// Products of rows of one stage stay within the stage and the next, so matrices
-// remain sparse. Rows with many entries would fill the matrix, so E leaves them
-// out.
+// in units of QpProblem::step_size, where E d = b are hard equality rows,
+// scaled to length 1. The last part changes nothing at feasible points, so the
+// shift only has to make the Hessian positive definite on the null space of E.
+// An LDL or Riccati solver finds it. Products of rows of one stage stay within
+// the stage and the next, so matrices remain sparse. Rows with many entries
+// would fill the matrix, so E leaves them out.
 //
 // The tolerances of convex solvers are absolute, and roundoff is not: they
 // cannot balance a gradient of 1e9 to 1e-9, and go on until their iteration
@@ -36,11 +36,9 @@ class ShiftedQp final : public QpBackend {
         options_(options),
         convex_matrix_(convex_matrix) {}
 
-  // Analyzed for the matrices of the QP. Without one, the shift makes the whole
-  // Hessian positive definite.
-  void set_kkt_solver(KktSolver* solver) { kkt_solver_ = solver; }
+  // Without one, the shift makes the whole Hessian positive definite.
+  void set_kkt_solver(KktSolver* solver) override { kkt_solver_ = solver; }
 
-  bool accepts_indefinite() const override { return true; }
   absl::Status Setup(const QpProblem& qp) override;
   void Reset() override {
     last_shift_ = 0.0;
@@ -50,10 +48,8 @@ class ShiftedQp final : public QpBackend {
   void Solve(const QpProblem& qp, double tolerance, const QpResult* warm_start,
              QpResult* result) override;
 
-  // Whether the matrices need no shift. After Setup.
-  bool IsConvex(const QpProblem& qp);
-
-  double shift() const { return shift_; }  // Of the last QP.
+  bool NeedsShift(const QpProblem& qp) override;
+  double shift() const override { return shift_; }
 
  private:
   using Sparse = Eigen::SparseMatrix<double>;
@@ -76,6 +72,8 @@ class ShiftedQp final : public QpBackend {
   KktSolver* kkt_solver_ = nullptr;
   KktSystem kkt_;
 
+  Eigen::VectorXd units_;  // QpProblem::step_size.
+  // These matrices belong to d in these units.
   Sparse hessian_;            // Lower triangle, with the QP's diagonal.
   Sparse equalities_;         // E
   Eigen::VectorXd row_norm_;  // Of A. E is divided by it.

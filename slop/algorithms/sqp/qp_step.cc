@@ -74,9 +74,9 @@ class QpStepSolver final : public StepSolver {
     }
     const ProblemInfo& info = state.evaluator->info();
     const Point& at = state.current;
-    qp_.hessian = view_.matrix;
-    qp_.diagonal.setConstant(view_.identity);
-    if (view_.low_rank != nullptr) AddLowRank();
+    // QP solvers know one kind of Hessian, or none.
+    qp_.hessian = view_.identity > 0.0 ? ExpandLBfgs() : view_.matrix;
+    qp_.step_size = info.step_size;
     qp_.gradient = state.formulation->objective_weight() *
                    state.evaluator->derivatives().gradient;
     SetRows(state, at.values.rows);
@@ -122,17 +122,19 @@ class QpStepSolver final : public StepSolver {
   }
 
  private:
-  void AddLowRank() {
+  const StoredMatrix* ExpandLBfgs() {
     const Index n = qp_.diagonal.size();
     if (full_hessian_.rows() != n) {
       full_hessian_ = StoredMatrix::Dense(n, n, /*symmetric=*/true);
     }
     auto full = full_hessian_.dense();
     full.setZero();
-    if (view_.matrix != nullptr) full = view_.matrix->ToDense();
-    const LowRankUpdate& update = *view_.low_rank;
-    full += update.u * update.sigma.asDiagonal() * update.u.transpose();
-    qp_.hessian = &full_hessian_;
+    full.diagonal().setConstant(view_.identity);
+    if (view_.low_rank != nullptr) {
+      const LowRankUpdate& update = *view_.low_rank;
+      full += update.u * update.sigma.asDiagonal() * update.u.transpose();
+    }
+    return &full_hessian_;
   }
 
   void SetRows(const SolverState& state, const Eigen::VectorXd& c) {
@@ -165,9 +167,7 @@ class QpStepSolver final : public StepSolver {
   StepStatus Solve(SolverState& state) {
     const TimeLedger::Scope scope(state.ledger, TimeCategory::kLinearAlgebra);
     if (!is_set_up_) {
-      if (auto* shifted = dynamic_cast<ShiftedQp*>(backend_.get())) {
-        shifted->set_kkt_solver(state.kkt_solver);
-      }
+      backend_->set_kkt_solver(state.kkt_solver);
       if (!backend_->Setup(qp_).ok()) return StepStatus::kFailed;
       if (polish_ && state.kkt_solver != nullptr) {
         kkt_step_.set_solver(state.kkt_solver);
@@ -190,11 +190,8 @@ class QpStepSolver final : public StepSolver {
             ? !qp_.a->is_ocp() ||
                   (HasSoftDynamics(state) && state.radius >= kLeastLinearRadius)
             : falls_back_;
-    if (simplify && !backend_is_current_) {
-      auto* shifted = dynamic_cast<ShiftedQp*>(backend_.get());
-      if (shifted != nullptr && !shifted->IsConvex(qp_)) {
-        state.hessian_model->Simplify(state, /*shifted=*/false);
-      }
+    if (simplify && !backend_is_current_ && backend_->NeedsShift(qp_)) {
+      state.hessian_model->Simplify(state, /*shifted=*/false);
     }
     QpResult found;
     if (TryLastActiveSet(&found)) {
@@ -296,13 +293,7 @@ class QpStepSolver final : public StepSolver {
       step->z_upper[j] = std::max(0.0, z) - it.z_upper[j];
       step->z_lower[j] = std::max(0.0, -z) - it.z_lower[j];
     }
-    step->shift = 0.0;
-    if (const auto* qp = dynamic_cast<const NonconvexQp*>(backend_.get())) {
-      step->shift = qp->shift();
-    } else if (const auto* qp =
-                   dynamic_cast<const ShiftedQp*>(backend_.get())) {
-      step->shift = qp->shift();
-    }
+    step->shift = backend_->shift();
     state.stats->max_regularization =
         std::max(state.stats->max_regularization, step->shift);
     step->kkt_solver = nullptr;
@@ -319,7 +310,7 @@ class QpStepSolver final : public StepSolver {
   bool backend_is_current_ = false;
   bool active_set_is_current_ = false;
   HessianView view_;
-  StoredMatrix full_hessian_;  // With the low-rank part, if there is one.
+  StoredMatrix full_hessian_;  // Of L-BFGS.
   QpProblem qp_;
   QpResult result_;  // Of the last QP that had a solution.
   bool has_result_ = false;
@@ -366,8 +357,9 @@ absl::StatusOr<std::unique_ptr<StepSolver>> MakeQpStepSolver(
   absl::StatusOr<std::unique_ptr<QpBackend>> convex;
   if (is_interior) {
     convex = has_stages ? MakeInteriorQp(MakeRiccati())
-             : is_small ? MakeInteriorQp(MakeDenseLdl(), 1e-9)
-                        : MakeInteriorQp(MakeMumps(), 1e-9);
+             : is_small || std::holds_alternative<DenseLayout>(info.layout)
+                 ? MakeInteriorQp(MakeDenseLdl(), 1e-9)
+                 : MakeInteriorQp(MakeMumps(), 1e-9);
   } else {
     convex = MakeQpBackend(options.backend);
   }
@@ -380,7 +372,10 @@ absl::StatusOr<std::unique_ptr<StepSolver>> MakeQpStepSolver(
         std::make_unique<ShiftedQp>(*std::move(convex),
                                     shift != nullptr ? *shift : Shift{},
                                     /*convex_matrix=*/!by_stages),
-        /*polish=*/options.equality_step, evaluator,
+        // Without curvature, most sets of active constraints have no minimum.
+        /*polish=*/options.equality_step &&
+            !std::holds_alternative<ZeroCurvature>(config.curvature),
+        evaluator,
         exact != nullptr && exact->fall_back != HessianFallback::kShift,
         is_interior && !has_stages ? kInteriorTolerance : kQpTolerance);
   }

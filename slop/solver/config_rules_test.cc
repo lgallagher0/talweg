@@ -132,6 +132,20 @@ std::vector<Case> Cases() {
        [](C& c) { c.inequalities = Barrier{}; }, "inequalities", "Exact", kNo},
       {"ZeroCurvatureWithoutTrustRegion", Unconstrained(), newton,
        [](C& c) { c.curvature = ZeroCurvature{}; }, "mechanism", "TrustRegion"},
+      {"LBfgsWithQpOnStages", Ocp(), sqp,
+       [](C& c) {
+         c.curvature = LBfgs{};
+         c.subproblem = QpSolver{.backend = QpBackendType::kInterior};
+       },
+       "curvature", "QuasiNewton", kNo},
+      {"LBfgsWithLargeSparseQp",
+       With(Unconstrained(),
+            [](T& t) {
+              t.layout = SparseLayout{};
+              t.num_steps = 101;
+            }),
+       sqp, [](C& c) { c.curvature = LBfgs{}; }, "curvature", "InteriorPoint",
+       kNo},
       {"LmWithQp", Unconstrained(), lm,
        [](C& c) {
          c.subproblem = QpSolver{};
@@ -270,6 +284,7 @@ std::vector<ConfigIssue> Issues(const ProblemTraits& traits,
   std::vector<ConfigIssue> issues;
   const SolverConfig resolved = ResolveAuto(traits, config);
   CheckGeneralRules({traits, resolved, issues});
+  CheckSqpRules({traits, resolved, issues});
   return issues;
 }
 
