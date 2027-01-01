@@ -27,9 +27,12 @@ class BoxSweep {
  private:
   struct Stage {
     Eigen::MatrixXd h, value, dynamics, product, factor;
-    Eigen::VectorXd g, slope, offset, work, lower, upper, feed, grad, delta;
+    Eigen::VectorXd g, slope, offset, work, lower, upper, feed, grad, delta,
+        trial;
     std::vector<Index> free;
     bool Policy(Eigen::MatrixXd& gain);
+    bool TwoControlPolicy(Eigen::MatrixXd& gain);
+    bool ProjectedNewton(Eigen::MatrixXd& gain);
   };
   const ProblemInfo& info_;
   std::vector<Stage> stages_;

@@ -135,10 +135,13 @@ including failed attempts. The stage subproblems do not pass through the
 generic QP backend or the linear subproblem observer.
 
 The control step lies between the actuator limits minus the current control.
-One input uses scalar projection. Larger blocks use an active-set method
-with a Cholesky factor of the free controls, since the projected Newton method of
-[Tassa et al.](https://roboti.us/lab/papers/TassaICRA14.pdf) stalls where a
-stiff penalty couples the controls.
+One input uses scalar projection, and two check the interior and the edges.
+Larger blocks use projected Newton with a Cholesky factor of the free controls,
+as in [Tassa et al.](https://roboti.us/lab/papers/TassaICRA14.pdf)
+Each gradient component is tested against the roundoff in its dot product.
+If projection spoils the predicted decrease, as where a stiff penalty couples the
+controls, the step ends at the first bound and holds that control for the next
+reduced solve.
 Active controls have zero gain but their displacement enters the value
 gradient. The sweep clamps the linear prediction, and the rollout corrects it
 for nonlinear feedback. If a change of activity makes the direction uphill at a
