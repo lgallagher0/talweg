@@ -179,7 +179,7 @@ class StageEvaluator {
   };
 
   const StagePoint& At() const {
-    eigen_assert(at_->x.data() == point_.data());
+    eigen_assert(num_x_ == 0 || at_->x.data() == point_.data());
     return *at_;
   }
   Workspace MakeWorkspace() const;

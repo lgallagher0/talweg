@@ -9,9 +9,11 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "slop/problem/autodiff.h"
 #include "slop/problem/evaluator.h"
 #include "slop/problem/loss.h"
 #include "slop/problem/ocp_test_problems_test_util.h"
+#include "slop/problem/stage_builder.h"
 
 namespace slop {
 namespace {
@@ -542,6 +544,22 @@ TEST(OcpEvaluatorSetupTest, ProbesStayInsideBoundsAndAreCounted) {
   }
   EXPECT_EQ(evaluator->counts().gradient, 0);
   EXPECT_EQ(evaluator->counts().hessian, 0);
+}
+
+TEST(OcpEvaluatorSetupTest, AStageWithoutStates) {
+  StageBuilder stage(Euclidean(0), 1);
+  stage.AddCost("square", Autodiff(1, [](auto&&, auto&& u, auto&& out) {
+                  out[0] = u[0] * u[0];
+                }));
+  OcpProblem problem(Eigen::VectorXd(0));
+  problem.AddStage(stage.Build());
+  auto evaluator = Make(std::move(problem));
+  const Eigen::VectorXd u = Eigen::VectorXd::Constant(1, 3.0);
+  Values values;
+  ASSERT_TRUE(evaluator->EvaluateValues(u, &values));
+  EXPECT_EQ(values.objective, 9.0);
+  ASSERT_TRUE(evaluator->EvaluateDerivatives(u));
+  EXPECT_EQ(evaluator->derivatives().gradient[0], 6.0);
 }
 
 TEST(OcpEvaluatorSetupTest, ExplainsMistakes) {
