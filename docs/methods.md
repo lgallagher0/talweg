@@ -62,6 +62,10 @@ the model, solving linear systems and solving quadratic programs.
 | `Slqp` | Problems where the active constraints identify a useful subspace | Uses HiGHS to select constraints and a quadratic step along them. That step uses dense matrices, so it suits small problems. |
 | `Newton` | Unconstrained or equality-constrained models | Solves the Newton equations with a line search. Inequality bounds are unsupported. |
 
+If equality constraints contradict each other by less than the tolerance, as
+redundant ones with rounded limits can, use `InteriorPoint`: the SQP presets
+fail there.
+
 ### Hessians
 
 Choose `config.curvature` according to the derivatives you have and the
