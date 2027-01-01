@@ -38,7 +38,8 @@ std::string ToString(const std::vector<DerivativeError>& errors);
 // that are only written some of the time. Empty means all agree to `tolerance`,
 // relative to the larger of 1 and the entry. Hessians of functions without
 // analytic first derivatives are only checked to 1e-3. A CustomLoss is checked
-// at the residuals of this point, unless they are all zero.
+// at the residuals of this point, unless they are all zero. Tiny residuals hide
+// errors in its slopes, so pick a point where they are not small for the loss.
 //
 // Meant for small instances: it stores dense matrices. Pick a point where few
 // entries happen to be zero.
@@ -54,8 +55,7 @@ absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
 // counts. Others are found by moving variables by 1%, and count if a function
 // changes by more than roundoff. Entries in branches of user code that were not
 // taken are missed, and so are entries whose effect is below 1e-13 of a
-// function's value, or 1e-9 for second derivatives of a function without a
-// gradient. Check the result.
+// function's value. Check the result.
 absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
                                             const ConstVectorRef& x0);
 

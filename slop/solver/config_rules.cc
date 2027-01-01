@@ -1,6 +1,7 @@
 // Combinations of settings that cannot work or are not supported, and limits on
 // single settings.
 
+#include <cmath>
 #include <string>
 #include <variant>
 
