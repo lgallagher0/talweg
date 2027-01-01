@@ -111,9 +111,11 @@ refinement removes its effect.
 A Riccati solve can also return feedback gains. Each matrix has one row per
 control and one column per state step coordinate. Inspect `result.gains`
 before relying on them, since other linear solvers leave this collection empty.
-Without a barrier, a bound or row either holds in the gains or has no effect.
-It holds if its bounds are equal or if it is active, unless it is a soft row
-that is violated at a constant price.
+After a step with a barrier, they are the gains of the barrier problem. These
+are close to the exact ones only if the tolerances are small for the units of
+the cost. In all other cases, and after a solve without a step, a bound or row
+either holds in the gains or has no effect. It holds if its bounds are equal or
+if it is active, unless it is a soft row that is violated at a constant price.
 If more rows hold than later controls can satisfy from another state, a soft row
 would have to give way there. The gains do not know which one, and can be wrong.
 

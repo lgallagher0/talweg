@@ -292,6 +292,7 @@ TEST(GainsTest, KnowWhichConstraintsHold) {
       {{.soft = L1Penalty{.weight = 0.2}}, 0.0, 0.0},
       {{.goal_upper = inf, .soft = L1Penalty{.weight = 0.2}}, 0.0, 0.0},
       {{.soft = L1Penalty{.weight = 10.0}}, -0.5, -1.0},
+      {{.soft = L1Penalty{.weight = 1e7}, .cost = 1e6}, -0.5, -1.0},
       {{.goal_upper = inf, .soft = L1Penalty{.weight = 10.0}}, -0.5, -1.0},
       // A spring.
       {{.soft = L2Penalty{.weight = 1.0}}, -1.0 / 3.0, -0.5},
@@ -316,11 +317,17 @@ TEST(GainsTest, KnowWhichConstraintsHold) {
         continue;  // QP solvers have no soft rows of this kind.
       }
       ASSERT_TRUE(solver.ok()) << solver.status();
-      const SolveResult result = solver->Solve(solver->MakeTrajectory());
-      ASSERT_EQ(result.status, SolveStatus::kConverged);
-      ASSERT_EQ(result.gains.size(), 3);
-      EXPECT_NEAR(result.gains[0](0, 0), first, 1e-3);
-      EXPECT_NEAR(result.gains[1](0, 0), second, 1e-3);
+      Trajectory guess = solver->MakeTrajectory();
+      // The second solve starts at the solution.
+      for (const bool again : {false, true}) {
+        SCOPED_TRACE(again);
+        const SolveResult result = solver->Solve(guess);
+        ASSERT_EQ(result.status, SolveStatus::kConverged);
+        ASSERT_EQ(result.gains.size(), 3);
+        EXPECT_NEAR(result.gains[0](0, 0), first, 1e-3);
+        EXPECT_NEAR(result.gains[1](0, 0), second, 1e-3);
+        guess = result.solution;
+      }
     }
   }
 }

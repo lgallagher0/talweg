@@ -652,11 +652,11 @@ bool IsHeld(double multiplier, double c, double lower, double upper,
 }
 
 // Makes the KKT solver's gains those of the current point. Usually that is so
-// after the last step. But a QP step leaves no factorization, and a penalty
-// acts like a spring: unless it is stiff, the gains differ from those of the
-// constraint it stands for. Both need a factorization here, in which rows and
-// bounds without a barrier either hold or do not count, whatever method the
-// solve used.
+// after the last step. But a QP step leaves no factorization, nor does a solve
+// that starts at the solution, and a penalty acts like a spring: unless it is
+// stiff, the gains differ from those of the constraint it stands for. All of
+// them need a factorization here, in which rows and bounds either hold or do
+// not count, whatever method the solve used.
 bool Solver::Impl::HaveGains(SolveStatus status) {
   const ProblemInfo& info = evaluator->info();
   if (kkt_solver == nullptr ||
@@ -683,21 +683,18 @@ bool Solver::Impl::HaveGains(SolveStatus status) {
   const Iterate& it = state.current.iterate;
   HessianView hessian;
   if (!hessian_model->Evaluate(state, &hessian)) return false;
-  formulation->PlanActiveSet(it, state.current.values, nullptr);
   KktSystem& system = state.scratch_system;
   system.hessian = hessian.matrix;
   system.low_rank = hessian.low_rank;
   system.jacobian = &evaluator->derivatives().jacobian;
-  state.scratch_rhs.resize(info.num_steps + info.num_rows);
-  formulation->BuildKkt(it, state.current.values, evaluator->derivatives(),
-                        &system, state.scratch_rhs);
-  system.diagonal.array() += hessian.identity;
+  system.Reset();
+  system.diagonal.setConstant(hessian.identity);
   // The mean of |H * 1|, to compare multipliers with distances.
   double curvature = hessian.identity;
   if (hessian.matrix != nullptr) {
-    auto product = state.scratch_rhs.head(info.num_steps);
-    product.setZero();
+    state.scratch_rhs.setZero(info.num_steps + info.num_rows);
     state.scratch_solution.setOnes(info.num_steps + info.num_rows);
+    auto product = state.scratch_rhs.head(info.num_steps);
     hessian.matrix->MultiplyAdd(
         1.0, state.scratch_solution.head(info.num_steps), product);
     curvature += product.lpNorm<1>() / info.num_steps;
@@ -705,25 +702,23 @@ bool Solver::Impl::HaveGains(SolveStatus status) {
   if (curvature == 0.0) curvature = 1.0;
   for (Index i = 0; i < info.num_rows; ++i) {
     const RowTreatment& row = treatments[i];
-    if (row.method == RowMethod::kFree || row.barrier || row.elastic) continue;
-    const double limit =
-        row.method == RowMethod::kPenalized ? row.weight : row.multiplier_limit;
-    if (!IsHeld(it.lambda[i], state.current.values.rows[i], info.row_lower[i],
+    const bool has_weight = row.method == RowMethod::kPenalized || row.elastic;
+    const double limit = has_weight ? row.weight : row.multiplier_limit;
+    if (row.method == RowMethod::kFree ||
+        !IsHeld(it.lambda[i], state.current.values.rows[i], info.row_lower[i],
                 info.row_upper[i], curvature, limit)) {
       system.kinds[i] = RowKind::kInactive;
-    } else if (is_spring(row)) {
-      system.kinds[i] = RowKind::kExact;
-      system.d[i] = 0.0;
+    } else if (row.fixed_penalty > 0.0) {
+      system.kinds[i] = RowKind::kRegularized;
+      system.d[i] = 1.0 / row.fixed_penalty;
     }
   }
-  if (!std::holds_alternative<Barrier>(config.inequalities)) {
-    system.pinned.assign(info.num_steps, 0);
-    for (Index j = 0; j < info.num_steps; ++j) {
-      const Index p = info.point_of_step[j];
-      system.pinned[j] =
-          p >= 0 && IsHeld(it.z_upper[j] - it.z_lower[j], it.x[p],
-                           info.lower[j], info.upper[j], curvature);
-    }
+  system.pinned.assign(info.num_steps, 0);
+  for (Index j = 0; j < info.num_steps; ++j) {
+    const Index p = info.point_of_step[j];
+    system.pinned[j] =
+        p >= 0 && IsHeld(it.z_upper[j] - it.z_lower[j], it.x[p], info.lower[j],
+                         info.upper[j], curvature);
   }
   const TimeLedger::Scope scope(&ledger, TimeCategory::kLinearAlgebra);
   FactorStatus factored = kkt_solver->Factor(system).status;
