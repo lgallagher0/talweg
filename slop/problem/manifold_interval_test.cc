@@ -160,7 +160,7 @@ TEST(ManifoldIntervalTest, PartsChangeNoResult) {
            {StepLength(0.3), StepLength::Parameter(0, 0.6),
             StepLength::Control(1, 0.75)}) {
         for (Scheme scheme : {Scheme::kEuler, Scheme::kSemiImplicitEuler,
-                              Scheme::kRk4, Scheme::kRadau5}) {
+                              Scheme::kHeun, Scheme::kRk4, Scheme::kRadau5}) {
           if (scheme == Scheme::kSemiImplicitEuler && !acceleration) continue;
           for (int steps : {1, 3}) {
             SCOPED_TRACE(absl::StrCat(
@@ -188,7 +188,8 @@ TEST(ManifoldIntervalTest, PartsOfDifferentSizesDoNotAllocate) {
   const State states[] = {Product({q, pair}), Product({q, Euclidean(6)})};
   const Eigen::VectorXd x = Eigen::VectorXd::Constant(11, 0.5);
   const Eigen::Vector2d u(0.7, 0.4), p(0.5, -0.8);
-  for (Scheme scheme : {Scheme::kEuler, Scheme::kRk4, Scheme::kRadau5}) {
+  for (Scheme scheme :
+       {Scheme::kEuler, Scheme::kHeun, Scheme::kRk4, Scheme::kRadau5}) {
     for (bool allowed : {true, false}) {
       for (const State& state : states) {
         const Eigen::VectorXd start = x.head(state->point_size());

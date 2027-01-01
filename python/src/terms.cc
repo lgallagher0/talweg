@@ -403,6 +403,7 @@ void BindTerms(nb::module_& m) {
   nb::enum_<Scheme>(m, "Scheme", "See slop/problem/integrate.h.")
       .value("Euler", Scheme::kEuler)
       .value("SemiImplicitEuler", Scheme::kSemiImplicitEuler)
+      .value("Heun", Scheme::kHeun)
       .value("Rk4", Scheme::kRk4)
       .value("Radau5", Scheme::kRadau5);
 

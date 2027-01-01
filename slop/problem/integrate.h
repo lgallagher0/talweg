@@ -24,6 +24,7 @@ namespace slop {
 enum class Scheme {
   kEuler,              // Order 1: x + h f(x, u).
   kSemiImplicitEuler,  // Order 1: v' = v + h a, then q' = q + h v'.
+  kHeun,               // Order 2, with two evaluations.
   kRk4,                // Order 4, with four evaluations.
   // Order 5, for stiff dynamics: those with a part that settles much faster
   // than a step, such as a motor's current. The others then need tiny steps.

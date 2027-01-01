@@ -502,8 +502,9 @@ std::unique_ptr<Stage> Phase::Build(const Grid& grid, double share) const {
   Index stride =
       static_cast<Index>(steps / points) * interval.evaluations_per_step();
   // Euler's methods have order 1, and so does a sum over the starts of steps.
-  const bool trapezoid =
-      grid.scheme == Scheme::kRk4 || grid.scheme == Scheme::kRadau5;
+  const bool trapezoid = grid.scheme == Scheme::kHeun ||
+                         grid.scheme == Scheme::kRk4 ||
+                         grid.scheme == Scheme::kRadau5;
   // By default, Radau's method uses all of its own points.
   const bool all_points = interval.is_implicit() && grid.points == 0;
   const auto for_each_weight = [&](const auto& visit) {

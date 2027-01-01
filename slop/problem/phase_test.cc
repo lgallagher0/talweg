@@ -81,7 +81,7 @@ Trajectory RandomTrajectory(const OcpProblem& problem) {
 
 TEST(PhaseTest, DerivativesAgreeWithDifferences) {
   for (Scheme scheme : {Scheme::kEuler, Scheme::kSemiImplicitEuler,
-                        Scheme::kRk4, Scheme::kRadau5}) {
+                        Scheme::kHeun, Scheme::kRk4, Scheme::kRadau5}) {
     for (const StepLength& duration :
          {StepLength(0.7), StepLength::Parameter(0, 0.9)}) {
       for (const auto& [steps, points] : {std::pair(1, 0), std::pair(4, 0),
@@ -138,7 +138,7 @@ TEST(PhaseTest, RotatingBody) {
   Eigen::VectorXd initial(7);
   initial << Eigen::Vector4d(0.1, 0.3, -0.2, 1.0).normalized(), 0.4, -0.2, 0.7;
   for (Scheme scheme : {Scheme::kEuler, Scheme::kSemiImplicitEuler,
-                        Scheme::kRk4, Scheme::kRadau5}) {
+                        Scheme::kHeun, Scheme::kRk4, Scheme::kRadau5}) {
     SCOPED_TRACE(static_cast<int>(scheme));
     Phase phase(state, 2, 2);
     phase.SetAcceleration(
@@ -176,7 +176,7 @@ TEST(PhaseTest, RotationsWithOtherControlsDoNotAllocate) {
   const auto state = Product({UnitQuaternion(), Euclidean(3)});
   const Eigen::VectorXd x = Eigen::VectorXd::Constant(7, 0.5), p;
   for (Scheme scheme : {Scheme::kEuler, Scheme::kSemiImplicitEuler,
-                        Scheme::kRk4, Scheme::kRadau5}) {
+                        Scheme::kHeun, Scheme::kRk4, Scheme::kRadau5}) {
     OcpProblem problem(x);
     for (Index num_controls : {1, 4}) {
       Phase phase(state, num_controls);
@@ -269,7 +269,8 @@ TEST(PhaseTest, OrderOfTheIntegral) {
     return std::abs(cost - (std::exp(1.0) - 1.0));
   };
   for (const auto& [scheme, order] :
-       {std::pair(Scheme::kEuler, 1.0), std::pair(Scheme::kRk4, 2.0)}) {
+       {std::pair(Scheme::kEuler, 1.0), std::pair(Scheme::kHeun, 2.0),
+        std::pair(Scheme::kRk4, 2.0)}) {
     EXPECT_NEAR(std::log2(error(scheme, 20) / error(scheme, 40)), order, 0.05);
   }
   EXPECT_NEAR(std::log2(error(Scheme::kRadau5, 1) / error(Scheme::kRadau5, 2)),
@@ -335,7 +336,8 @@ class ReadsModel final : public StageTerm {
 };
 
 TEST(PhaseTest, SharedValuesAreComputedOncePerState) {
-  for (Scheme scheme : {Scheme::kEuler, Scheme::kRk4, Scheme::kRadau5}) {
+  for (Scheme scheme :
+       {Scheme::kEuler, Scheme::kHeun, Scheme::kRk4, Scheme::kRadau5}) {
     for (int steps : {1, 5}) {
       SCOPED_TRACE(testing::Message()
                    << static_cast<int>(scheme) << " steps " << steps);
@@ -374,13 +376,15 @@ TEST(PhaseTest, SharedValuesAreComputedOncePerState) {
       const Eigen::VectorXd ones = Eigen::VectorXd::Ones(v.constraints.size());
       stage.LagrangianHessian(at, {1.0, one, ones}, hessian);
       stage.ResidualHessian(at, v.residuals, hessian);
-      // The integral also counts at the end of the last step of RK4.
+      // The integral also counts at the end of the last step of Heun and RK4.
       if (scheme == Scheme::kRadau5) {
         // At the start, and at three points for each try of Newton's method.
         EXPECT_EQ((*calls - 1) % 3, 0);
         EXPECT_LE(*calls, 1 + 3 * 6 * steps);
       } else {
-        EXPECT_EQ(*calls, scheme == Scheme::kEuler ? steps : 4 * steps + 1);
+        EXPECT_EQ(*calls, scheme == Scheme::kEuler  ? steps
+                          : scheme == Scheme::kHeun ? 2 * steps + 1
+                                                    : 4 * steps + 1);
       }
 
       // A clone has values of its own.

@@ -157,6 +157,7 @@ class Interval {
     double divisor;
   };
   static const Tableau kEuler;
+  static const Tableau kHeun;
   static const Tableau kRk4;
 
   double StepSize(const StagePoint& at) const { return h_.Value(at) / steps_; }

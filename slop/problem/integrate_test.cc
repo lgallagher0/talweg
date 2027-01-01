@@ -116,7 +116,7 @@ std::vector<Case> AllCases() {
                                 StepLength::Control(1, 0.5)};
   for (int l = 0; l < 3; ++l) {
     for (int steps : {1, 3}) {
-      for (Scheme scheme : {Scheme::kEuler, Scheme::kRk4,
+      for (Scheme scheme : {Scheme::kEuler, Scheme::kHeun, Scheme::kRk4,
                             Scheme::kSemiImplicitEuler, Scheme::kRadau5}) {
         const std::string name =
             absl::StrCat("length ", l, ", ", steps, " steps, scheme ",
@@ -236,6 +236,7 @@ double ErrorOfOscillator(Scheme scheme, int steps) {
 TEST(IntegrateTest, OrderOfAccuracy) {
   const std::pair<Scheme, double> orders[] = {{Scheme::kEuler, 1.0},
                                               {Scheme::kSemiImplicitEuler, 1.0},
+                                              {Scheme::kHeun, 2.0},
                                               {Scheme::kRk4, 4.0}};
   for (const auto& [scheme, order] : orders) {
     const double found = std::log2(ErrorOfOscillator(scheme, 20) /
@@ -340,7 +341,8 @@ TEST(IntegrateTest, ChangingRotationAxis) {
   const double c = std::cos(0.5), s = std::sin(0.5);
   Eigen::VectorXd expected(5);
   expected << c * s, c * s, s * s, c * c, 1.0;
-  for (Scheme scheme : {Scheme::kEuler, Scheme::kRk4, Scheme::kRadau5}) {
+  for (Scheme scheme :
+       {Scheme::kEuler, Scheme::kHeun, Scheme::kRk4, Scheme::kRadau5}) {
     const auto error = [&](int steps) {
       StageBuilder builder(state, 2);
       builder.SetDynamics(
@@ -361,9 +363,10 @@ TEST(IntegrateTest, ChangingRotationAxis) {
       return (next - expected).norm();
     };
     const double ratio = error(4) / error(8);
-    const int order = scheme == Scheme::kEuler ? 1
-                      : scheme == Scheme::kRk4 ? 4
-                                               : 5;
+    const int order = scheme == Scheme::kEuler  ? 1
+                      : scheme == Scheme::kHeun ? 2
+                      : scheme == Scheme::kRk4  ? 4
+                                                : 5;
     EXPECT_NEAR(std::log2(ratio), order, 0.2);
   }
 }

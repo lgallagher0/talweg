@@ -203,6 +203,7 @@ Choose the integrator with `scheme`.
 | --- | --- | --- |
 | `kEuler` | 1 | Fine grids |
 | `kSemiImplicitEuler` | 1 | Mechanical systems. Requires `SetAcceleration`. |
+| `kHeun` | 2 | Short steps, when half the evaluations of `kRk4` matter more than accuracy |
 | `kRk4` | 4 | Most problems |
 | `kRadau5` | 5 | Stiff dynamics. The rate must supply a Jacobian. |
 

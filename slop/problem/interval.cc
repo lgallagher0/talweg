@@ -74,6 +74,7 @@ constexpr double kNewtonRoundoff = 1e-14;
 }  // namespace
 
 const Interval::Tableau Interval::kEuler = {1, {}, {1.0}, 1.0};
+const Interval::Tableau Interval::kHeun = {2, {1.0}, {1.0, 1.0}, 2.0};
 const Interval::Tableau Interval::kRk4 = {
     4, {0.5, 0.5, 1.0}, {1.0, 2.0, 2.0, 1.0}, 6.0};
 
@@ -84,7 +85,9 @@ Interval::Interval(std::shared_ptr<const StageTerm> rate, StepLength h,
       scheme_(scheme),
       steps_(steps),
       is_acceleration_(is_acceleration),
-      tableau_(scheme == Scheme::kRk4 ? kRk4 : kEuler) {
+      tableau_(scheme == Scheme::kRk4    ? kRk4
+               : scheme == Scheme::kHeun ? kHeun
+                                         : kEuler) {
   if (is_implicit()) tableau_.size = kPoints;
 }
 
