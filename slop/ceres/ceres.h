@@ -78,8 +78,10 @@ class CeresImport {
   // residuals come last, by size and then by value, and equal ones by address.
   //
   // The builder must have no variables yet; add more blocks afterwards. Fails
-  // on a bound on an entry that no single step coordinate moves, such as one of
-  // a quaternion. Ceres clamps such entries.
+  // - on a bound on an entry that no single step coordinate moves, such as one
+  //   of a quaternion. Ceres clamps such entries;
+  // - if an entry that is held constant is outside its bounds;
+  // - if the problem has an evaluation_callback, which slop does not call.
   static absl::StatusOr<CeresImport> Add(const ceres::Problem& problem,
                                          NlpBuilder* builder);
 

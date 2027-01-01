@@ -386,6 +386,15 @@ Loss FromCeres(const ceres::LossFunction* loss, ceres::Ownership ownership) {
 
 absl::StatusOr<CeresImport> CeresImport::Add(const ceres::Problem& problem,
                                              NlpBuilder* builder) {
+  if (problem.options().evaluation_callback != nullptr) {
+    return absl::InvalidArgumentError(
+        "The problem has an evaluation_callback, which nothing would call. "
+        "Compute what it prepares inside the cost functions");
+  }
+  if (builder->num_variables() > 0) {
+    return absl::InvalidArgumentError(
+        "The builder already has variables. Add a ceres::Problem first");
+  }
   CeresImport import;
   constexpr double kUnbounded = std::numeric_limits<double>::max();
   // Problems with many blocks usually share a few manifolds and losses.
@@ -440,14 +449,18 @@ absl::StatusOr<CeresImport> CeresImport::Add(const ceres::Problem& problem,
     Eigen::VectorXd lower = Eigen::VectorXd::Constant(size, -kInfinity);
     Eigen::VectorXd upper = -lower;
     bool bounded = false;
-    for (int i = 0; i < size && !constant; ++i) {
+    const auto* from_ceres = dynamic_cast<const CeresManifold*>(manifold.get());
+    for (int i = 0; i < size; ++i) {
       const double low = problem.GetParameterLowerBound(values, i);
       const double high = problem.GetParameterUpperBound(values, i);
       if (!(low > -kUnbounded) && !(high < kUnbounded)) continue;
-      // No step moves this entry, so its bounds are dropped, as for a constant
-      // block.
-      const auto* m = dynamic_cast<const CeresManifold*>(manifold.get());
-      if (m != nullptr && m->IsConstant(i)) continue;
+      // No step moves such an entry, so its bounds either hold or never will.
+      if (constant || (from_ceres != nullptr && from_ceres->IsConstant(i))) {
+        if (values[i] >= low && values[i] <= high) continue;
+        return absl::InvalidArgumentError(absl::StrCat(
+            "Parameter block ", import.blocks_.size(), " holds entry ", i,
+            " constant at ", values[i], ", outside its bounds"));
+      }
       if (low > -kUnbounded) lower[i] = low;
       if (high < kUnbounded) upper[i] = high;
       bounded = true;

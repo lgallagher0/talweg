@@ -15,6 +15,7 @@
 #include "absl/strings/str_format.h"
 #include "ceres/autodiff_cost_function.h"
 #include "ceres/autodiff_manifold.h"
+#include "ceres/evaluation_callback.h"
 #include "ceres/product_manifold.h"
 #include "ceres/rotation.h"
 #include "ceres/solver.h"
@@ -621,9 +622,41 @@ TEST(CeresImportTest, BoundsAndConstantBlocks) {
   NlpBuilder held;
   EXPECT_TRUE(CeresImport::Add(problem, &held).ok());
 
+  // Unless the bound does not hold, where Ceres fails.
+  const auto refuses = [](const ceres::Problem& problem) {
+    NlpBuilder builder;
+    return !CeresImport::Add(problem, &builder).ok();
+  };
+  problem.SetParameterUpperBound(partly, 1, 1.0);
+  EXPECT_TRUE(refuses(problem));
+  problem.SetParameterUpperBound(partly, 1, 3.0);
+  problem.SetParameterUpperBound(fixed, 0, 0.5);
+  EXPECT_TRUE(refuses(problem));
+  problem.SetParameterUpperBound(fixed, 0, 1.0);
+  EXPECT_FALSE(refuses(problem));
+
   problem.SetParameterLowerBound(q, 1, 0.0);
-  NlpBuilder other;
-  EXPECT_FALSE(CeresImport::Add(problem, &other).ok());
+  EXPECT_TRUE(refuses(problem));
+}
+
+TEST(CeresImportTest, RefusesWhatItCannotImport) {
+  double x[2] = {0.0, 0.0};
+  ceres::Problem plain;
+  plain.AddParameterBlock(x, 2);
+  NlpBuilder used;
+  used.AddVariables(1);
+  EXPECT_FALSE(CeresImport::Add(plain, &used).ok());
+
+  // Cost functions may read what the callback computes, and nothing calls it.
+  struct Callback final : ceres::EvaluationCallback {
+    void PrepareForEvaluation(bool, bool) override {}
+  } callback;
+  ceres::Problem::Options options;
+  options.evaluation_callback = &callback;
+  ceres::Problem prepared(options);
+  prepared.AddParameterBlock(x, 2);
+  NlpBuilder builder;
+  EXPECT_FALSE(CeresImport::Add(prepared, &builder).ok());
 }
 
 }  // namespace
