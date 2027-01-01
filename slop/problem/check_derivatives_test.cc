@@ -1,6 +1,7 @@
 #include "slop/problem/check_derivatives.h"
 
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -175,6 +176,40 @@ TEST(CheckDerivativesTest, ChecksFixedVariables) {
     ASSERT_TRUE(errors.ok()) << errors.status();
     EXPECT_EQ(errors->size(), slope == 2.0 ? 0 : 1) << ToString(*errors);
   }
+}
+
+// Errors of one objective with a gradient at x.
+size_t CountErrors(const std::function<double(double)>& f,
+                   const std::function<double(double)>& gradient, double x,
+                   const Bounds& bounds) {
+  NlpBuilder builder(1);
+  builder.SetBounds(bounds);
+  builder.SetObjective([f](const ConstVectorRef& x) { return f(x[0]); },
+                       [gradient](const ConstVectorRef& x, VectorRef g) {
+                         g[0] = gradient(x[0]);
+                       });
+  const auto errors =
+      CheckDerivatives(*builder.Build(), Eigen::VectorXd::Constant(1, x));
+  EXPECT_TRUE(errors.ok()) << errors.status();
+  return errors.ok() ? errors->size() : 0;
+}
+
+TEST(CheckDerivativesTest, BoundsDoNotMatterInside) {
+  const auto square = [](double x) { return x * x; };
+  const auto slope = [](double x) { return 2.0 * x; };
+  const auto infinite = [](double) { return kInfinity; };
+  const auto size = [](double x) { return std::abs(x); };
+  const auto sign = [](double x) { return x < 0.0 ? -1.0 : 1.0; };
+  // Free, fixed, and without room for a probe.
+  for (const Bounds& bounds :
+       {Bounds{}, Equal(1.0),
+        Bounds{.lower = 1.0, .upper = std::nextafter(1.0, 2.0)}}) {
+    EXPECT_EQ(CountErrors(square, slope, 1.0, bounds), 0);
+    EXPECT_EQ(CountErrors(square, infinite, 1.0, bounds), 1);
+  }
+  // No derivative is right at a kink.
+  EXPECT_EQ(CountErrors(size, sign, 0.0, {}), 1);
+  EXPECT_EQ(CountErrors(size, sign, 0.0, Equal(0.0)), 1);
 }
 
 TEST(CheckDerivativesTest, AnUndefinedHessianIsWrong) {

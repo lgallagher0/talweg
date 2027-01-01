@@ -76,7 +76,11 @@ class Report {
   void Compare(const std::string& name, Index row, Index col, double analytic,
                double numeric, double tolerance) {
     const double size = std::max({1.0, std::abs(analytic), std::abs(numeric)});
-    if (std::abs(analytic - numeric) <= tolerance * size) return;
+    // What is undefined agrees with nothing.
+    if (std::isfinite(analytic) && std::isfinite(numeric) &&
+        std::abs(analytic - numeric) <= tolerance * size) {
+      return;
+    }
     // The same entry can be wrong on both visits to the point.
     for (const DerivativeError& e : errors_) {
       if (e.row == row && e.col == col && e.function == name) return;
