@@ -286,9 +286,14 @@ class QpStepSolver final : public StepSolver {
     state.formulation->CompleteStep(it, values, state.evaluator->derivatives(),
                                     view_, step);
     step->at_radius = false;
-    // Interior solutions stay away from the radius by more than rounding. There
-    // its multiplier tells: below the tolerance, a longer step gains nothing.
-    const double least = state.config->tolerances.dual * info.objective_scale;
+    // Without a polish, interior solutions stay away from the radius by more
+    // than rounding. There its multiplier tells: below the tolerance, a longer
+    // step gains nothing. After a polish, `solo_stand` and `glider` can fail if
+    // the multipliers of a shifted Hessian raise the radius too.
+    const double least =
+        active_set_ == nullptr
+            ? state.config->tolerances.dual * info.objective_scale
+            : kInfinity;
     for (Index j = 0; j < info.num_steps; ++j) {
       double z = info.fixed[j] ? 0.0 : result_.z[j];
       // The trust region is no constraint of the problem.
