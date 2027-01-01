@@ -100,14 +100,29 @@ class Evaluator {
   const ProblemInfo& info() const { return info_; }
   const EvaluationCounts& counts() const { return counts_; }
 
+  // A solve starts with the next four calls, in this order.
+  //
   // What has changed about the problem that must not, such as its sizes. Empty
-  // if nothing has. Call before StartSolve, which relies on it.
+  // if nothing has.
   virtual std::string FindChange() const = 0;
 
-  // Starts a solve: resets the counts, forgets cached points, clears the
-  // matrices, and reads bound values and the initial state again. Call before
-  // anything below.
+  // Resets the counts, forgets cached points, clears the matrices, and reads
+  // the bounds and the initial state again.
   virtual void StartSolve() = 0;
+
+  // The first thing wrong with the bounds that StartSolve has read. Every
+  // method and the convergence test rely on there being nothing.
+  struct BoundsMistake {
+    std::string message;      // Empty if there is none.
+    bool infeasible = false;  // No value is within the bounds.
+  };
+  BoundsMistake CheckBounds() const;
+
+  // Each side of a bound is finite or not, and the two may be equal. Returns
+  // whether any of that differs from the last call, and then sets info().fixed
+  // and info().row_type again. Whatever was built from them is then out of
+  // date. Only allocates if so.
+  bool UpdateBoundKinds();
 
   // Sets the factors in info(), which start at 1 and are kept between solves.
   // They apply to everything returned from then on, so evaluate again after a
@@ -166,14 +181,6 @@ class Evaluator {
   [[nodiscard]] virtual bool PredictNextState(Index k, const ConstVectorRef& x,
                                               VectorRef next_state);
 
-  // The first thing wrong with the bounds that StartSolve has read. Every
-  // method and the convergence test rely on there being nothing.
-  struct BoundsMistake {
-    std::string message;      // Empty if there is none.
-    bool infeasible = false;  // A lower bound is above its upper bound.
-  };
-  BoundsMistake CheckBounds() const;
-
   // Names a function or derivative that is NaN or infinite at `x`, and where.
   // Empty if there is none. For messages: evaluates everything again.
   std::string FindUndefined(const ConstVectorRef& x, bool with_hessian);
@@ -184,10 +191,9 @@ class Evaluator {
   // Puts user objects at `x`, for observers that read them.
   virtual void MoveTo(const ConstVectorRef& x) = 0;
 
-  // Takes over the problem of `other`, if it has the same type and structure:
-  // sizes, kinds of rows, and which bounds there are. Then matrices keep their
-  // places, and everything that was built for this evaluator still fits.
-  // Otherwise returns false and changes nothing. StartSolve comes next.
+  // Takes over the problem of `other`, if it has the same type, sizes and
+  // groups. Then matrices keep their places. Otherwise returns false and
+  // changes nothing. A new solve comes next.
   virtual bool TakeProblem(Evaluator* /*other*/) { return false; }
 
   // The user's objects. Null if the problem is of the other type.
@@ -195,6 +201,9 @@ class Evaluator {
   virtual OcpProblem* ocp_problem() { return nullptr; }
 
  protected:
+  explicit Evaluator(const EvaluatorOptions& options)
+      : fix_later_states_(options.fix_later_states) {}
+
   ProblemInfo info_;
   EvaluationCounts counts_;
   Derivatives derivatives_;
@@ -222,22 +231,18 @@ class Evaluator {
   virtual ResidualsView ViewResiduals() const = 0;
 
   // Fills in info_ from the structure of the whole problem, after checking it.
+  // UpdateBoundKinds has to follow, once the Jacobian's pattern is there.
   absl::Status SetUpInfo(const NlpStructure& structure);
   // Reads the values of all bounds again.
   void ReadBounds(const NlpStructure& structure);
-  // Marks rows as free that only depend on fixed variables, once the Jacobian's
-  // pattern is there.
-  void MarkFreeRows();
 
  private:
-  // Which bounds were there at first, by step coordinate and row.
-  struct Presence {
-    std::vector<unsigned char> lower;
-    std::vector<unsigned char> upper;
-  };
-  Presence variables_;
-  Presence rows_;
-  std::vector<unsigned char> equality_;  // By row, those that are free too.
+  // Marks rows as free that only depend on fixed variables.
+  void MarkFreeRows();
+
+  bool fix_later_states_;
+  // Of each step coordinate, then of each row. See UpdateBoundKinds.
+  std::vector<unsigned char> bound_kinds_;
 
   absl::Status SetUpVariables(const NlpStructure& structure);
   absl::Status SetUpRows(const NlpStructure& structure);

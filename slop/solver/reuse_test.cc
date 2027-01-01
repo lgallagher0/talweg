@@ -32,7 +32,8 @@ struct Numbers {
   double torque = 4.0;     // Bounds of u[0] are -+ this.
   double speed = 3.0;      // Bounds of x[1].
   double row_upper = 4.0;  // x[1] + 0.3 u[0] + 0.1 x[0]^2 lies below.
-  double link = 0.0;       // u[0] + 2 u[1] + 0.2 x[0]^2 is this.
+  double link = 0.0;       // u[0] + 2 u[1] + 0.2 x[0]^2 is this,
+  double slack = 0.0;      // or up to this much larger.
   // Calls of Dynamics from which on it is undefined, or throws.
   int undefined_after = std::numeric_limits<int>::max();
   int throws_after = std::numeric_limits<int>::max();
@@ -95,7 +96,7 @@ class TunableStage final : public Stage {
     if (!last_ && shape_.rows) {
       structure_.constraints[0].upper[0] = numbers.row_upper;
       structure_.constraints[1].lower[0] = numbers.link;
-      structure_.constraints[1].upper[0] = numbers.link;
+      structure_.constraints[1].upper[0] = numbers.link + numbers.slack;
     }
     if (last_ && shape_.terminal) {
       structure_.constraints[0].lower[0] = numbers.target;
@@ -284,6 +285,12 @@ SolverConfig Fddp() {
   return config;
 }
 
+SolverConfig BoxControls() {
+  SolverConfig config = presets::Ddp();
+  config.step = NonlinearRollout{.box_controls = true};
+  return config;
+}
+
 std::vector<Case> Cases() {
   const Shape full;
   const Shape terminal{.terminal = true};
@@ -297,12 +304,14 @@ std::vector<Case> Cases() {
       {"DdpThreads", With(presets::Ddp(), 4), full},
       {"PenalizedInteriorPoint", PenalizedInteriorPoint(), terminal},
       {"ProximalAl", presets::ProximalAl(), full},
+      {"LevenbergMarquardt", presets::LevenbergMarquardt(), full},
       {"ProximalAlParameters", presets::ProximalAl(), shared},
       {"FilterSqp", presets::FilterSqp(), full},
       {"FunnelSqp", presets::FunnelSqp(), terminal},
       {"Slp", presets::Slp(), terminal},
       {"Slqp", presets::Slqp(), terminal},
       {"Ddp", presets::Ddp(), full},
+      {"DdpBoxControls", BoxControls(), full},
       {"DdpTerminal", presets::Ddp(), terminal},
       {"Ilqr", Ilqr(), free},
       {"IlqrDamped", Damped(Ilqr()), free},
@@ -408,8 +417,8 @@ void ExpectOptimal(const Shape& shape, const Instance& instance,
       const Eigen::Vector2d c = at.constraint_multipliers(k);
       bound(x[1] + 0.3 * u[0] + 0.1 * x[0] * x[0], -kInfinity, n.row_upper,
             c[0]);
-      primal = std::max(
-          primal, std::abs(u[0] + 2.0 * u[1] + 0.2 * x[0] * x[0] - n.link));
+      bound(u[0] + 2.0 * u[1] + 0.2 * x[0] * x[0], n.link, n.link + n.slack,
+            c[1]);
       dx[0] += 0.2 * x[0] * c[0] + 0.4 * x[0] * c[1];
       dx[1] += c[0];
       du[0] += 0.3 * c[0] + c[1];
@@ -509,6 +518,52 @@ TEST_P(ReuseTest, SolvesLikeANewSolver) {
   EXPECT_GT(converged, 5);
   EXPECT_GT(others, 5);
   EXPECT_GT(thrown, 0);
+}
+
+// Limits that are equal, different or absent, by stage and by solve: a foot has
+// no force in swing, and other limits in stance.
+TEST_P(ReuseTest, SolvesLikeANewSolverWhenContactsSwitch) {
+  constexpr int kStages = 9;
+  const auto& [name, config, shape] = GetParam();
+  if (!shape.bounds) return;
+  std::mt19937 random = SeededRandom(300);
+  const auto one_in = [&](int n) { return UniformInt(1, n)(random) == 1; };
+  const auto contacts = [&](Instance instance) {
+    for (Numbers& n : instance.stages) {
+      n.speed = 3.0;
+      if (one_in(3)) n.torque = one_in(2) ? kInfinity : 0.0;
+      if (one_in(3)) n.row_upper = kInfinity;
+      if (one_in(2)) n.slack = one_in(2) ? kInfinity : 0.5;
+    }
+    return instance;
+  };
+  auto solver =
+      Solver::Create(Build(shape, contacts(Draw(kStages, random))), config);
+  ASSERT_TRUE(solver.ok()) << solver.status();
+  SolveResult last;
+  int converged = 0;
+  for (int pass = 0; pass < 40; ++pass) {
+    SCOPED_TRACE("pass " + std::to_string(pass));
+    const Instance instance = contacts(Draw(kStages, random));
+    ASSERT_TRUE(solver->SetInitialState(instance.start).ok());
+    for (int k = 0; k < kStages; ++k) {
+      solver->stage<TunableStage>(k).set(instance.stages[k]);
+    }
+    auto fresh = Solver::Create(Build(shape, instance), config);
+    ASSERT_TRUE(fresh.ok()) << fresh.status();
+    const Trajectory guess = last.status == SolveStatus::kConverged
+                                 ? last.solution
+                                 : solver->MakeTrajectory();
+    const SolveResult expected = fresh->Solve(guess);
+    solver->Solve(guess, &last);
+    ExpectSame(last, expected);
+    if (last.status == SolveStatus::kConverged) {
+      ++converged;
+      ExpectOptimal(shape, instance, last);
+    }
+    if (HasFailure()) return;
+  }
+  EXPECT_GT(converged, 20);
 }
 
 // If one method solves a problem, none may call it infeasible. If it is

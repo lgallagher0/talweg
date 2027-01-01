@@ -28,6 +28,11 @@ nonlinear program or a trajectory through the same interface.
 applies scaling and counts evaluations. The linear solver reads the resulting
 matrices in their existing layout.
 
+Bounds are read again at the start of each solve. Some of the setup depends on
+which of them are finite or equal. When that changes, the solver builds its
+strategies again, as `Create` does, and keeps the evaluator and the analysis
+of the linear system.
+
 ### Coordinates and multiplier signs
 
 A [trajectory](../slop/problem/trajectory.h) stores points in `x`, constraint

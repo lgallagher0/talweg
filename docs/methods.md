@@ -283,7 +283,9 @@ the states, controls and multipliers forward by one sample. It repeats the
 last running stage and keeps the terminal stage. See
 [`Trajectory`](../slop/problem/trajectory.h) for stage-size restrictions.
 
-Reuse the solver while dimensions, sparsity and bound types remain fixed.
+Reuse the solver while dimensions and sparsity stay the same. All bounds may
+change between solves. With a contact schedule, for instance, a foot force has
+limits of zero in swing and others in stance.
 Use `SetLimits` to adjust the budget between solves. In C++, the overload
 `Solve(guess, &result)` reuses the previous result's storage. The solver checks
 the time limit between evaluations and between factorizations, so a single one

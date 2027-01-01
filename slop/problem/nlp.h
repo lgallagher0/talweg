@@ -28,8 +28,7 @@ class Nlp {
   virtual ~Nlp() = default;
 
   // Must return the same object, unchanged, for the life of the problem, except
-  // for the values of finite bounds, which may change between solves. Which
-  // bounds are equal must not change.
+  // for the values of bounds, which may change between solves.
   virtual const NlpStructure& structure() const = 0;
 
   // Called once, before anything but structure(). An error is returned from

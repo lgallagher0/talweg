@@ -33,8 +33,8 @@ class Solver {
   // kNumericalFailure.
   SolveResult Solve(const Trajectory& guess);
   // The same into an earlier result, whose memory it uses: from the second call
-  // on, interior point and DDP on an OcpProblem allocate nothing. `guess`
-  // may be `result->solution`.
+  // on, interior point and DDP on an OcpProblem allocate nothing, unless the
+  // kinds of bounds have changed. `guess` may be `result->solution`.
   void Solve(const Trajectory& guess, SolveResult* result);
   SolveResult Solve(const ConstVectorRef& x) {
     return Solve(Trajectory(Eigen::VectorXd(x)));
@@ -55,9 +55,15 @@ class Solver {
   void RemoveObserver(const Observer* observer);
 
   // ---- Updating between solves ----
-  // Sizes, sparsity, and which bounds are finite or equal must not change, and
-  // no bound may be NaN. Otherwise Solve returns kNumericalFailure. If a lower
-  // bound is above its upper bound, it returns kLocallyInfeasible.
+  // All bounds may change. Solve accepts any change that a new solver would:
+  // where bounds become finite, infinite, equal or different, it sets up its
+  // method again, for less than the time of an iteration. So a contact force
+  // may have limits of [0, 0] in one solve and others in the next. If a lower
+  // bound is above its upper bound, Solve returns kLocallyInfeasible.
+  //
+  // Sizes and sparsity must not change, and no bound may be NaN. Otherwise
+  // Solve returns kNumericalFailure.
+  //
   // Every user object gets a NewPoint at the start of each solve.
 
   // Your own problem object. T must be its type.
@@ -92,9 +98,8 @@ class Solver {
   // running stage is repeated, and the final stage stays in place. An error
   // changes nothing.
   //
-  // If sizes, kinds of rows or the presence of bounds move with the stages, as
-  // when a contact switches, the solver analyses the problem again. Otherwise
-  // it keeps everything.
+  // If sizes or constraint groups move with the stages, the solver analyses the
+  // problem again. Otherwise it keeps everything.
   absl::Status ShiftHorizon();
   // The same with new stages at the end, or null to do as above, and shifts
   // `guess`, unless it is null, to fit the new problem.

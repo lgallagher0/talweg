@@ -138,9 +138,9 @@ TEST(ClaimsTest, ASmallSlopeIsNoProofOfInfeasibility) {
   }
 }
 
-// The convergence test looks at equal bounds in another way than at others, so
-// they must stay equal. Otherwise this converges at x = (-5, 8).
-TEST(ClaimsTest, BoundsThatBreakTheirPromiseEndTheSolve) {
+// The convergence test looks at equal bounds in another way than at others. If
+// it does not notice that bounds differ now, this converges at x = (-5, 8).
+TEST(ClaimsTest, BoundsMayDifferLaterButNotBeNaN) {
   const auto make = [] {
     auto problem = std::make_unique<FunctionNlp>(2);
     problem->layout.x_lower = Eigen::Vector2d(1.0, -10.0);
@@ -163,8 +163,8 @@ TEST(ClaimsTest, BoundsThatBreakTheirPromiseEndTheSolve) {
   };
   const double nan = std::nan("");
   for (const Method& method : Methods()) {
-    for (int mistake = 0; mistake < 4; ++mistake) {
-      SCOPED_TRACE(method.name + ", mistake " + std::to_string(mistake));
+    for (int change = 0; change < 4; ++change) {
+      SCOPED_TRACE(method.name + ", change " + std::to_string(change));
       auto solver = Solver::Create(make(), method.config);
       ASSERT_TRUE(solver.ok()) << solver.status();
       const Eigen::Vector2d guess(0.5, 0.5);
@@ -174,13 +174,20 @@ TEST(ClaimsTest, BoundsThatBreakTheirPromiseEndTheSolve) {
       const SolveResult good = solver->Solve(guess);
       EXPECT_EQ(good.status, SolveStatus::kConverged);
       EXPECT_NEAR(good.solution.x[1], 1.0, 1e-5);
-      if (mistake == 0) s.x_lower[0] = -5.0;
-      if (mistake == 1) s.x_upper[1] = nan;
-      if (mistake == 2) s.constraints[0].upper[0] = 100.0;
-      if (mistake == 3) {
+      if (change == 0) s.x_lower[0] = -5.0;
+      if (change == 1) s.constraints[0].upper[0] = 100.0;
+      if (change == 2) s.x_upper[1] = nan;
+      if (change == 3) {
         s.constraints[0].lower[0] = s.constraints[0].upper[0] = nan;
       }
-      EXPECT_EQ(solver->Solve(guess).status, SolveStatus::kNumericalFailure);
+      const SolveResult result = solver->Solve(guess);
+      if (change >= 2) {
+        EXPECT_EQ(result.status, SolveStatus::kNumericalFailure);
+        continue;
+      }
+      EXPECT_EQ(result.status, SolveStatus::kConverged);
+      EXPECT_NEAR(result.solution.x[0], change == 0 ? 1.5 : 2.0, 1e-5);
+      EXPECT_NEAR(result.solution.x[1], change == 0 ? 1.5 : 1.0, 1e-5);
     }
   }
 }
@@ -275,6 +282,12 @@ TEST(ClaimsTest, BoundsThatCrossAreInfeasible) {
               "constraint sum, row 0: the lower bound 5 is above the upper "
               "bound 4");
     s.constraints[0].lower[0] = 0.0;
+    s.x_lower[1] = kInfinity;
+    result = solver->Solve(guess);
+    EXPECT_EQ(result.status, SolveStatus::kLocallyInfeasible);
+    EXPECT_EQ(result.message,
+              "x[1]: no number lies between the bounds inf and inf");
+    s.x_lower[1] = -kInfinity;
     result = solver->Solve(guess);
     EXPECT_EQ(result.status, SolveStatus::kConverged);
     EXPECT_EQ(result.message, "");
@@ -292,7 +305,7 @@ TEST(ClaimsTest, BrokenPromisesAreNamed) {
       {"outside", "outside of its sparsity pattern"},
 #endif
       {"hessian", "second derivative of the Lagrangian by x[1] and x[1] is"},
-      {"bound", "a bound was finite when the solver was made"},
+      {"bound", "x[0]: a bound is NaN"},
       {"pattern", "a sparsity pattern has changed"},
       {"more rows", "the number of constraints"},
       {"more residuals", "the number of residuals"},
@@ -309,7 +322,7 @@ TEST(ClaimsTest, BrokenPromisesAreNamed) {
       Boxed& problem = solver->nlp<Boxed>();
       problem.mistake = mistake;
       NlpStructure& s = problem.layout;
-      if (mistake == "bound") s.x_upper[0] = kInfinity;
+      if (mistake == "bound") s.x_upper[0] = std::nan("");
       if (mistake == "pattern") {
         std::swap(std::get<SparseLayout>(s.layout).jacobian.nonzeros[0],
                   std::get<SparseLayout>(s.layout).jacobian.nonzeros[1]);
@@ -393,7 +406,7 @@ TEST(ClaimsTest, BrokenPromisesOfStagesAreNamed) {
        "the derivative of stage 2, dynamics, row 1 by stage 2, u[0] is nan"},
       {"constraint", "stage 2, constraint low, row 0 is nan at the guess"},
       {"crossing", "stage 2, u[0]: the lower bound 2 is above"},
-      {"no bounds", "stage 2, u[0]: a bound was finite"},
+      {"undefined bound", "stage 2, u[0]: a bound is NaN"},
       {"more bounds", "stage 2: the number of variables, rows or bounds"},
       {"more rows", "stage 2: the number of variables, rows or bounds"}};
   std::vector<Method> methods = Methods();
@@ -412,7 +425,7 @@ TEST(ClaimsTest, BrokenPromisesOfStagesAreNamed) {
       stage.mistake = mistake;
       StageStructure& s = stage.layout;
       if (mistake == "crossing") s.u_lower[0] = 2.0;
-      if (mistake == "no bounds") s.u_lower.resize(0);
+      if (mistake == "undefined bound") s.u_lower[0] = std::nan("");
       if (mistake == "more bounds") s.u_lower.setZero(2);
       if (mistake == "more rows") s.constraints.push_back(s.constraints[0]);
       const SolveResult result = solver->Solve(guess);

@@ -104,6 +104,9 @@ struct Solver::Impl {
   // `Problem` is an OcpProblem or a pointer to an Nlp.
   template <typename Problem>
   absl::Status Create(Problem problem, const SolverConfig& given);
+  // Builds everything that depends on the config and the evaluator's info().
+  // Keeps the linear solver if there is one, since it only depends on sizes and
+  // patterns.
   absl::Status SetUp();
   // After stages were exchanged. Sets `*rebuilt` if it replaced the evaluator,
   // and with it the memory of the problem. After an error, the solver is
@@ -112,7 +115,9 @@ struct Solver::Impl {
   void Solve(const Trajectory& guess, SolveResult* result);
 
   // Each step of a solve returns false if it cannot go on.
+  bool ReadProblem();
   void ReportStart();
+  bool CheckGuess(const Trajectory& guess);
   bool Start(const Trajectory& guess);
   void Scale();
   bool Done(SolverState& state);
@@ -123,12 +128,18 @@ struct Solver::Impl {
   std::string ExplainFailure();
   bool HaveGains(SolveStatus status);
   void Export(SolveResult* result);
+  void GiveShape(Trajectory* trajectory) const;
+  bool Fail(std::string message) {
+    failure = std::move(message);
+    return false;
+  }
 
   SolverConfig config;  // Resolved.
   TimeLedger ledger;
   std::unique_ptr<ThreadPool> pool;  // Null with one thread.
   std::unique_ptr<Evaluator> evaluator;
   std::unique_ptr<KktSolver> kkt_solver;
+  bool is_set_up = false;  // Whether what follows fits the problem.
   std::unique_ptr<Formulation> formulation;
   ScaleFactors factors;
   ScaleFactors next_factors;  // Scratch space of Scale.
@@ -157,10 +168,10 @@ struct Solver::Impl {
   Eigen::VectorXd prepared_x;  // Before StepApplier::PreparePoint.
   Trajectory warm;             // Only mu and rho of the guess, scaled.
   bool restarted = false;
-  bool has_feasible_point = false;  // The restart found one.
-  std::string failure;              // Why Start failed, if it is known.
-  bool crossing_bounds = false;     // That is why.
-  Eigen::VectorXd state_offset;     // For Feedback.
+  bool has_feasible_point = false;   // The restart found one.
+  std::string failure;               // Why the solve did not start, if known.
+  bool start_is_infeasible = false;  // That is why.
+  Eigen::VectorXd state_offset;      // For Feedback.
 };
 
 template <typename Problem>
@@ -182,17 +193,20 @@ absl::Status Solver::Impl::Create(Problem problem, const SolverConfig& given) {
 
 absl::Status Solver::Impl::SetUp() {
   const ProblemInfo& info = evaluator->info();
-  absl::StatusOr<std::unique_ptr<KktSolver>> kkt =
-      MakeKktSolver(config, info.layout, pool.get());
-  if (!kkt.ok()) return kkt.status();
-  kkt_solver = *std::move(kkt);
-  if (kkt_solver != nullptr) {
-    KktSystem system;
-    system.hessian = &evaluator->hessian();
-    system.jacobian = &evaluator->derivatives().jacobian;
-    system.Reset();
-    const absl::Status status = kkt_solver->Analyze(system);
-    if (!status.ok()) return status;
+  is_set_up = false;
+  if (kkt_solver == nullptr) {
+    absl::StatusOr<std::unique_ptr<KktSolver>> kkt =
+        MakeKktSolver(config, info.layout, pool.get());
+    if (!kkt.ok()) return kkt.status();
+    kkt_solver = *std::move(kkt);
+    if (kkt_solver != nullptr) {
+      KktSystem system;
+      system.hessian = &evaluator->hessian();
+      system.jacobian = &evaluator->derivatives().jacobian;
+      system.Reset();
+      const absl::Status status = kkt_solver->Analyze(system);
+      if (!status.ok()) return status;
+    }
   }
 
   hessian_model = MakeHessianModel(config, *evaluator);
@@ -251,6 +265,8 @@ absl::Status Solver::Impl::SetUp() {
   state.relaxation = relaxation.get();
   state.Resize();
   best = state.current;
+  BuildFormulation();
+  is_set_up = true;
   return absl::OkStatus();
 }
 
@@ -310,7 +326,7 @@ void Solver::Impl::BuildFormulation() {
   state.formulation = formulation.get();
 }
 
-// Sets the scaling, and fits the formulation to it.
+// Sets the scaling of a solve, and fits the formulation to it.
 void Solver::Impl::Scale() {
   const ProblemInfo& info = evaluator->info();
   ScaleFactors& next = next_factors;
@@ -328,21 +344,35 @@ void Solver::Impl::Scale() {
   evaluator->SetScaling(next.objective, next.groups);
   evaluator->SetStepSizes(next.steps);
   factors = next;
-  if (formulation == nullptr) {
-    BuildFormulation();
-  } else {
-    formulation->ScalingChanged(config);
-  }
+  formulation->ScalingChanged(config);
 }
 
-bool Solver::Impl::Start(const Trajectory& guess) {
+// Reads what may have changed since the last solve, and sets the method up
+// again if it has to.
+bool Solver::Impl::ReadProblem() {
+  if (std::string change = evaluator->FindChange(); !change.empty()) {
+    return Fail(std::move(change));
+  }
+  evaluator->StartSolve();
+  if (Evaluator::BoundsMistake bounds = evaluator->CheckBounds();
+      !bounds.message.empty()) {
+    start_is_infeasible = bounds.infeasible;
+    return Fail(std::move(bounds.message));
+  }
+  if (evaluator->UpdateBoundKinds()) is_set_up = false;
+  if (is_set_up) return true;
+  const OcpProblem* ocp = evaluator->ocp_problem();
+  absl::Status status =
+      ToStatus(ocp != nullptr ? CheckConfig(*ocp, config)
+                              : CheckConfig(*evaluator->nlp(), config));
+  if (status.ok()) status = SetUp();
+  return status.ok() || Fail(std::string(status.message()));
+}
+
+bool Solver::Impl::CheckGuess(const Trajectory& guess) {
   const ProblemInfo& info = evaluator->info();
-  const auto fail = [this](std::string message) {
-    failure = std::move(message);
-    return false;
-  };
   if (guess.x.size() != info.num_points) {
-    return fail(absl::StrCat("the guess has size ", guess.x.size(),
+    return Fail(absl::StrCat("the guess has size ", guess.x.size(),
                              ", but there are ", info.num_points,
                              " variables"));
   }
@@ -350,20 +380,11 @@ bool Solver::Impl::Start(const Trajectory& guess) {
     return v.size() == 0 || v.size() == size;
   };
   if (!fits(guess.lambda, info.num_rows) || !fits(guess.z, info.num_steps)) {
-    return fail("the guess has multipliers of the wrong size");
+    return Fail("the guess has multipliers of the wrong size");
   }
   if (!guess.x.allFinite() || !guess.lambda.allFinite() ||
       !guess.z.allFinite()) {
-    return fail("the guess is not finite");
-  }
-  if (std::string change = evaluator->FindChange(); !change.empty()) {
-    return fail(std::move(change));
-  }
-  evaluator->StartSolve();
-  if (Evaluator::BoundsMistake bounds = evaluator->CheckBounds();
-      !bounds.message.empty()) {
-    crossing_bounds = bounds.infeasible;
-    return fail(std::move(bounds.message));
+    return Fail("the guess is not finite");
   }
   // Where a quaternion is zero, every gradient is too. Small errors vanish with
   // the first step.
@@ -372,10 +393,15 @@ bool Solver::Impl::Start(const Trajectory& guess) {
   Eigen::VectorXd& same = state.trial.iterate.x;
   evaluator->Integrate(guess.x, state.step.dx, same);
   if (!((same - guess.x).lpNorm<Eigen::Infinity>() <= kOffManifold)) {
-    return fail(
+    return Fail(
         "the guess is not a point of the manifold; quaternions must have "
         "length 1");
   }
+  return true;
+}
+
+bool Solver::Impl::Start(const Trajectory& guess) {
+  const ProblemInfo& info = evaluator->info();
   Iterate& it = state.current.iterate;
   it.Resize(info);
   it.x = guess.x;
@@ -390,7 +416,8 @@ bool Solver::Impl::Start(const Trajectory& guess) {
       }
     }
   }
-  Scale();
+  // A restart keeps the scaling, and with it what is known about other points.
+  if (!restarted) Scale();
 
   // Multipliers of the scaled problem.
   const double f_scale = info.objective_scale;
@@ -760,7 +787,8 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
   restarted = false;
   has_feasible_point = false;
   failure.clear();
-  crossing_bounds = false;
+  start_is_infeasible = false;
+  const bool has_problem = ReadProblem();
   if (!observers.empty()) ReportStart();
   state.first_factorization =
       kkt_solver == nullptr ? 0 : kkt_solver->num_factorizations();
@@ -776,7 +804,7 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
   result->message.clear();
   result->objective = std::numeric_limits<double>::quiet_NaN();
   result->residuals = KktResiduals();
-  if (Start(guess)) {
+  if (has_problem && CheckGuess(guess) && Start(guess)) {
     do {
       LoopStatus status;
       {
@@ -800,7 +828,7 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
   } else {
     if (&guess != &result->solution) result->solution = guess;
     result->gains.clear();
-    if (crossing_bounds) result->status = SolveStatus::kLocallyInfeasible;
+    if (start_is_infeasible) result->status = SolveStatus::kLocallyInfeasible;
   }
   stats.evaluations = evaluator->counts();
   if (kkt_solver != nullptr) {

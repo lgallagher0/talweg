@@ -1,6 +1,6 @@
 // What a problem looks like: sizes, bounds, groups and derivative sources.
-// Fixed for the life of a solver, except for the values of finite bounds. Which
-// bounds are equal must not change either.
+// Fixed for the life of a solver, except for bounds, whose values may change
+// between solves. They may also become finite, infinite, equal or different.
 
 #pragma once
 

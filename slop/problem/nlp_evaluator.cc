@@ -67,7 +67,8 @@ bool IsFinite(const Parts& parts, const FirstDerivatives& d) {
 class NlpEvaluator final : public Evaluator {
  public:
   NlpEvaluator(std::unique_ptr<Nlp> problem, const EvaluatorOptions& options)
-      : problem_(std::move(problem)),
+      : Evaluator(options),
+        problem_(std::move(problem)),
         structure_(problem_->structure()),
         ledger_(options.ledger),
         pool_(options.pool),
@@ -382,7 +383,7 @@ absl::Status NlpEvaluator::Setup() {
   if (absl::Status status = CheckPatterns(); !status.ok()) return status;
   SetUpMatrices();
   if (absl::Status s = SetUpResidualHessian(); !s.ok()) return s;
-  MarkFreeRows();
+  UpdateBoundKinds();
   SetUpSources();
   return absl::OkStatus();
 }

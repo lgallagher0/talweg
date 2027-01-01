@@ -34,8 +34,8 @@ class Stage {
  public:
   virtual ~Stage() = default;
 
-  // As for Nlp: the same object each time, where only the values of finite
-  // bounds may change, but not which bounds are equal.
+  // As for Nlp: the same object each time, where only the values of bounds may
+  // change, between solves.
   virtual const StageStructure& structure() const = 0;
 
   // Called once, before anything but structure(). An error is returned from

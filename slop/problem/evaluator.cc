@@ -95,22 +95,10 @@ bool HaveSameStructure(const ProblemInfo& a, const ProblemInfo& b) {
                   lb->stages.end(), same_size) ||
       !std::equal(a.stage_points.begin(), a.stage_points.end(),
                   b.stage_points.begin(), b.stage_points.end(), same_points) ||
-      a.point_of_step != b.point_of_step || a.fixed != b.fixed ||
-      a.row_type != b.row_type || a.row_group != b.row_group ||
+      a.point_of_step != b.point_of_step || a.row_group != b.row_group ||
       !std::equal(a.groups.begin(), a.groups.end(), b.groups.begin(),
                   b.groups.end(), same_group)) {
     return false;
-  }
-  for (Index j = 0; j < a.num_steps; ++j) {
-    if (a.has_lower(j) != b.has_lower(j) || a.has_upper(j) != b.has_upper(j)) {
-      return false;
-    }
-  }
-  for (Index i = 0; i < a.num_rows; ++i) {
-    if (a.row_has_lower(i) != b.row_has_lower(i) ||
-        a.row_has_upper(i) != b.row_has_upper(i)) {
-      return false;
-    }
   }
   return true;
 }
@@ -164,15 +152,8 @@ absl::Status Evaluator::SetUpInfo(const NlpStructure& structure) {
                      " rows, but the layout has ", info_.ocp->num_residuals));
   }
   ReadBounds(structure);
-  for (Index j = 0; j < info_.num_steps; ++j) {
-    info_.fixed[j] = info_.lower[j] == info_.upper[j];
-    variables_.lower.push_back(info_.has_lower(j));
-    variables_.upper.push_back(info_.has_upper(j));
-  }
-  for (Index i = 0; i < info_.num_rows; ++i) {
-    equality_.push_back(info_.row_type[i] == RowType::kEquality);
-    rows_.lower.push_back(info_.row_has_lower(i));
-    rows_.upper.push_back(info_.row_has_upper(i));
+  if (const BoundsMistake bounds = CheckBounds(); !bounds.message.empty()) {
+    return absl::InvalidArgumentError(bounds.message);
   }
   return absl::OkStatus();
 }
@@ -216,11 +197,6 @@ absl::Status Evaluator::SetUpVariables(const NlpStructure& structure) {
           " is not a flat coordinate, so it cannot have bounds; use a "
           "constraint"));
     }
-  }
-  if (structure.x_lower.size() > 0 && structure.x_upper.size() > 0 &&
-      !(structure.x_lower.array() <= structure.x_upper.array()).all()) {
-    return absl::InvalidArgumentError(
-        "A variable's lower bound is above its upper bound");
   }
   info_.fixed.assign(info_.num_steps, 0);
   info_.initial.assign(info_.num_steps, 0);
@@ -279,16 +255,6 @@ absl::Status Evaluator::SetUpRows(const NlpStructure& structure) {
             ? group_index(group.name, RowRole::kConstraint, group.soft)
             : -1;
     for (Index i = 0; i < group.lower.size(); ++i) {
-      if (!(group.lower[i] <= group.upper[i])) {
-        return absl::InvalidArgumentError(
-            absl::StrCat("Constraint ", group.name, ", row ", i,
-                         ": the lower bound is above the upper bound"));
-      }
-      info_.row_type.push_back(
-          group.lower[i] == group.upper[i] ? RowType::kEquality
-          : group.lower[i] > -kInfinity || group.upper[i] < kInfinity
-              ? RowType::kInequality
-              : RowType::kFree);
       const size_t row = info_.row_group.size();
       if (info_.ocp == nullptr) {
         info_.row_group.push_back(plain);
@@ -303,11 +269,6 @@ absl::Status Evaluator::SetUpRows(const NlpStructure& structure) {
               "another; give them different names"));
         }
       } else {
-        if (info_.row_type.back() != RowType::kEquality) {
-          return absl::InvalidArgumentError(
-              absl::StrCat("Constraint ", group.name, ", row ", i,
-                           ": initial and dynamics rows must be equalities"));
-        }
         info_.row_group.push_back(
             roles[row] == RowRole::kDynamics
                 ? group_index("dynamics", roles[row], {})
@@ -321,6 +282,7 @@ absl::Status Evaluator::SetUpRows(const NlpStructure& structure) {
         absl::StrCat("The constraint groups have ", info_.num_rows,
                      " rows, but the layout has ", info_.ocp->num_rows));
   }
+  info_.row_type.assign(info_.num_rows, RowType::kFree);
   info_.row_scale = Eigen::VectorXd::Ones(info_.num_rows);
   return absl::OkStatus();
 }
@@ -346,41 +308,79 @@ void Evaluator::ReadBounds(const NlpStructure& structure) {
 }
 
 Evaluator::BoundsMistake Evaluator::CheckBounds() const {
-  const auto check = [](double lower, double upper, bool equal, bool has_lower,
-                        bool has_upper) -> std::string {
+  const auto check = [](double lower, double upper) -> std::string {
     if (std::isnan(lower) || std::isnan(upper)) return "a bound is NaN";
     if (lower > upper) {
       return absl::StrCat("the lower bound ", lower,
                           " is above the upper bound ", upper);
     }
-    if (equal && lower != upper) {
-      return "the bounds were equal when the solver was made, and differ now";
-    }
-    if (has_lower != (lower > -kInfinity) || has_upper != (upper < kInfinity)) {
-      return "a bound was finite when the solver was made and is not now, or "
-             "the reverse";
+    if (lower == kInfinity || upper == -kInfinity) {
+      return absl::StrCat("no number lies between the bounds ", lower, " and ",
+                          upper);
     }
     return "";
   };
   for (Index j = 0; j < info_.num_steps; ++j) {
-    const std::string mistake =
-        check(info_.lower[j], info_.upper[j], info_.fixed[j],
-              variables_.lower[j], variables_.upper[j]);
+    const double lower = info_.lower[j];
+    const double upper = info_.upper[j];
+    const std::string mistake = check(lower, upper);
     if (mistake.empty()) continue;
     return {absl::StrCat(VariableName(info_, j), ": ", mistake),
-            info_.lower[j] > info_.upper[j]};
+            !std::isnan(lower) && !std::isnan(upper)};
   }
   for (Index i = 0; i < info_.num_rows; ++i) {
     const double lower = unscaled_row_lower_[i];
     const double upper = unscaled_row_upper_[i];
-    const std::string mistake =
-        check(lower, upper, equality_[i], rows_.lower[i], rows_.upper[i]);
-    if (mistake.empty()) continue;
+    std::string mistake = check(lower, upper);
+    const bool is_nan = std::isnan(lower) || std::isnan(upper);
     // A soft row may be violated.
-    return {absl::StrCat(RowName(info_, i), ": ", mistake),
-            lower > upper && !info_.soft(i).has_value()};
+    bool infeasible = !is_nan && !info_.soft(i).has_value();
+    if (mistake.empty() && info_.role(i) != RowRole::kConstraint &&
+        lower != upper) {
+      mistake = "initial and dynamics rows must be equalities";
+      infeasible = false;
+    }
+    if (mistake.empty()) continue;
+    return {absl::StrCat(RowName(info_, i), ": ", mistake), infeasible};
   }
   return {};
+}
+
+bool Evaluator::UpdateBoundKinds() {
+  const auto kind = [](double lower, double upper) {
+    return static_cast<unsigned char>((lower > -kInfinity ? 1 : 0) +
+                                      (upper < kInfinity ? 2 : 0) +
+                                      (lower == upper ? 4 : 0));
+  };
+  const Index n = info_.num_steps;
+  bool changed = bound_kinds_.empty();
+  bound_kinds_.resize(n + info_.num_rows);
+  for (Index k = 0; k < n + info_.num_rows; ++k) {
+    const unsigned char now =
+        k < n ? kind(info_.lower[k], info_.upper[k])
+              : kind(unscaled_row_lower_[k - n], unscaled_row_upper_[k - n]);
+    changed |= now != bound_kinds_[k];
+    bound_kinds_[k] = now;
+  }
+  if (!changed) return false;
+  for (Index j = 0; j < n; ++j) {
+    info_.fixed[j] = info_.lower[j] == info_.upper[j];
+  }
+  if (!fix_later_states_) {
+    for (size_t k = 1; k < info_.ocp->stages.size(); ++k) {
+      const StageOffsets& s = info_.ocp->stages[k];
+      std::fill_n(info_.fixed.begin() + s.x, s.nx, 0);
+    }
+  }
+  for (Index i = 0; i < info_.num_rows; ++i) {
+    info_.row_type[i] = unscaled_row_lower_[i] == unscaled_row_upper_[i]
+                            ? RowType::kEquality
+                        : info_.row_has_lower(i) || info_.row_has_upper(i)
+                            ? RowType::kInequality
+                            : RowType::kFree;
+  }
+  MarkFreeRows();
+  return true;
 }
 
 std::string Evaluator::FindUndefined(const ConstVectorRef& x,

@@ -48,8 +48,8 @@ struct StagePoints {
 // `x` holds points. Steps, derivatives and variable bounds are indexed by step
 // coordinate. Row order is that of the layout.
 //
-// Sizes, types, and which bounds are finite or equal never change. The values
-// of finite bounds may change between solves.
+// Sizes never change. Bounds may change between solves, and with them `fixed`
+// and `row_type`: see Evaluator::UpdateBoundKinds.
 struct ProblemInfo {
   MatrixLayout layout;
   std::shared_ptr<const OcpOffsets> ocp;  // Null unless it is an OcpLayout.
@@ -104,7 +104,7 @@ struct ProblemInfo {
 std::string VariableName(const ProblemInfo& info, Index step_coordinate);
 std::string RowName(const ProblemInfo& info, Index row);
 
-// Whether two problems differ only in what may change between solves.
+// Whether two control problems differ only in what may change between solves.
 bool HaveSameStructure(const ProblemInfo& a, const ProblemInfo& b);
 
 }  // namespace slop

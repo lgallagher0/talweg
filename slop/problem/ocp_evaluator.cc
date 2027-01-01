@@ -45,7 +45,8 @@ MatrixRef ToRef(const StoredMatrix::DenseMap& m) {
 class OcpEvaluator final : public Evaluator {
  public:
   OcpEvaluator(OcpProblem problem, const EvaluatorOptions& options)
-      : problem_(std::move(problem)),
+      : Evaluator(options),
+        problem_(std::move(problem)),
         options_(options),
         ledger_(options.ledger) {}
 
@@ -334,12 +335,6 @@ absl::Status OcpEvaluator::Setup() {
   if (absl::Status status = problem_.Validate(); !status.ok()) return status;
   flat_ = FlattenStructure(problem_);
   if (absl::Status status = SetUpInfo(flat_); !status.ok()) return status;
-  if (!options_.fix_later_states) {
-    for (size_t k = 1; k < info_.ocp->stages.size(); ++k) {
-      const StageOffsets& s = info_.ocp->stages[k];
-      std::fill_n(info_.fixed.begin() + s.x, s.nx, 0);
-    }
-  }
   for (const Index j : problem_.initial_fixed()) info_.initial[j] = 1;
   Index point = 0;
   stages_.reserve(problem_.num_stages());
@@ -371,7 +366,7 @@ absl::Status OcpEvaluator::Setup() {
   initial_step_ = Eigen::VectorXd::Zero(nx);
   initial_from_ = Eigen::MatrixXd::Zero(nx, nx);
   initial_to_ = initial_from_;
-  MarkFreeRows();
+  UpdateBoundKinds();
   return absl::OkStatus();
 }
 
