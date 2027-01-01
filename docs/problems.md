@@ -83,7 +83,7 @@ the final argument to `AddConstraint`. Suppose a delivery should arrive by
 noon. If it arrives *v* minutes late, `L1Penalty` charges *w v* and
 `L2Penalty` charges *w v² / 2*. Early arrivals cost nothing. The weight *w*
 sets the tradeoff against other costs. A solver can converge with a nonzero
-soft constraint violation.
+soft constraint violation. `result.objective` includes these charges.
 
 ## Least squares
 

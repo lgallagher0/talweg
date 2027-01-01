@@ -257,6 +257,37 @@ TEST(SolverTest, ResultsAreInTheUsersUnitsWhateverTheScaling) {
   }
 }
 
+TEST(SolverTest, TheObjectiveIncludesSoftPenalties) {
+  // The best x is 1.5 for both, halfway between what each term wants.
+  const std::pair<Penalty, double> examples[] = {{L1Penalty{0.5}, 0.375},
+                                                 {L2Penalty{1.0}, 0.25}};
+  for (const auto& [soft, best] : examples) {
+    NlpBuilder builder(1);
+    builder.AddResidual(
+        "r", 1, [](const ConstVectorRef& x, VectorRef r) { r[0] = x[0] - 2.0; },
+        FiniteDifference{});
+    builder.AddConstraint(
+        "c", 1, [](const ConstVectorRef& x, VectorRef c) { c[0] = x[0]; },
+        FiniteDifference{}, {.upper = 1.0}, soft);
+    builder.SetHessian(FiniteDifference{});
+    for (SolverConfig config :
+         {presets::InteriorPoint(), presets::ProximalAl(),
+          presets::LevenbergMarquardt(), presets::FilterSqp()}) {
+      config.scaling =
+          UserScaling{.objective = 10.0, .constraints = {{"c", 5.0}}};
+      auto solver = Solver::Create(builder.Build(), config);
+      if (solver.status().code() == absl::StatusCode::kUnimplemented) continue;
+      ASSERT_TRUE(solver.ok()) << solver.status();
+      const auto trace = std::make_shared<TraceRecorder>();
+      solver->AddObserver(trace);
+      const SolveResult result = solver->Solve(Vector::Zero(1));
+      ASSERT_EQ(result.status, SolveStatus::kConverged) << ToText(config);
+      EXPECT_NEAR(result.objective, best, 1e-5) << ToText(config);
+      EXPECT_EQ(result.objective, trace->rows().back().view.objective);
+    }
+  }
+}
+
 TEST(SolverTest, AWarmStartReusesMultipliers) {
   SolverConfig config = presets::Newton();
   config.scaling = GradientScaling{};

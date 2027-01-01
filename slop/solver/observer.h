@@ -61,7 +61,7 @@ struct StartView {
 struct IterationView {
   int iteration = 0;
   bool in_restoration = false;
-  double objective = 0.0;
+  double objective = 0.0;  // As in SolveResult.
   KktResiduals residuals;
 
   double step_length = 0.0;

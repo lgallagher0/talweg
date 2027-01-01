@@ -787,7 +787,7 @@ void Solver::Impl::Export(SolveResult* result) {
   out.barrier /= f_scale;
   out.penalties.array() *= factors.groups.array().square() / f_scale;
 
-  result->objective = state.current.values.objective / f_scale;
+  result->objective = UserObjective(info, state.current.values);
   result->residuals = state.residuals;
   const FeedbackGains* gains =
       config.feedback_gains && HaveGains(result->status) ? kkt_solver->gains()

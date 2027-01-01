@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <optional>
 #include <utility>
+#include <variant>
 
 #include "slop/solver/convergence.h"
 
@@ -67,7 +69,7 @@ Action ReportIteration(SolverState& state) {
   IterationView view;
   view.iteration = state.stats->iterations;
   view.in_restoration = state.in_restoration;
-  view.objective = state.current.values.objective / info.objective_scale;
+  view.objective = UserObjective(info, state.current.values);
   view.residuals = state.residuals;
   view.step_length = state.step_length;
   if (state.trials > 0) {
@@ -97,6 +99,24 @@ Action ReportIteration(SolverState& state) {
 }
 
 }  // namespace
+
+double UserObjective(const ProblemInfo& info, const Values& values) {
+  double objective = values.objective / info.objective_scale;
+  for (Index i = 0; i < info.num_rows; ++i) {
+    const std::optional<Penalty>& soft = info.soft(i);
+    if (!soft.has_value()) continue;
+    const double violation = std::max({0.0, info.row_lower[i] - values.rows[i],
+                                       values.rows[i] - info.row_upper[i]}) /
+                             info.row_scale[i];
+    if (const auto* l1 = std::get_if<L1Penalty>(&*soft)) {
+      objective += l1->weight * violation;
+    } else {
+      objective +=
+          0.5 * std::get<L2Penalty>(*soft).weight * violation * violation;
+    }
+  }
+  return objective;
+}
 
 void SolverState::Resize() {
   const ProblemInfo& info = evaluator->info();

@@ -67,7 +67,7 @@ struct SolveResult {
   // One per stage, nu x nx, by step coordinate. Only from Riccati, and
   // only with SolverConfig::feedback_gains.
   std::vector<Eigen::MatrixXd> gains;
-  // With the residuals' losses and soft penalties.
+  // With the residuals' losses and the penalties of soft constraints.
   double objective = std::numeric_limits<double>::quiet_NaN();
   KktResiduals residuals;  // As tested.
   SolveStats stats;

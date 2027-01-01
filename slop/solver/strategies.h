@@ -272,6 +272,10 @@ struct SolverState {
   void Resize();  // From evaluator->info().
 };
 
+// What the user minimizes, in the user's units: with the losses of residuals
+// and the penalties of soft constraints.
+double UserObjective(const ProblemInfo& info, const Values& values);
+
 // Applies `step` and evaluates the result into state.trial, ready for Test.
 // Counts a trial. Returns false if the point is undefined.
 [[nodiscard]] bool EvaluateTrial(SolverState& state, const Step& step,
