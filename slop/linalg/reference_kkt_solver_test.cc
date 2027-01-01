@@ -150,16 +150,24 @@ TEST_F(ReferenceKktSolverTest, BadlyScaledBarrierSystem) {
   EXPECT_TRUE(quality_.accurate);
 }
 
-// Solves exactly, then adds the same error to one entry every time.
+// Solves exactly, then adds the same error to one entry every time. Its better
+// factors can be worse.
 class PerturbedSolver final : public KktSolver {
  public:
-  PerturbedSolver(Eigen::MatrixXd k, Index entry, double error)
-      : lu_(k), entry_(entry), error_(error) {}
+  PerturbedSolver(Eigen::MatrixXd k, Index entry, double error,
+                  double improved_error = 0.0)
+      : lu_(k), entry_(entry), first_(error), improved_(improved_error) {}
   absl::Status Analyze(const KktSystem&) override { return absl::OkStatus(); }
 
  protected:
   FactorResult DoFactor(const KktSystem&) override {
+    error_ = first_;
     return {FactorStatus::kOk, std::nullopt};
+  }
+  bool ImproveFactors(const KktSystem&) override {
+    if (improved_ == 0.0) return false;
+    error_ = improved_;
+    return true;
   }
   void SolveFactored(Eigen::Ref<Eigen::MatrixXd> rhs) override {
     rhs = lu_.solve(rhs).eval();
@@ -169,7 +177,9 @@ class PerturbedSolver final : public KktSolver {
  private:
   Eigen::FullPivLU<Eigen::MatrixXd> lu_;
   Index entry_;
-  double error_;
+  double first_;
+  double improved_;
+  double error_ = 0.0;
 };
 
 // A slack far from its bound has a huge D and right-hand side. It must not hide
@@ -234,6 +244,22 @@ TEST_F(ReferenceKktSolverTest, ProductsBelongToTheSolution) {
   KktProducts products;
   solver_->Solve(rhs, v, &products);
   EXPECT_EQ(products.hessian_dx, Eigen::VectorXd::Zero(4));
+}
+
+// If better factors turn out worse, neither the solution nor later ones use
+// them.
+TEST_F(ReferenceKktSolverTest, WorseFactorsAreNotKept) {
+  MakeSystem(4, 0);
+  const Eigen::MatrixXd k =
+      hessian_.ToDense() + Eigen::MatrixXd(system_.diagonal.asDiagonal());
+  const Eigen::VectorXd rhs = Eigen::VectorXd::Random(4);
+  Eigen::MatrixXd first(4, 1), second(4, 1);
+  PerturbedSolver solver(k, 1, 1e-3, 1.0);
+  solver.Factor(system_);
+  const SolveQuality quality = solver.Solve(rhs, first);
+  EXPECT_EQ(solver.Solve(rhs, second).error, quality.error);
+  EXPECT_EQ(first, second);
+  EXPECT_LT((k * first - rhs).norm(), 0.1);
 }
 
 TEST_F(ReferenceKktSolverTest, LowRankUpdate) {

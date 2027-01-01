@@ -193,6 +193,9 @@ SolveQuality KktSolver::Solve(const Eigen::Ref<const Eigen::MatrixXd>& rhs,
       before_improving_ = solution;
       const SolveQuality second = Solve(rhs, solution, products);
       if (second.error <= quality.error) return second;
+      // The next solve must not get the worse factors either.
+      DoFactor(system);
+      ++num_factorizations_;
       solution = before_improving_;
       if (products != nullptr) evaluate(solution, residual_, products);
     }
