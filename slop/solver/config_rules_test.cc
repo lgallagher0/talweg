@@ -191,6 +191,12 @@ std::vector<Case> Cases() {
       {"TrustRegionMax", Unconstrained(), sqp,
        [](C& c) { c.mechanism = TrustRegion{.max_radius = 0.0}; }, "mechanism",
        "max_radius"},
+      {"TrustRegionInfinite", Unconstrained(), presets::Slp(),
+       [](C& c) {
+         c.mechanism =
+             TrustRegion{.initial_radius = kInfinity, .max_radius = kInfinity};
+       },
+       "mechanism", "both finite"},
       {"FilterMargin", Constrained(), ip,
        [](C& c) { c.acceptance = Filter{.infeasibility_margin = 1.0}; },
        "acceptance", "infeasibility_margin"},

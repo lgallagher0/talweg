@@ -239,9 +239,12 @@ void CheckValues(const ConfigCheck& check) {
   if (const auto* r = std::get_if<TrustRegion>(&config.mechanism)) {
     require(r->shrink > 0.0 && r->shrink < 1.0 && r->grow >= 1.0, "mechanism",
             "TrustRegion needs 0 < shrink < 1 and grow >= 1");
-    // Iterations start with at least 1e-4.
-    require(r->initial_radius > 0.0 && r->max_radius >= 1e-4, "mechanism",
-            "TrustRegion needs initial_radius > 0 and max_radius >= 1e-4");
+    // Iterations start with at least 1e-4. An infinite radius never shrinks.
+    require(r->initial_radius > 0.0 && std::isfinite(r->initial_radius) &&
+                r->max_radius >= 1e-4 && std::isfinite(r->max_radius),
+            "mechanism",
+            "TrustRegion needs initial_radius > 0 and max_radius >= 1e-4, both "
+            "finite. Use a large number for no limit");
   }
   if (const auto* m = std::get_if<MeritFunction>(&config.acceptance)) {
     require(m->armijo > 0.0 && m->armijo < 0.5, "acceptance",
