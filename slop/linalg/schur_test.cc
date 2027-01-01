@@ -144,6 +144,7 @@ std::unique_ptr<TestSystem> MakeBundle(const BundleOptions& o,
     }
     if (uniform(random) < o.inactive_share) {
       system.kinds[i] = RowKind::kInactive;
+      system.d[i] = std::nan("");  // Ignored.
     }
   }
   test->rhs.resize(n + m);

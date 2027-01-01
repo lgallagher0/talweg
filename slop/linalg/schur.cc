@@ -858,7 +858,7 @@ bool Schur::Load(const KktSystem& system) {
   }
   for (Index i = 0; i < system.num_rows(); ++i) {
     const int k = plan_.reduced_row[i];
-    sum += 0.0 * system.d[i];
+    if (system.kinds[i] != RowKind::kInactive) sum += 0.0 * system.d[i];
     if (k < 0) continue;
     reduced_.kinds[k] = system.kinds[i];
     reduced_.d[k] = system.d[i];
