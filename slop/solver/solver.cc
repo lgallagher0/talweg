@@ -299,20 +299,7 @@ void Solver::Impl::BuildFormulation() {
     handlers.push_back(
         MakeBarrierHandler(*barrier, config.tolerances, info, treatments));
   }
-  bool penalty = PenalizesBounds(config, info);
-  if (UsesBoxControls(config)) {
-    penalty = false;
-    for (const auto& s : info.ocp->stages)
-      for (Index j = s.x; j < s.u; ++j)
-        penalty |= info.has_lower(j) || info.has_upper(j);
-  }
-  for (const RowTreatment& row : treatments) {
-    penalty |= row.method == RowMethod::kAugmentedLagrangian;
-  }
-  if (penalty) {
-    handlers.push_back(
-        MakeAugmentedLagrangianHandler(config, info, treatments));
-  }
+  handlers.push_back(MakeAugmentedLagrangianHandler(config, info, treatments));
   std::erase(handlers, nullptr);
   formulation = std::make_unique<Formulation>(&info, std::move(treatments),
                                               std::move(handlers));

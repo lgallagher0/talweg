@@ -63,7 +63,7 @@ struct DoubleIntegrator {
 
 // Forces in newtons on a heavy vehicle are millions, and change its velocity by
 // 1e-9 per unit. The rows of the last state have full rank in any unit.
-TEST(RiccatiReviewTest, UnitsOfControlsDoNotChangeRanks) {
+TEST(HostileSystemsTest, UnitsOfControlsDoNotChangeRanks) {
   for (const bool free_time : {false, true}) {
     for (const double unit : {1.0, 1e-3, 1e-5, 1e-7, 1e-9, 1e4, 1e7, 1e9}) {
       SCOPED_TRACE(unit);
@@ -92,7 +92,7 @@ TEST(RiccatiReviewTest, UnitsOfControlsDoNotChangeRanks) {
 }
 
 // Many short steps: one control moves the last state by dt^2 / 2 only.
-TEST(RiccatiReviewTest, FineGridsKeepTheirRank) {
+TEST(HostileSystemsTest, FineGridsKeepTheirRank) {
   for (const double dt : {1e-2, 1e-3, 1e-4}) {
     SCOPED_TRACE(dt);
     DoubleIntegrator ocp(1001, dt, 1.0, false);
@@ -224,7 +224,7 @@ void TestFarTerminalStates(const Chain& chain) {
   EXPECT_EQ(actual, expected);
 }
 
-TEST(RiccatiReviewTest, TerminalStatesFarFromTheirControls) {
+TEST(HostileSystemsTest, TerminalStatesFarFromTheirControls) {
   for (const int nx : {2, 4, 6, 8}) {
     for (const double dt : {0.1, 0.03, 0.01}) {
       // Too hard for any solver.
@@ -237,7 +237,7 @@ TEST(RiccatiReviewTest, TerminalStatesFarFromTheirControls) {
   }
 }
 
-TEST(RiccatiReviewTest, UnitsOfFarTerminalStates) {
+TEST(HostileSystemsTest, UnitsOfFarTerminalStates) {
   for (const bool pinned : {false, true}) {
     for (const double unit : {1e-6, 1e-3, 1e3, 1e6}) {
       SCOPED_TRACE(testing::Message() << "pinned " << pinned << ", " << unit);
@@ -259,7 +259,7 @@ TEST(RiccatiReviewTest, UnitsOfFarTerminalStates) {
 // A row on the last state, ten stages from the control that has to meet it,
 // while the dynamics shrink by ten each. In between, it is tiny compared with
 // others.
-TEST(RiccatiReviewTest, ContractingRowsKeepTheirRank) {
+TEST(HostileSystemsTest, ContractingRowsKeepTheirRank) {
   DoubleIntegrator ocp(12, 0.5, 1.0, false);
   for (Index k = 0; k + 1 < 12; ++k) {
     auto j = ocp.jacobian.stage(k);
@@ -283,7 +283,7 @@ TEST(RiccatiReviewTest, ContractingRowsKeepTheirRank) {
 // A terminal constraint that holds a state at its bound, as in many control
 // problems: the barrier term of that state grows without limit, although the
 // state cannot move. It must not drown the rest of the cost to go.
-TEST(RiccatiReviewTest, HugeBarrierTermsOnDeterminedStates) {
+TEST(HostileSystemsTest, HugeBarrierTermsOnDeterminedStates) {
   for (const double sigma : {1e8, 1e14, 1e20}) {
     SCOPED_TRACE(sigma);
     DoubleIntegrator ocp(30, 0.1, 1.0, false);
@@ -411,7 +411,7 @@ Outcomes CheckUnits(const riccati::RandomOcpOptions& options, int count,
   return outcomes;
 }
 
-TEST(RiccatiReviewTest, UnitsDoNotMatter) {
+TEST(HostileSystemsTest, UnitsDoNotMatter) {
   riccati::RandomOcpOptions options;
   options.max_constraints = 2;
   options.max_controls = 4;
@@ -445,7 +445,7 @@ TEST(RiccatiReviewTest, UnitsDoNotMatter) {
   }
 }
 
-TEST(RiccatiReviewTest, DependentRowsAreFoundInAnyUnits) {
+TEST(HostileSystemsTest, DependentRowsAreFoundInAnyUnits) {
   riccati::RandomOcpOptions options;
   options.uniform = true;
   options.max_states = 6;
