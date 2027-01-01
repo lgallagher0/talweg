@@ -116,6 +116,11 @@ QpError CheckQp(const QpProblem& qp, const QpResult& result);
 // Solutions with larger errors are not used.
 inline constexpr double kUsableQpError = 1e-6;
 
+// Counts a result at the iteration limit as solved if its errors are usable.
+// PIQP measures its residuals with slacks, whose rounding errors alone are 2e-9
+// on `opf_case1888_rte__api`, where it is asked for 1e-9.
+void AcceptUsable(const QpProblem& qp, QpResult* result);
+
 // The objective, soft rows included.
 double QpObjective(const QpProblem& qp, const ConstVectorRef& d);
 

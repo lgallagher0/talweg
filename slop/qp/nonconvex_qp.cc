@@ -305,11 +305,13 @@ bool NonconvexQp::SolveConvex(const QpProblem& qp, double tolerance,
            CheckQp(convex_problem_, r).primal <= kUsableQpError;
   };
   convex_->Solve(convex_problem_, tolerance, nullptr, result);
+  AcceptUsable(convex_problem_, result);
   // DAQP sometimes finds a QP infeasible when many constraints meet in the only
   // feasible point, so that verdict needs a second opinion as well.
   if (!is_usable(*result) && fallback_ != nullptr && !qp.is_late()) {
     QpResult other;
     fallback_->Solve(convex_problem_, tolerance, nullptr, &other);
+    AcceptUsable(convex_problem_, &other);
     if (other.status == QpStatus::kInfeasible || is_usable(other)) {
       *result = std::move(other);
     }

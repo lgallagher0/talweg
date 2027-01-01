@@ -274,12 +274,7 @@ void ShiftedQp::Solve(const QpProblem& qp, double tolerance,
   }
   convex_->Solve(problem_, tolerance, warm_start != nullptr ? &start : nullptr,
                  result);
-  // PIQP measures its residuals with slacks, whose rounding errors alone are
-  // 2e-9 on `opf_case1888_rte__api`, where it is asked for 1e-9.
-  if (result->status == QpStatus::kIterationLimit &&
-      CheckQp(problem_, *result).largest() <= kUsableQpError) {
-    result->status = QpStatus::kSolved;
-  }
+  AcceptUsable(problem_, result);
   result->y /= scale_;
   result->z /= scale_;
 }

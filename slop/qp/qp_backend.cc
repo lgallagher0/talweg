@@ -59,6 +59,13 @@ QpError CheckQp(const QpProblem& qp, const QpResult& result) {
   return error;
 }
 
+void AcceptUsable(const QpProblem& qp, QpResult* result) {
+  if (result->status == QpStatus::kIterationLimit &&
+      CheckQp(qp, *result).largest() <= kUsableQpError) {
+    result->status = QpStatus::kSolved;
+  }
+}
+
 double QpObjective(const QpProblem& qp, const ConstVectorRef& d) {
   Eigen::VectorXd product = qp.diagonal.cwiseProduct(d);
   if (qp.hessian != nullptr) qp.hessian->MultiplyAdd(1.0, d, product);
