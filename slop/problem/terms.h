@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -21,6 +23,9 @@ struct FiniteDifference {};
 
 // ---- Terms of a stage ----
 
+template <typename T>
+class Shared;
+
 // Work shared by several terms of a stage: any copyable class with
 //   void Compute(const StagePoint& at);
 // StageBuilder::Share returns a handle to it. Each cloned stage has its own
@@ -32,6 +37,8 @@ class SharedValues {
     virtual ~Slot() = default;
     virtual void Compute(const StagePoint& at) = 0;
     virtual std::unique_ptr<Slot> Clone() const = 0;
+    // The same in all clones, and different for every value that is shared.
+    int64_t id = 0;
   };
 
   template <typename T>
@@ -45,6 +52,10 @@ class SharedValues {
     T value;
   };
 
+  // Adds a value to those of a builder.
+  template <typename T>
+  Shared<T> Share(T value);
+
   std::vector<std::unique_ptr<Slot>> slots;
 };
 
@@ -54,12 +65,17 @@ class SharedValues {
 template <typename T>
 class Shared {
  public:
-  explicit Shared(Index slot) : slot_(slot) {}
+  Shared(Index slot, int64_t id) : slot_(slot), id_(id) {}
   const T& operator()(const SharedValues& values) const {
     if (values.slots.empty()) {
       throw std::logic_error(
           "Shared values belong to a stage's own point, so a function that is "
           "integrated can read them only with one step of Euler's methods");
+    }
+    if (slot_ >= static_cast<Index>(values.slots.size()) ||
+        values.slots[slot_]->id != id_) {
+      throw std::logic_error(
+          "A term reads a value that was shared with another builder or phase");
     }
     return static_cast<const SharedValues::TypedSlot<T>&>(*values.slots[slot_])
         .value;
@@ -67,7 +83,16 @@ class Shared {
 
  private:
   Index slot_;
+  int64_t id_;
 };
+
+template <typename T>
+Shared<T> SharedValues::Share(T value) {
+  static std::atomic<int64_t> next_id = 0;
+  slots.push_back(std::make_unique<TypedSlot<T>>(std::move(value)));
+  slots.back()->id = next_id++;
+  return Shared<T>(static_cast<Index>(slots.size()) - 1, slots.back()->id);
+}
 
 // A vector function of one stage. It is shared by every clone of the stage and
 // called from several threads, so it is immutable and keeps no cache. Work to

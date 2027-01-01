@@ -206,6 +206,25 @@ TEST(DocExamplesTest, ArmSharesItsKinematics) {
   EXPECT_TRUE(evaluator->info().groups.back().soft.has_value());
 }
 
+TEST(StageBuilderTest, SharedValuesBelongToOneBuilder) {
+  StageBuilder one(Euclidean(4), 2), other(Euclidean(4), 2);
+  one.Share(ForwardKinematics());
+  other.AddConstraint("clearance",
+                      std::make_shared<Clearance>(one.Share(ForwardKinematics())),
+                      {.lower = 0.02});
+  other.Share(ForwardKinematics());
+  for (int count : {1, 2}) {
+    if (count == 2) other.Share(ForwardKinematics());
+    OcpProblem problem(Eigen::VectorXd::Zero(4));
+    problem.AddStage(other.Build());
+    auto evaluator = Make(std::move(problem));
+    Values values;
+    EXPECT_THROW(
+        (void)evaluator->EvaluateValues(Eigen::VectorXd::Zero(6), &values),
+        std::logic_error);
+  }
+}
+
 // ---- Rotations, parameters and every kind of term ----
 
 // A rigid body turned by the control for a time that is a parameter.

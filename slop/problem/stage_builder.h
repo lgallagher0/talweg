@@ -61,9 +61,7 @@ class StageBuilder {
   // T needs `void Compute(const StagePoint&)`. See SharedValues.
   template <typename T>
   Shared<T> Share(T value) {
-    shared_.slots.push_back(
-        std::make_unique<SharedValues::TypedSlot<T>>(std::move(value)));
-    return Shared<T>(static_cast<Index>(shared_.slots.size()) - 1);
+    return shared_.Share(std::move(value));
   }
 
   std::unique_ptr<Stage> Build() const;

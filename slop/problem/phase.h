@@ -103,9 +103,7 @@ class Phase {
   // All terms at a point read the same value, the rate included.
   template <typename T>
   Shared<T> Share(T value) {
-    shared_.slots.push_back(
-        std::make_unique<SharedValues::TypedSlot<T>>(std::move(value)));
-    return Shared<T>(static_cast<Index>(shared_.slots.size()) - 1);
+    return shared_.Share(std::move(value));
   }
 
   void AddStages(const Grid& grid, OcpProblem* problem) const;
