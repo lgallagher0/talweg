@@ -30,6 +30,14 @@ TEST(LossTest, DerivativesMatchFiniteDifferences) {
   }
 }
 
+// An infinite residual is undefined, although Tukey's loss is constant far out.
+TEST(LossTest, TukeyAtItsLimits) {
+  EXPECT_EQ(EvaluateLoss(Tukey{}, INFINITY).value, INFINITY);
+  for (const double delta : {1e3, 1e7, 1e9}) {
+    EXPECT_NEAR(EvaluateLoss(Tukey{.delta = delta}, 1.0).value, 1.0, 2e-6);
+  }
+}
+
 TEST(LossTest, Weight) {
   EXPECT_EQ(Weight(Huber{.delta = 1.0, .weight = 3.0}), 3.0);
 }

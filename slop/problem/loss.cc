@@ -23,8 +23,10 @@ LossValue Evaluate(const Cauchy& loss, double s) {
 LossValue Evaluate(const Tukey& loss, double s) {
   const double b = loss.delta * loss.delta;
   if (s > b) return {b / 3.0, 0.0, 0.0};
-  const double t = 1.0 - s / b;
-  return {b / 3.0 * (1.0 - t * t * t), t * t, -2.0 * t / b};
+  const double r = s / b;
+  const double t = 1.0 - r;
+  // The same as in loss.h. That form loses all digits where r is tiny.
+  return {s * (1.0 - r * (1.0 - r / 3.0)), t * t, -2.0 * t / b};
 }
 
 LossValue Evaluate(const CustomLoss& loss, double s) {
@@ -40,6 +42,9 @@ double Weight(const Loss& loss) {
 }
 
 LossValue Evaluate(const Loss& loss, double squared_norm) {
+  // No loss makes up for a residual that is undefined, also not one that is
+  // constant far out.
+  if (!std::isfinite(squared_norm)) return {squared_norm, 1.0, 0.0};
   return std::visit(
       [&](const auto& l) { return slop::Evaluate(l, squared_norm); }, loss);
 }
