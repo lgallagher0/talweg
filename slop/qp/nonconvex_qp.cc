@@ -281,7 +281,7 @@ void NonconvexQp::Convexify(const QpProblem& qp, double min_curvature) {
   convex_hessian_.dense() = hessian_ + added_;
 }
 
-void NonconvexQp::SolveConvex(const QpProblem& qp, double tolerance,
+bool NonconvexQp::SolveConvex(const QpProblem& qp, double tolerance,
                               QpResult* result) {
   convex_problem_.a = qp.a;
   convex_problem_.gradient = qp.gradient - added_ * center_;
@@ -316,17 +316,17 @@ void NonconvexQp::SolveConvex(const QpProblem& qp, double tolerance,
   }
   if (!is_usable(*result)) {
     if (result->status == QpStatus::kSolved) result->status = QpStatus::kFailed;
-    return;
+    return false;
   }
-  result->status = QpStatus::kSolved;
   Eigen::VectorXd values = rows_.transpose() * result->d;
   for (const Index i : redundant_) {
     if (std::abs(values[i] - qp.row_lower[i]) >
         kConsistentEqualities * std::max(1.0, std::abs(values[i]))) {
       result->status = QpStatus::kInfeasible;
-      return;
+      return false;
     }
   }
+  return true;
 }
 
 void NonconvexQp::Solve(const QpProblem& qp, double tolerance,
@@ -352,7 +352,7 @@ void NonconvexQp::Solve(const QpProblem& qp, double tolerance,
   const bool must_descend = !is_convex_ && IsZeroFeasible(qp);
   const Eigen::VectorXd zero = Eigen::VectorXd::Zero(qp.a->cols());
   const auto is_uphill = [&](const QpResult& r) {
-    if (!must_descend || r.status != QpStatus::kSolved) return false;
+    if (!must_descend || r.status == QpStatus::kUnbounded) return false;
     const double change = QpObjective(qp, r.d) - QpObjective(qp, zero);
     // The Hessian's part taken out, what is left bounds the slope at zero.
     const double curvature = r.d.dot(hessian_ * r.d);
@@ -372,15 +372,15 @@ void NonconvexQp::Solve(const QpProblem& qp, double tolerance,
   used_convex_ = true;
   QpResult found;
   Convexify(qp, options_.min_curvature);
-  SolveConvex(qp, tolerance, &found);
-  if (found.status != QpStatus::kSolved && !is_convex_ && !qp.is_late()) {
+  bool is_usable = SolveConvex(qp, tolerance, &found);
+  if (!is_usable && !is_convex_ && !qp.is_late()) {
     // With little curvature the minimum without constraints is far away, which
     // is hard on the convex solvers.
     active_set_->GuessEqualities();
     Convexify(qp, kStrongCurvature);
-    SolveConvex(qp, tolerance, &found);
+    is_usable = SolveConvex(qp, tolerance, &found);
   }
-  if (found.status == QpStatus::kSolved && options_.equality_step) {
+  if (is_usable && options_.equality_step) {
     active_set_->Guess(found, /*prune=*/true);
     QpResult exact = found;
     const QpStatus status = active_set_->Run(limit, &exact, &active_set_steps_);

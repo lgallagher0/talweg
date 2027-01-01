@@ -70,7 +70,9 @@ class NonconvexQp final : public QpBackend {
 
   void Load(const QpProblem& qp);
   void Convexify(const QpProblem& qp, double min_curvature);
-  void SolveConvex(const QpProblem& qp, double tolerance, QpResult* result);
+  // Returns whether the active-set method can start from the result, whose
+  // status may be kIterationLimit. Without that method, whether it is solved.
+  bool SolveConvex(const QpProblem& qp, double tolerance, QpResult* result);
 
   std::unique_ptr<QpBackend> convex_;
   std::unique_ptr<QpBackend> fallback_;

@@ -106,6 +106,42 @@ TEST(NonconvexQpTest, RedundantEqualities) {
   }
 }
 
+// Stops at zero, as if out of iterations.
+class UnfinishedQp final : public QpBackend {
+ public:
+  absl::Status Setup(const QpProblem&) override { return absl::OkStatus(); }
+  void Solve(const QpProblem& qp, double, const QpResult*,
+             QpResult* result) override {
+    result->status = QpStatus::kIterationLimit;
+    result->d = result->z = Eigen::VectorXd::Zero(qp.a->cols());
+    result->y = Eigen::VectorXd::Zero(qp.a->rows());
+  }
+};
+
+// The active-set method finds a minimum from there, if there is one.
+TEST(NonconvexQpTest, AnUnfinishedStartIsNotASolution) {
+  const StoredMatrix rows = StoredMatrix::Dense(0, 1);
+  QpProblem qp;
+  qp.a = &rows;
+  qp.gradient = Eigen::VectorXd::Ones(1);
+  qp.lower = Eigen::VectorXd::Constant(1, -kInfinity);
+  qp.upper = Eigen::VectorXd::Constant(1, kInfinity);
+  for (const double curvature : {2.0, -2.0}) {
+    qp.diagonal = Eigen::VectorXd::Constant(1, curvature);
+    NonconvexQp solver(std::make_unique<UnfinishedQp>(), nullptr,
+                       {.needs_descent = true});
+    ASSERT_TRUE(solver.Setup(qp).ok());
+    QpResult result;
+    solver.Solve(qp, 1e-9, nullptr, &result);
+    if (curvature > 0.0) {
+      ASSERT_EQ(result.status, QpStatus::kSolved);
+      EXPECT_NEAR(result.d[0], -0.5, 1e-9);
+    } else {
+      EXPECT_EQ(result.status, QpStatus::kIterationLimit);
+    }
+  }
+}
+
 // The added curvature is the same in other units of d. The active-set method
 // stays out of this: its rules depend on the units, which can lead it to
 // another local minimum.
