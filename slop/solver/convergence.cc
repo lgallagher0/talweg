@@ -4,6 +4,8 @@
 #include <cmath>
 #include <variant>
 
+#include "slop/qp/qp_backend.h"
+
 namespace slop {
 namespace {
 
@@ -17,14 +19,6 @@ double SignedViolation(double value, double lower, double upper) {
 // Keeps NaN, unlike std::max.
 void Raise(double value, double* largest) {
   if (!(value <= *largest) && !std::isnan(*largest)) *largest = value;
-}
-
-// |multiplier| times the distance to the bound that its sign points to.
-double Product(double multiplier, double value, double lower, double upper) {
-  if (multiplier == 0.0) return 0.0;
-  const double bound = multiplier > 0.0 ? upper : lower;
-  if (std::isinf(bound)) return std::abs(multiplier);
-  return std::abs(multiplier * (value - bound));
 }
 
 }  // namespace
@@ -64,7 +58,7 @@ KktResiduals ComputeResiduals(const ProblemInfo& info, const Point& point,
       }
     }
     if (info.row_type[i] == RowType::kInequality) {
-      Raise(Product(lambda, c, lower, upper), &result.complementarity);
+      Raise(Complementarity(lambda, c, lower, upper), &result.complementarity);
     }
   }
 
@@ -78,7 +72,7 @@ KktResiduals ComputeResiduals(const ProblemInfo& info, const Point& point,
     Raise(std::abs(gradient[j]) / f_scale, &result.dual);
     if (!info.has_lower(j) && !info.has_upper(j)) continue;
     const double z = (it.z_upper[j] - it.z_lower[j]) / f_scale;
-    Raise(Product(z, it.x[p], info.lower[j], info.upper[j]),
+    Raise(Complementarity(z, it.x[p], info.lower[j], info.upper[j]),
           &result.complementarity);
     sum += std::abs(z);
     ++count;
