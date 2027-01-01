@@ -106,6 +106,9 @@ refinement removes its effect.
 A Riccati solve can also return feedback gains. Each matrix has one row per
 control and one column per state step coordinate. Inspect `result.gains`
 before relying on them, since other linear solvers leave this collection empty.
+Without a barrier, a bound or row either holds in the gains or has no effect.
+It holds if its bounds are equal or if it is active, unless it is a soft row
+that is violated at a constant price.
 
 ### Control-limited sweep
 

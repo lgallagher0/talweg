@@ -578,30 +578,45 @@ SolveStatus Solver::Impl::Finish(LoopStatus status) {
   return SolveStatus::kNumericalFailure;
 }
 
+// Whether the multiplier of c in [lower, upper] says that c stays where it is
+// when other things change a little: with equal bounds, or at a bound with a
+// multiplier. Not at a soft L1 row that is violated, where the multiplier is at
+// its `limit` and c is free to move. This is the test of primal-dual active set
+// methods. Roundoff cannot fool it: away from a bound the multiplier is smaller
+// than the distance, and at a bound it is larger.
+bool IsHeld(double multiplier, double c, double lower, double upper,
+            double limit = kInfinity) {
+  const double above = multiplier + c - upper;
+  const double below = multiplier + c - lower;
+  if (lower == upper) return std::abs(above) <= limit;
+  return above > 0.0 ? above <= limit : below < 0.0 && below >= -limit;
+}
+
 // Makes the KKT solver's gains those of the current point. Usually that is so
-// after the last step. A penalty acts like a spring: unless it is stiff, the
-// gains differ from those of the constraint it stands for. So penalties are
-// raised here, which takes a factorization of its own.
+// after the last step. But a QP step leaves no factorization, and a penalty
+// acts like a spring: unless it is stiff, the gains differ from those of the
+// constraint it stands for. Both need a factorization here, in which rows and
+// bounds without a barrier either hold or do not count, whatever method the
+// solve used.
 bool Solver::Impl::HaveGains(SolveStatus status) {
   constexpr double kStiff = 1e-8;  // 1 / rho
+  const ProblemInfo& info = evaluator->info();
   if (kkt_solver == nullptr ||
-      !std::holds_alternative<OcpLayout>(evaluator->info().layout)) {
+      !std::holds_alternative<OcpLayout>(info.layout)) {
     return false;
   }
-  const ProblemInfo& info = evaluator->info();
-  const bool penalized_bounds = PenalizesBounds(config, info);
-  bool penalized = penalized_bounds;
   const auto& treatments = formulation->treatments();
-  const auto is_spring = [&](Index i) {
-    const RowTreatment& row = treatments[i];
+  const auto is_spring = [&](const RowTreatment& row) {
     return row.method == RowMethod::kAugmentedLagrangian && !row.barrier &&
-           row.fixed_penalty == 0.0 && row.multiplier_limit == kInfinity;
+           row.fixed_penalty == 0.0;
   };
-  for (Index i = 0; i < info.num_rows; ++i) penalized |= is_spring(i);
   const bool from_step =
       stats.iterations > 0 &&
       state.step_factorization == kkt_solver->num_factorizations();
-  if (from_step && !penalized) return true;
+  if (from_step && !PenalizesBounds(config, info) &&
+      std::none_of(treatments.begin(), treatments.end(), is_spring)) {
+    return true;
+  }
   if (status != SolveStatus::kConverged && status != SolveStatus::kAcceptable &&
       status != SolveStatus::kMaxIterations) {
     return from_step;
@@ -620,12 +635,25 @@ bool Solver::Impl::HaveGains(SolveStatus status) {
                         &system, state.scratch_rhs);
   system.diagonal.array() += hessian.identity;
   for (Index i = 0; i < info.num_rows; ++i) {
-    if (is_spring(i)) system.d[i] = std::min(system.d[i], kStiff);
+    const RowTreatment& row = treatments[i];
+    if (row.method == RowMethod::kFree || row.barrier || row.elastic) continue;
+    const double limit =
+        row.method == RowMethod::kPenalized ? row.weight : row.multiplier_limit;
+    if (!IsHeld(it.lambda[i], state.current.values.rows[i], info.row_lower[i],
+                info.row_upper[i], limit)) {
+      system.kinds[i] = RowKind::kInactive;
+    } else if (is_spring(row)) {
+      system.kinds[i] = RowKind::kRegularized;
+      system.d[i] = kStiff;
+    }
   }
-  if (penalized_bounds) {
-    if (system.pinned.empty()) system.pinned.assign(info.num_steps, 0);
+  if (!std::holds_alternative<Barrier>(config.inequalities)) {
+    system.pinned.assign(info.num_steps, 0);
     for (Index j = 0; j < info.num_steps; ++j) {
-      if (it.z_lower[j] > 0.0 || it.z_upper[j] > 0.0) system.pinned[j] = 1;
+      const Index p = info.point_of_step[j];
+      system.pinned[j] =
+          p >= 0 && IsHeld(it.z_upper[j] - it.z_lower[j], it.x[p],
+                           info.lower[j], info.upper[j]);
     }
   }
   const TimeLedger::Scope scope(&ledger, TimeCategory::kLinearAlgebra);

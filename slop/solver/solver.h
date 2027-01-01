@@ -80,10 +80,11 @@ class Solver {
   //
   //   u_k + K_k (state - x_k), inside the bounds of u_k
   //
-  // To first order, that is what a new solve would give. Takes microseconds, so
-  // a controller can solve for the predicted state before the sample, and call
-  // this once the state is measured. Without gains, K_k is 0. An error means
-  // that `result` or `state` has the wrong size or is not finite.
+  // To first order, that is what a new solve would give with the parameters
+  // held at their solution. Takes microseconds, so a controller can solve for
+  // the predicted state before the sample, and call this once the state is
+  // measured. Without gains, K_k is 0. An error means that `result` or `state`
+  // has the wrong size or is not finite.
   absl::Status Feedback(const SolveResult& result, Index k,
                         const ConstVectorRef& state, VectorRef control);
 

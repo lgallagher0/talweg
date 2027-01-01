@@ -5,8 +5,10 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "slop/problem/autodiff.h"
@@ -217,6 +219,105 @@ TEST_P(ControlLoopTest, AFewIterationsPerSampleKeepItUp) {
       result.solution.ShiftHorizon();
     }
     if (iterations > 0) EXPECT_LT(std::abs(state[0]), 0.1) << iterations;
+  }
+}
+
+// x+ = x + u over two steps at cost u^2 / 2 each, from `start`.
+struct TwoSteps {
+  double start = -1.0;
+  // The first control's upper limit, by a bound or a row.
+  double limit = kInfinity;
+  bool limit_by_row = false;
+  // Where the last state must lie, by bounds or a row.
+  double goal_lower = 0.0;
+  double goal_upper = 0.0;
+  bool goal_by_bounds = false;
+  std::optional<Penalty> soft;
+
+  OcpProblem Build() const {
+    OcpProblem problem(Eigen::VectorXd::Constant(1, start));
+    for (int k = 0; k < 2; ++k) {
+      StageBuilder stage(Euclidean(1), 1);
+      stage.SetDynamics(Autodiff(
+          1, [](auto&& x, auto&& u, auto&& next) { next[0] = x[0] + u[0]; }));
+      const auto control =
+          Autodiff(1, [](auto&&, auto&& u, auto&& out) { out[0] = u[0]; });
+      stage.AddResidual("effort", control);
+      if (k == 0 && limit_by_row) {
+        stage.AddConstraint("limit", control, {.upper = limit});
+      } else if (k == 0) {
+        stage.SetControlBounds({.upper = limit});
+      }
+      problem.AddStage(stage.Build());
+    }
+    StageBuilder last(Euclidean(1), 0);
+    const Bounds goal{.lower = goal_lower, .upper = goal_upper};
+    if (goal_by_bounds) {
+      last.SetStateBounds(goal);
+    } else {
+      last.AddConstraint(
+          "goal",
+          Autodiff(1, [](auto&& x, auto&&, auto&& out) { out[0] = x[0]; }),
+          goal, soft);
+    }
+    problem.AddStage(last.Build());
+    return problem;
+  }
+};
+
+// What holds the state or control now still does after a small disturbance.
+// What is not reached, or is violated at a constant price, does not count.
+TEST(GainsTest, KnowWhichConstraintsHold) {
+  struct Example {
+    TwoSteps problem;
+    double first, second;  // Gains.
+  };
+  const double inf = kInfinity;
+  const std::vector<Example> examples = {
+      {{}, -0.5, -1.0},
+      {{.goal_by_bounds = true}, -0.5, -1.0},
+      // At rest in the goal, where all multipliers are zero.
+      {{.start = 0.0}, -0.5, -1.0},
+      {{.start = 0.0, .goal_by_bounds = true}, -0.5, -1.0},
+      {{.goal_upper = inf}, -0.5, -1.0},
+      {{.goal_upper = inf, .goal_by_bounds = true}, -0.5, -1.0},
+      {{.goal_lower = -inf}, 0.0, 0.0},
+      {{.goal_lower = -inf, .goal_by_bounds = true}, 0.0, 0.0},
+      {{.limit = 10.0}, -0.5, -1.0},
+      {{.limit = 10.0, .limit_by_row = true}, -0.5, -1.0},
+      {{.limit = 0.2}, 0.0, -1.0},
+      {{.limit = 0.2, .limit_by_row = true}, 0.0, -1.0},
+      // The price is too low to get there.
+      {{.soft = L1Penalty{.weight = 0.2}}, 0.0, 0.0},
+      {{.goal_upper = inf, .soft = L1Penalty{.weight = 0.2}}, 0.0, 0.0},
+      {{.soft = L1Penalty{.weight = 10.0}}, -0.5, -1.0},
+      {{.goal_upper = inf, .soft = L1Penalty{.weight = 10.0}}, -0.5, -1.0},
+      // A spring.
+      {{.soft = L2Penalty{.weight = 1.0}}, -1.0 / 3.0, -0.5},
+      {{.goal_upper = inf, .soft = L2Penalty{.weight = 1.0}}, -1.0 / 3.0, -0.5},
+  };
+  SolverConfig box_controls = presets::Ddp();
+  box_controls.step = NonlinearRollout{.box_controls = true};
+  for (SolverConfig config :
+       {presets::InteriorPoint(), presets::ProximalAl(),
+        presets::LevenbergMarquardt(), presets::Ddp(), box_controls,
+        presets::FilterSqp(), presets::FunnelSqp(), presets::Slqp()}) {
+    for (size_t i = 0; i < examples.size(); ++i) {
+      const auto& [problem, first, second] = examples[i];
+      SCOPED_TRACE(testing::Message() << "example " << i << "\n"
+                                      << ToText(config));
+      auto solver = Solver::Create(problem.Build(), config);
+      if (solver.status().code() == absl::StatusCode::kUnimplemented) {
+        EXPECT_TRUE(std::holds_alternative<L2Penalty>(problem.soft.value()));
+        continue;  // QP solvers have no soft rows of this kind.
+      }
+      ASSERT_TRUE(solver.ok()) << solver.status();
+      const SolveResult result = solver->Solve(solver->MakeTrajectory());
+      ASSERT_EQ(result.status, SolveStatus::kConverged);
+      ASSERT_EQ(result.gains.size(), 3);
+      EXPECT_NEAR(result.gains[0](0, 0), first, 1e-3);
+      EXPECT_NEAR(result.gains[1](0, 0), second, 1e-3);
+    }
   }
 }
 
