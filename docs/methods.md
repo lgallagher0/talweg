@@ -59,7 +59,7 @@ the model, solving linear systems and solving quadratic programs.
 | `FilterSqp` | Problems with active inequalities | Solves a quadratic program in a trust region. A filter compares cost and infeasibility. |
 | `FunnelSqp` | SQP with an explicit limit on infeasibility | Tightens the permitted constraint error as the solve progresses. |
 | `Slp` | Optima at a vertex of the feasible region | Solves linear programs with HiGHS. |
-| `Slqp` | Problems where the active constraints identify a useful subspace | Uses HiGHS to select constraints and a quadratic step along them. |
+| `Slqp` | Problems where the active constraints identify a useful subspace | Uses HiGHS to select constraints and a quadratic step along them. That step uses dense matrices, so it suits small problems. |
 | `Newton` | Unconstrained or equality-constrained models | Solves the Newton equations with a line search. Inequality bounds are unsupported. |
 
 ### Hessians

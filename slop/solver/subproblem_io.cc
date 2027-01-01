@@ -1,7 +1,7 @@
 // The text format of saved subproblems: a header line, then sections that each
 // start with a keyword. Numbers are separated by white space.
 //
-//   slop-subproblem 1 kkt
+//   slop-subproblem 2 kkt
 //   hessian none | dense R C S | sparse R C S N | ocp ...    then the values
 //   ...
 

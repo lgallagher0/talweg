@@ -72,7 +72,8 @@ class QpBackend {
   // Whether H + diagonal may be indefinite. If not, the caller convexifies.
   virtual bool accepts_indefinite() const { return false; }
 
-  // Allocates. Reads only sizes and patterns. Called once.
+  // Allocates. Reads only sizes, patterns, and which rows are equalities or
+  // soft. Call it before Solve, and again if any of these change.
   virtual absl::Status Setup(const QpProblem& qp) = 0;
 
   // Forgets what earlier problems taught, such as a working set or a shift.
