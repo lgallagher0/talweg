@@ -360,11 +360,10 @@ TEST(SolverTest, NoticesThatAProblemIsUnbounded) {
 
 TEST(SolverTest, SqpNoticesThatALinearObjectiveIsUnbounded) {
   // The step limit must not keep it from getting there.
-  const SolveResult result =
-      SolveWith(OneVariable([](double x) { return -x; },
-                            [](double) { return -1.0; },
-                            [](double) { return 0.0; }),
-                presets::FilterSqp(), Vector::Ones(1));
+  const SolveResult result = SolveWith(
+      OneVariable([](double x) { return -x; }, [](double) { return -1.0; },
+                  [](double) { return 0.0; }),
+      presets::FilterSqp(), Vector::Ones(1));
   EXPECT_EQ(result.status, SolveStatus::kUnbounded);
 }
 
