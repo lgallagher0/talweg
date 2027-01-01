@@ -622,7 +622,8 @@ TEST(CeresImportTest, BoundsAndConstantBlocks) {
   NlpBuilder held;
   EXPECT_TRUE(CeresImport::Add(problem, &held).ok());
 
-  // Unless the bound does not hold, where Ceres fails.
+  // Unless the bound does not hold. Ceres fails if the whole block is constant
+  // and otherwise moves the entry to its bound, which changes a constant.
   const auto refuses = [](const ceres::Problem& problem) {
     NlpBuilder builder;
     return !CeresImport::Add(problem, &builder).ok();
