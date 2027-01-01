@@ -408,6 +408,15 @@ std::string Evaluator::FindUndefined(const ConstVectorRef& x,
     return i;
   };
 
+  const int probes = counts().finite_difference_probes;
+  const auto advice = [&] {
+    return counts().finite_difference_probes > probes
+               ? ". Finite differences need a function that is defined next to "
+                 "the point, on one side at least; Autodiff and analytic "
+                 "derivatives do not"
+               : "";
+  };
+
   Values values;
   if (!EvaluateValues(x, &values)) {
     const ResidualsView view = ViewResiduals();
@@ -428,10 +437,10 @@ std::string Evaluator::FindUndefined(const ConstVectorRef& x,
       return "a Jacobian has an entry outside of its sparsity pattern, which "
              "CheckDerivatives can name";
     }
-    const auto derivative = [this](const std::string& name, Index j,
-                                   double value) {
+    const auto derivative = [&](const std::string& name, Index j,
+                                double value) {
       return absl::StrCat("the derivative of ", name, " by ",
-                          VariableName(info_, j), " is ", value);
+                          VariableName(info_, j), " is ", value, advice());
     };
     if (const auto e = FirstUndefined(*view.jacobian); e.has_value()) {
       return derivative(residual_name(view, e->row), e->col, e->value);
@@ -450,7 +459,8 @@ std::string Evaluator::FindUndefined(const ConstVectorRef& x,
     if (const auto e = FirstUndefined(hessian_); e.has_value()) {
       return absl::StrCat("the second derivative of the Lagrangian by ",
                           VariableName(info_, e->row), " and ",
-                          VariableName(info_, e->col), " is ", e->value);
+                          VariableName(info_, e->col), " is ", e->value,
+                          advice());
     }
   }
   return "";

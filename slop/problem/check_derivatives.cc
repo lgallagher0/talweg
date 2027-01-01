@@ -104,6 +104,33 @@ Eigen::VectorXd Detour(const ProbeSpace& space, const Eigen::VectorXd& z) {
   return result;
 }
 
+// The derivatives of f(z), a vector, by each step coordinate.
+template <typename F>
+Eigen::MatrixXd Differences(const ProbeSpace& space, const Eigen::VectorXd& z,
+                            double central, double one_sided, const F& f) {
+  const Index n = space.num_steps();
+  ProbeSteps steps{Eigen::VectorXd::Zero(n), Eigen::VectorXd::Zero(n)};
+  space.ChooseSteps(z, central, one_sided, &steps);
+  Eigen::MatrixXd result(f(z).size(), n);
+  Eigen::VectorXd dx = Eigen::VectorXd::Zero(n);
+  Eigen::VectorXd point = z;
+  const auto difference = [&](Index j) {
+    const absl::Span<const Index> column(&j, 1);
+    space.Move(z, column, 1.0, steps.plus, dx, point);
+    const Eigen::VectorXd plus = f(point);
+    space.Move(z, column, -1.0, steps.minus, dx, point);
+    const double step = steps.plus[j] + steps.minus[j];
+    result.col(j) = (plus - f(point)) / std::max(step, 1e-300);
+    space.Restore(z, column, point);
+    return result.col(j).allFinite();
+  };
+  for (Index j = 0; j < n; ++j) {
+    if (difference(j)) continue;
+    space.TryEachSide(z, j, one_sided, &steps, [&] { return difference(j); });
+  }
+  return result;
+}
+
 // ---- General problems ----
 
 ProbeSpace MakeSpace(const NlpStructure& s, const ProblemInfo& info) {
@@ -225,7 +252,6 @@ class NlpChecker {
 
   // Rows: the objective, residuals, constraints.
   Eigen::MatrixXd Numeric(const Eigen::VectorXd& x) {
-    const Index n = info().num_steps;
     const auto evaluate = [&](const Eigen::VectorXd& z) {
       Eigen::VectorXd values =
           Eigen::VectorXd::Zero(1 + num_residuals_ + info().num_rows);
@@ -239,23 +265,7 @@ class NlpChecker {
       }
       return values;
     };
-    ProbeSteps steps{Eigen::VectorXd::Zero(n), Eigen::VectorXd::Zero(n)};
-    space_.ChooseSteps(x, kCentralStep, kOneSidedStep, &steps);
-    Eigen::MatrixXd result =
-        Eigen::MatrixXd::Zero(1 + num_residuals_ + info().num_rows, n);
-    Eigen::VectorXd dx = Eigen::VectorXd::Zero(n);
-    Eigen::VectorXd point = x;
-    for (Index j = 0; j < n; ++j) {
-      const double step = steps.plus[j] + steps.minus[j];
-      if (step == 0.0) continue;
-      const absl::Span<const Index> column(&j, 1);
-      space_.Move(x, column, 1.0, steps.plus, dx, point);
-      const Eigen::VectorXd plus = evaluate(point);
-      space_.Move(x, column, -1.0, steps.minus, dx, point);
-      result.col(j) = (plus - evaluate(point)) / step;
-      space_.Restore(x, column, point);
-    }
-    return result;
+    return Differences(space_, x, kCentralStep, kOneSidedStep, evaluate);
   }
 
   std::vector<NamedRows> Residuals() const {
@@ -298,34 +308,10 @@ bool CompareWithGradient(const NlpChecker& checker, const Eigen::VectorXd& x,
                          const std::string& name,
                          const Eigen::MatrixXd& analytic, bool rough,
                          const Gradient& gradient, Report* report) {
-  const Index n = checker.info().num_steps;
-  ProbeSteps steps{Eigen::VectorXd::Zero(n), Eigen::VectorXd::Zero(n)};
-  if (rough) {
-    checker.space().ChooseSteps(x, kNestedStep, kNestedStep, &steps);
-  } else {
-    checker.space().ChooseSteps(x, kCentralStep, kOneSidedStep, &steps);
-  }
-  Eigen::MatrixXd numeric = Eigen::MatrixXd::Zero(n, n);
-  Eigen::VectorXd dx = Eigen::VectorXd::Zero(n);
-  Eigen::VectorXd point = x;
-  std::vector<bool> fixed(n);
-  for (Index j = 0; j < n; ++j) {
-    const double step = steps.plus[j] + steps.minus[j];
-    fixed[j] = step == 0.0;
-    if (fixed[j]) continue;
-    const absl::Span<const Index> column(&j, 1);
-    checker.space().Move(x, column, 1.0, steps.plus, dx, point);
-    const Eigen::VectorXd plus = gradient(point);
-    checker.space().Move(x, column, -1.0, steps.minus, dx, point);
-    numeric.col(j) = (plus - gradient(point)) / step;
-    checker.space().Restore(x, column, point);
-  }
-  numeric = 0.5 * (numeric + numeric.transpose()).eval();
-  for (Index j = 0; j < n; ++j) {
-    if (!fixed[j]) continue;  // Nothing to compare with.
-    numeric.col(j) = analytic.col(j);
-    numeric.row(j) = analytic.row(j);
-  }
+  const Eigen::MatrixXd columns =
+      Differences(checker.space(), x, rough ? kNestedStep : kCentralStep,
+                  rough ? kNestedStep : kOneSidedStep, gradient);
+  const Eigen::MatrixXd numeric = 0.5 * (columns + columns.transpose());
   return report->CompareHessians(name, analytic, numeric, rough);
 }
 
@@ -442,25 +428,14 @@ void CheckStage(Stage& stage, Index k, const StageOffsets& s,
   const Eigen::VectorXd other = Detour(own.space(), z);
   StageMatrices expected(s, n);
   expected.Evaluate(numeric, xu, p);
-  // Fixed variables have nothing to compare with.
-  std::vector<Index> fixed;
-  for (Index j = 0; j < n; ++j) {
-    if (own.space().lower[j] == own.space().upper[j]) fixed.push_back(j);
-  }
   StageMatrices found(s, n);
   for (bool again : {false, true}) {
     if (again) {
       found.Evaluate(own, other.head(xu.size()), other.tail(p.size()));
     }
     found.Evaluate(own, xu, p);
-    Eigen::MatrixXd gradient = numeric.cost_gradient().transpose();
-    for (Index j : fixed) {
-      gradient(0, j) = own.cost_gradient()[j];
-      expected.residuals.col(j) = found.residuals.col(j);
-      expected.dynamics.col(j) = found.dynamics.col(j);
-      expected.constraints.col(j) = found.constraints.col(j);
-    }
-    report.CompareRows(cost, own.cost_gradient().transpose(), gradient);
+    report.CompareRows(cost, own.cost_gradient().transpose(),
+                       numeric.cost_gradient().transpose());
     report.CompareRows(residuals, found.residuals, expected.residuals);
     report.CompareRows(dynamics, found.dynamics, expected.dynamics);
     report.CompareRows(constraints, found.constraints, expected.constraints);
@@ -479,10 +454,6 @@ void CheckStage(Stage& stage, Index k, const StageOffsets& s,
                                                   : Eigen::VectorXd());
       hessians[e] = Eigen::MatrixXd::Zero(n, n);
       add(evaluator, hessians[e]);
-    }
-    for (Index j : fixed) {
-      hessians[1].col(j) = hessians[0].col(j);
-      hessians[1].row(j) = hessians[0].row(j);
     }
     report.CompareHessians(name, hessians[0], hessians[1], rough);
   };
@@ -576,7 +547,7 @@ absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
   Report report(tolerance, -1, std::move(variables));
 
   const Eigen::VectorXd point = x;
-  Eigen::MatrixXd numeric = checker.Numeric(point);
+  const Eigen::MatrixXd numeric = checker.Numeric(point);
   if (!numeric.allFinite()) {
     return absl::InvalidArgumentError(
         "The problem is undefined at the point or next to it");
@@ -592,10 +563,6 @@ absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
     Eigen::MatrixXd analytic(numeric.rows(), numeric.cols());
     analytic << found.gradient.transpose(), found.residual_jacobian.ToDense(),
         found.jacobian.ToDense();
-    // A fixed variable has nothing to compare with.
-    for (Index j = 0; j < info.num_steps; ++j) {
-      if (info.fixed[j]) numeric.col(j) = analytic.col(j);
-    }
     report.CompareRows(objective, analytic.topRows(1), numeric.topRows(1));
     report.CompareRows(checker.Residuals(), analytic.middleRows(1, r),
                        numeric.middleRows(1, r));
@@ -728,7 +695,8 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
           const double noise =
               1e-7 * std::max(1e-3, differences.row(i).cwiseAbs().maxCoeff());
           for (Index j = 0; j < n; ++j) {
-            // Fixed variables cannot be probed.
+            // At the one value of a fixed variable, an entry can be zero that
+            // is not when the bounds change.
             const bool nonzero =
                 group.analytic
                     ? own(i, j) != 0.0

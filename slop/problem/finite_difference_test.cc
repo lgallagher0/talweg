@@ -353,6 +353,92 @@ TEST(NlpDifferencesTest, ProbesHaveTheSizeOfAVariable) {
   }
 }
 
+// Each is used at the edge of its domain, except for the last one.
+Eigen::VectorXd Roots(const ConstVectorRef& x) {
+  return Eigen::Vector4d(std::sqrt(x[0]), std::pow(x[1], 1.5),
+                         std::sqrt(1.0 - x[2]), x[3] * x[3]);
+}
+
+// One group of probes moves all variables.
+class SparseRoots final : public Nlp {
+ public:
+  SparseRoots(const Eigen::VectorXd& lower, const Eigen::VectorXd& upper) {
+    structure_.num_variables = 4;
+    structure_.x_lower = lower;
+    structure_.x_upper = upper;
+    structure_.constraints = {{.name = "roots",
+                               .lower = Eigen::Vector4d::Zero(),
+                               .upper = Eigen::Vector4d::Constant(9.0),
+                               .soft = {}}};
+    const SparsityPattern diagonal{{{0, 0}, {1, 1}, {2, 2}, {3, 3}}};
+    structure_.layout = SparseLayout{
+        .jacobian = diagonal, .residual_jacobian = {}, .hessian = diagonal};
+    structure_ = WithDifferences(structure_);
+  }
+  const NlpStructure& structure() const override { return structure_; }
+  double Objective(const ConstVectorRef&, VectorRef*) override { return 0.0; }
+  void Constraints(const ConstVectorRef& x, VectorRef c, MatrixRef*) override {
+    c = Roots(x);
+  }
+
+ private:
+  NlpStructure structure_;
+};
+
+TEST(NlpDifferencesTest, OneSideOfAnEdgeIsEnough) {
+  const Eigen::Vector4d x(0.0, 0.0, 1.0, 1.0);
+  for (const bool fixed : {false, true}) {
+    const double room = fixed ? 0.0 : kInfinity;
+    const Eigen::VectorXd lower = x.array() - room;
+    const Eigen::VectorXd upper = x.array() + room;
+    StageBuilder stage(Euclidean(0), 4);
+    stage.SetControlBounds({.lower = lower, .upper = upper});
+    stage.AddConstraint(
+        "roots", 4,
+        [](const StagePoint& at, VectorRef out) { out = Roots(at.u); },
+        FiniteDifference{}, {.lower = 0.0, .upper = 9.0});
+    OcpProblem ocp(Eigen::VectorXd(0));
+    ocp.AddStage(stage.Build());
+    absl::StatusOr<std::unique_ptr<Evaluator>> evaluators[] = {
+        MakeEvaluator(std::make_unique<SparseRoots>(lower, upper), {}),
+        MakeEvaluator(std::move(ocp), {})};
+    for (auto& evaluator : evaluators) {
+      ASSERT_TRUE(evaluator.ok()) << evaluator.status();
+      (*evaluator)->StartSolve();
+      ASSERT_TRUE((*evaluator)->EvaluateDerivatives(x));
+      const Eigen::MatrixXd jacobian =
+          (*evaluator)->derivatives().jacobian.ToDense();
+      EXPECT_GT(jacobian(0, 0), 1e3);  // Infinite in the limit.
+      EXPECT_NEAR(jacobian(1, 1), 0.0, 1e-3);
+      EXPECT_LT(jacobian(2, 2), -1e3);
+      EXPECT_NEAR(jacobian(3, 3), 2.0, 1e-8);
+      ASSERT_TRUE(
+          (*evaluator)->EvaluateHessian({}, Eigen::Vector4d(0, 1, 1, 1)));
+      const Eigen::MatrixXd hessian = (*evaluator)->hessian().ToDense();
+      EXPECT_GT(hessian(1, 1), 1.0);
+      EXPECT_LT(hessian(2, 2), -1.0);
+      EXPECT_NEAR(hessian(3, 3), 2.0, 1e-3);
+    }
+  }
+}
+
+TEST(NlpDifferencesTest, NamesWhatIsUndefinedOnBothSides) {
+  NlpBuilder builder(2);
+  builder.SetObjective([](const ConstVectorRef& x) { return x[0]; },
+                       FiniteDifference{});
+  builder.AddConstraint("point", 1,
+                        [](const ConstVectorRef& x, VectorRef c) {
+                          c[0] = x[0] + std::sqrt(-x[1] * x[1]);
+                        },
+                        FiniteDifference{}, {.lower = 0.0});
+  const auto evaluator = Make(builder.Build());
+  const Eigen::Vector2d x(1.0, 0.0);
+  EXPECT_FALSE(evaluator->EvaluateDerivatives(x));
+  EXPECT_THAT(
+      evaluator->FindUndefined(x, false),
+      AllOf(HasSubstr("point"), HasSubstr("x[1]"), HasSubstr("Autodiff")));
+}
+
 TEST(NlpDifferencesTest, HessiansOfAnalyticGradientsUseSmallSteps) {
   auto problem = std::make_unique<Quartic>();
   problem->mutable_structure().residual_jacobian =

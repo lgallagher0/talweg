@@ -42,6 +42,7 @@ struct FirstDerivatives {
   Eigen::VectorXd point;
   Eigen::VectorXd probe;
   ProbeSteps steps;
+  std::vector<unsigned char> undefined;  // By step coordinate.
 };
 
 // Which functions to differentiate, or to probe.
@@ -338,6 +339,7 @@ class NlpEvaluator final : public Evaluator {
   StoredMatrix probe_residual_jacobian_;
   Eigen::VectorXd hessian_probe_;
   ProbeSteps hessian_steps_;
+  std::vector<unsigned char> hessian_undefined_;  // By step coordinate.
   Eigen::VectorXd probe_steps_;
   Eigen::VectorXd base_product_;
   Eigen::VectorXd product_;
@@ -606,6 +608,7 @@ void NlpEvaluator::SetUpSources() {
   SetUpWorkspace(second_);
   hessian_probe_ = point_;
   hessian_steps_ = first_.steps;
+  hessian_undefined_ = first_.undefined;
   base_product_ = Eigen::VectorXd::Zero(n);
   product_ = base_product_;
   probe_steps_ = base_product_;
@@ -621,6 +624,7 @@ void NlpEvaluator::SetUpWorkspace(FirstDerivatives& d) const {
   d.probe = point_;
   d.steps.plus = d.gradient;
   d.steps.minus = d.gradient;
+  d.undefined.assign(info_.num_steps, 0);
 }
 
 void NlpEvaluator::CallFunctions(const Parts& parts, const Eigen::VectorXd& x,
@@ -661,57 +665,94 @@ void NlpEvaluator::Differentiate(const Parts& parts, FirstDerivatives& d) {
                                 const std::vector<unsigned char>& probed,
                                 const Eigen::VectorXd& a,
                                 const Eigen::VectorXd& b) {
+    bool defined = true;
+    const auto write = [&](Index i, double& out) {
+      out = step > 0.0 ? (a[i] - b[i]) / step : 0.0;
+      defined &= std::isfinite(out);
+    };
     if (matrix.is_dense()) {
       auto column = matrix.dense().col(j);
       for (Index i = 0; i < column.size(); ++i) {
-        if (probed[i]) column[i] = step > 0.0 ? (a[i] - b[i]) / step : 0.0;
+        if (probed[i]) write(i, column[i]);
       }
-      return;
+      return defined;
     }
     const SparseIndex& index = matrix.index();
     for (Index p = index.col_start[j]; p < index.col_start[j + 1]; ++p) {
       const Index i = index.row[p];
       if (!probed[i]) continue;
+      double& out = matrix.values()[index.position[p]];
       // Entries listed twice are summed, so only the first gets the value.
-      const bool repeated = p > index.col_start[j] && index.row[p - 1] == i;
-      matrix.values()[index.position[p]] =
-          step > 0.0 && !repeated ? (a[i] - b[i]) / step : 0.0;
+      if (p > index.col_start[j] && index.row[p - 1] == i) {
+        out = 0.0;
+      } else {
+        write(i, out);
+      }
     }
+    return defined;
   };
   for (const ProbePass& pass : passes_) {
     const Parts probe{.objective = pass.parts.objective && parts.objective,
                       .residuals = pass.parts.residuals && parts.residuals,
                       .rows = pass.parts.rows && parts.rows};
     if (!probe.objective && !probe.residuals && !probe.rows) continue;
-    for (const std::vector<Index>& group : pass.groups) {
-      const FirstDerivatives::Sample* ends[2] = {&d.base, &d.base};
+    // Moves `columns` together, which must not share a row. Afterwards,
+    // write(j) fills in one of them and returns whether it is defined.
+    const FirstDerivatives::Sample* ends[2];
+    const auto sample = [&](absl::Span<const Index> columns) {
       for (const bool forward : {true, false}) {
         const Eigen::VectorXd& steps = forward ? d.steps.plus : d.steps.minus;
-        if (std::all_of(group.begin(), group.end(),
+        ends[forward ? 0 : 1] = &d.base;
+        if (std::all_of(columns.begin(), columns.end(),
                         [&](Index j) { return steps[j] == 0.0; })) {
           continue;
         }
-        FirstDerivatives::Sample& sample = forward ? d.forward : d.backward;
-        space_.Move(d.point, group, forward ? 1.0 : -1.0, steps, probe_dx_,
+        FirstDerivatives::Sample& end = forward ? d.forward : d.backward;
+        space_.Move(d.point, columns, forward ? 1.0 : -1.0, steps, probe_dx_,
                     d.probe);
-        CallFunctions(probe, d.probe, sample);
-        ends[forward ? 0 : 1] = &sample;
+        CallFunctions(probe, d.probe, end);
+        ends[forward ? 0 : 1] = &end;
       }
-      space_.Restore(d.point, group, d.probe);
+      space_.Restore(d.point, columns, d.probe);
+    };
+    const auto write = [&](Index j) {
       const auto& [a, b] = ends;
+      const double step = d.steps.plus[j] + d.steps.minus[j];
+      bool defined = true;
+      if (probe.objective) {
+        d.gradient[j] = step > 0.0 ? (a->objective - b->objective) / step : 0.0;
+        defined &= std::isfinite(d.gradient[j]);
+      }
+      if (probe.residuals) {
+        defined &= write_column(j, step, *d.residual_jacobian, residual_probed_,
+                                a->residuals, b->residuals);
+      }
+      if (probe.rows) {
+        defined &=
+            write_column(j, step, *d.jacobian, row_probed_, a->rows, b->rows);
+      }
+      return defined;
+    };
+    const auto is_defined_here = [&] {
+      return (!probe.objective || std::isfinite(d.base.objective)) &&
+             (!probe.residuals || d.base.residuals.allFinite()) &&
+             (!probe.rows || d.base.rows.allFinite());
+    };
+    for (const std::vector<Index>& group : pass.groups) {
+      sample(group);
+      // First all that are defined, since trying again replaces the samples.
+      bool defined = true;
       for (Index j : group) {
-        const double step = d.steps.plus[j] + d.steps.minus[j];
-        if (probe.objective) {
-          d.gradient[j] =
-              step > 0.0 ? (a->objective - b->objective) / step : 0.0;
-        }
-        if (probe.residuals) {
-          write_column(j, step, *d.residual_jacobian, residual_probed_,
-                       a->residuals, b->residuals);
-        }
-        if (probe.rows) {
-          write_column(j, step, *d.jacobian, row_probed_, a->rows, b->rows);
-        }
+        d.undefined[j] = !write(j);
+        defined &= d.undefined[j] == 0;
+      }
+      if (defined || !is_defined_here()) continue;
+      for (Index j : group) {
+        if (d.undefined[j] == 0) continue;
+        space_.TryEachSide(d.point, j, kOneSidedStep, &d.steps, [&] {
+          sample({&j, 1});
+          return write(j);
+        });
       }
     }
   }
@@ -745,32 +786,59 @@ void NlpEvaluator::AddProbedHessian(double objective, bool residuals) {
                (pass.parts.residuals && parts.residuals) ||
                (pass.parts.rows && parts.rows);
       });
-  space_.ChooseSteps(derivative_point_, 0.0,
-                     nested ? kNestedStep : kOneSidedStep, &hessian_steps_);
+  const double size = nested ? kNestedStep : kOneSidedStep;
+  space_.ChooseSteps(derivative_point_, 0.0, size, &hessian_steps_);
   hessian_probe_ = derivative_point_;
-  for (size_t g = 0; g < hessian_probes_.groups.size(); ++g) {
-    const std::vector<Index>& group = hessian_probes_.groups[g];
-    const auto& [plus, minus] = hessian_steps_;
-    // Some steps may go forward and others backward.
+  // Sets product_ to the gradient after moving `columns` together. Some steps
+  // may go forward and others backward.
+  const auto move = [&](absl::Span<const Index> columns) {
     probe_steps_.setZero();
-    bool moves = false;
-    for (Index j : group) {
-      probe_steps_[j] = plus[j] - minus[j];
-      moves |= probe_steps_[j] != 0.0;
+    for (Index j : columns) {
+      probe_steps_[j] = hessian_steps_.plus[j] - hessian_steps_.minus[j];
     }
-    if (!moves) continue;
-    space_.Move(derivative_point_, group, 1.0, probe_steps_, probe_dx_,
+    space_.Move(derivative_point_, columns, 1.0, probe_steps_, probe_dx_,
                 hessian_probe_);
     MoveTo(hessian_probe_);
     ++counts_.finite_difference_probes;
     evaluate(product_);
-    space_.Restore(derivative_point_, group, hessian_probe_);
-    for (const SymmetricProbes::Entry& entry : hessian_probes_.entries[g]) {
-      const double step = probe_steps_[entry.col];
-      if (step == 0.0) continue;
-      hessian_.values()[entry.position] +=
-          entry.weight * (product_[entry.row] - base_product_[entry.row]) /
-          step;
+    space_.Restore(derivative_point_, columns, hessian_probe_);
+  };
+  const auto add = [&](const SymmetricProbes::Entry& entry) {
+    const double step = probe_steps_[entry.col];
+    if (step == 0.0) return;
+    hessian_.values()[entry.position] +=
+        entry.weight * (product_[entry.row] - base_product_[entry.row]) / step;
+  };
+  for (size_t g = 0; g < hessian_probes_.groups.size(); ++g) {
+    const std::vector<Index>& group = hessian_probes_.groups[g];
+    const std::vector<SymmetricProbes::Entry>& entries =
+        hessian_probes_.entries[g];
+    move(group);
+    for (Index j : group) hessian_undefined_[j] = 0;
+    bool defined = true;
+    for (const SymmetricProbes::Entry& entry : entries) {
+      if (std::isfinite(product_[entry.row])) continue;
+      hessian_undefined_[entry.col] = 1;
+      defined = false;
+    }
+    for (const SymmetricProbes::Entry& entry : entries) {
+      if (hessian_undefined_[entry.col] == 0) add(entry);
+    }
+    if (defined) continue;
+    for (Index j : group) {
+      if (hessian_undefined_[j] == 0) continue;
+      space_.TryEachSide(
+          derivative_point_, j, size, &hessian_steps_, [&, j = j] {
+            move({&j, 1});
+            return std::all_of(entries.begin(), entries.end(),
+                               [&](const SymmetricProbes::Entry& entry) {
+                                 return entry.col != j ||
+                                        std::isfinite(product_[entry.row]);
+                               });
+          });
+      for (const SymmetricProbes::Entry& entry : entries) {
+        if (entry.col == j) add(entry);
+      }
     }
   }
 }

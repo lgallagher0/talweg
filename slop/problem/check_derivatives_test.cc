@@ -1,5 +1,6 @@
 #include "slop/problem/check_derivatives.h"
 
+#include <cmath>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -42,6 +43,31 @@ TEST(CheckDerivativesTest, AcceptsCorrectProblems) {
   ASSERT_TRUE(errors.ok()) << errors.status();
   EXPECT_TRUE(errors->empty()) << ToString(*errors);
 }
+
+// The cost is 2 u + u^2.5 for a control that is fixed at 0.
+class Brake final : public Stage {
+ public:
+  explicit Brake(double slope) : slope_(slope) {
+    structure_.state = Euclidean(1);
+    structure_.num_controls = 1;
+    structure_.u_lower = structure_.u_upper = Eigen::VectorXd::Zero(1);
+    structure_.cost_gradient = DerivativeSource::kAnalytic;
+  }
+  const StageStructure& structure() const override { return structure_; }
+  double Cost(const StagePoint& at, VectorRef* gradient) override {
+    if (gradient != nullptr) {
+      *gradient << 0.0, slope_ + 2.5 * std::pow(at.u[0], 1.5);
+    }
+    return 2.0 * at.u[0] + std::pow(at.u[0], 2.5);
+  }
+  std::unique_ptr<Stage> Clone() const override {
+    return std::make_unique<Brake>(*this);
+  }
+
+ private:
+  double slope_;
+  StageStructure structure_;
+};
 
 enum class Mistake {
   kNone,
@@ -125,6 +151,30 @@ TEST(CheckDerivativesTest, NamesWhatIsWrong) {
   EXPECT_THAT(check(Mistake::kStaleEntry), HasSubstr("constraint first"));
   EXPECT_THAT(check(Mistake::kHessian),
               HasSubstr("constraint second Hessian, row 1, d/d x[1]"));
+}
+
+// x[0] and u[0] are fixed at the edge of the domain of these functions.
+TEST(CheckDerivativesTest, ChecksFixedVariables) {
+  for (const double slope : {2.0, 3.0}) {
+    NlpBuilder builder(1);
+    builder.SetBounds(Equal(0.0));
+    builder.SetObjective(
+        [](const ConstVectorRef& x) {
+          return 2.0 * x[0] + std::pow(x[0], 2.5);
+        },
+        [slope](const ConstVectorRef& x, VectorRef gradient) {
+          gradient[0] = slope + 2.5 * std::pow(x[0], 1.5);
+        });
+    auto errors = CheckDerivatives(*builder.Build(), Eigen::VectorXd::Zero(1));
+    ASSERT_TRUE(errors.ok()) << errors.status();
+    EXPECT_EQ(errors->size(), slope == 2.0 ? 0 : 1) << ToString(*errors);
+
+    OcpProblem ocp(Eigen::VectorXd::Zero(1));
+    ocp.AddStage(std::make_unique<Brake>(slope));
+    errors = CheckDerivatives(ocp, ocp.MakeTrajectory());
+    ASSERT_TRUE(errors.ok()) << errors.status();
+    EXPECT_EQ(errors->size(), slope == 2.0 ? 0 : 1) << ToString(*errors);
+  }
 }
 
 TEST(CheckDerivativesTest, AnUndefinedHessianIsWrong) {

@@ -31,8 +31,8 @@ std::string ToString(const DerivativeError& error);
 // One line each.
 std::string ToString(const std::vector<DerivativeError>& errors);
 
-// Compares every analytic derivative with finite differences at one point,
-// except those with respect to variables with equal bounds.
+// Compares every analytic derivative with finite differences at one point.
+// Where a function is only defined on one side of it, they are one-sided.
 // Finds forgotten entries, entries outside the sparsity pattern and entries
 // that are only written some of the time. Empty means all agree to `tolerance`,
 // relative to the larger of 1 and the entry. Hessians of functions without

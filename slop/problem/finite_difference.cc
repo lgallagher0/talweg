@@ -29,49 +29,66 @@ ProbeSpace::ProbeSpace(std::shared_ptr<const Manifold> manifold, Index num_flat)
   scale = Eigen::VectorXd::Ones(num_steps());
 }
 
+ProbeSpace::Room ProbeSpace::FindRoom(const Eigen::VectorXd& z, Index j,
+                                      double largest_step) const {
+  const double at = z[point_of_step_[j]];
+  const double size = std::max(std::abs(at), scale[j]);
+  const double above = upper[j] - at;
+  const double below = at - lower[j];
+  const double reach = largest_step * size;
+  // Equal bounds leave no room. Beyond the others, the function is already used
+  // further outside than a probe goes.
+  if (lower[j] == upper[j] || above < -reach || below < -reach) {
+    return {size, kInfinity, kInfinity};
+  }
+  // Rounding alone can put a point just outside. Probe inwards from there.
+  return {size, std::max(0.0, above), std::max(0.0, below)};
+}
+
 void ProbeSpace::ChooseSteps(const Eigen::VectorXd& z, double central,
                              double one_sided, ProbeSteps* steps) const {
   for (Index j = 0; j < num_steps(); ++j) {
-    double& plus = steps->plus[j];
-    double& minus = steps->minus[j];
     const Index i = point_of_step_[j];
     if (i < 0) {
-      plus = central > 0.0 ? central : one_sided;
-      minus = central;
+      steps->plus[j] = central > 0.0 ? central : one_sided;
+      steps->minus[j] = central;
       continue;
     }
-    const double size = std::max(std::abs(z[i]), scale[j]);
-    double above = upper[j] - z[i];
-    double below = z[i] - lower[j];
-    const double reach = std::max(central, one_sided) * size;
-    if (lower[j] == upper[j] || above < -reach || below < -reach) {
-      // Equal bounds leave no room. Otherwise, the function is already used
-      // further outside than a probe goes.
-      above = below = kInfinity;
-    } else {
-      // Rounding alone can put a point just outside. Probe inwards from there.
-      above = std::max(0.0, above);
-      below = std::max(0.0, below);
-    }
-    const double h = central * size;
+    const Room room = FindRoom(z, j, std::max(central, one_sided));
+    const double h = central * room.size;
     // A little more room than needed, since z + h is rounded.
-    if (h > 0.0 && above > 1.001 * h && below > 1.001 * h) {
-      plus = minus = h;
-    } else {
-      const double g = one_sided * size;
-      const bool up = above >= g || above >= below;
-      double room = std::min(g, up ? above : below);
-      // z + (upper - z) can round to more than upper.
-      if (up ? z[i] + room > upper[j] : z[i] - room < lower[j]) room *= 0.99;
-      plus = up ? room : 0.0;
-      minus = up ? 0.0 : room;
+    if (h > 0.0 && room.above > 1.001 * h && room.below > 1.001 * h) {
+      // The exact change of the stored number.
+      steps->plus[j] = (z[i] + h) - z[i];
+      steps->minus[j] = z[i] - (z[i] - h);
+      continue;
     }
-    // The exact change of the stored number.
-    plus = (z[i] + plus) - z[i];
-    minus = z[i] - (z[i] - minus);
-    // No room for a difference that means anything.
-    if (plus + minus < 1e-13 * size) plus = minus = 0.0;
+    const bool forward =
+        room.above >= one_sided * room.size || room.above >= room.below;
+    ChooseSide(z, j, forward, one_sided, steps);
   }
+}
+
+bool ProbeSpace::ChooseSide(const Eigen::VectorXd& z, Index j, bool forward,
+                            double one_sided, ProbeSteps* steps) const {
+  steps->plus[j] = steps->minus[j] = 0.0;
+  double& step = forward ? steps->plus[j] : steps->minus[j];
+  const Index i = point_of_step_[j];
+  if (i < 0) {
+    step = one_sided;
+    return true;
+  }
+  const Room room = FindRoom(z, j, one_sided);
+  double h = std::min(one_sided * room.size, forward ? room.above : room.below);
+  // z + (upper - z) can round to more than upper.
+  if (lower[j] < upper[j] &&
+      (forward ? z[i] + h > upper[j] : z[i] - h < lower[j])) {
+    h *= 0.99;
+  }
+  h = forward ? (z[i] + h) - z[i] : z[i] - (z[i] - h);
+  if (h < 1e-13 * room.size) return false;
+  step = h;
+  return true;
 }
 
 void ProbeSpace::Move(const Eigen::VectorXd& z, absl::Span<const Index> cols,

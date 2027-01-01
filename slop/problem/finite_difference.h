@@ -57,6 +57,21 @@ class ProbeSpace {
   void ChooseSteps(const Eigen::VectorXd& z, double central, double one_sided,
                    ProbeSteps* steps) const;
 
+  // For a coordinate whose difference was undefined, as next to the edge of a
+  // function's domain. Sets its steps to go one way only, first forward and
+  // then backward, until difference() returns that it is defined. Returns
+  // whether it ever did.
+  template <typename F>
+  bool TryEachSide(const Eigen::VectorXd& z, Index j, double one_sided,
+                   ProbeSteps* steps, const F& difference) const {
+    for (const bool forward : {true, false}) {
+      if (ChooseSide(z, j, forward, one_sided, steps) && difference()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Sets `out`, which must equal `z` before, to z (+) sign * steps in the given
   // coordinates. `dx` is workspace of size num_steps, and all zero before and
   // after.
@@ -68,6 +83,17 @@ class ProbeSpace {
                Eigen::VectorXd& out) const;
 
  private:
+  struct Room {
+    double size;  // Of the variable.
+    double above;
+    double below;
+  };
+  Room FindRoom(const Eigen::VectorXd& z, Index j, double largest_step) const;
+  // One step as large as `one_sided` or the bounds allow. Returns false, and
+  // sets both steps to 0, if that is too small for a difference.
+  bool ChooseSide(const Eigen::VectorXd& z, Index j, bool forward,
+                  double one_sided, ProbeSteps* steps) const;
+
   std::shared_ptr<const Manifold> manifold_;  // Null if Euclidean.
   Index manifold_points_ = 0;
   Index manifold_steps_ = 0;

@@ -298,7 +298,8 @@ void StageEvaluator::Raw(const StageParts& parts, MatrixRef residuals,
   work.point = point_;
   work.probe = point_;
   space_.ChooseSteps(work.point, central_step_, kOneSidedStep, &work.steps);
-  for (Index j = 0; j < num_steps(); ++j) {
+  // Fills in column j, and returns whether it is defined.
+  const auto difference = [&](Index j) {
     const Sample* a = &work.base;
     const Sample* b = &work.base;
     const absl::Span<const Index> column(&j, 1);
@@ -316,12 +317,17 @@ void StageEvaluator::Raw(const StageParts& parts, MatrixRef residuals,
     const double step = work.steps.plus[j] + work.steps.minus[j];
     // Without room to move, a and b are the same and everything below is 0.
     const double scale = step > 0.0 ? 1.0 / step : 0.0;
-    if (probe.cost) work.gradient[j] = scale * (a->cost - b->cost);
+    bool defined = true;
+    if (probe.cost) {
+      work.gradient[j] = scale * (a->cost - b->cost);
+      defined &= std::isfinite(work.gradient[j]);
+    }
     if (probe.residuals) {
       auto out = residuals.dense().col(j);
       for (Index i = 0; i < num_residuals_; ++i) {
         if (!residual_probed_[i]) continue;
         out[i] = scale * (a->residuals[i] - b->residuals[i]);
+        defined &= std::isfinite(out[i]);
       }
     }
     if (probe.dynamics) {
@@ -334,14 +340,28 @@ void StageEvaluator::Raw(const StageParts& parts, MatrixRef residuals,
         next_->Difference(work.base.next, b->next, tangent_);
         out -= scale * tangent_;
       }
+      defined &= out.allFinite();
     }
     if (probe.constraints) {
       auto out = constraints.dense().col(j);
       for (Index i = 0; i < num_constraints_; ++i) {
         if (!constraint_probed_[i]) continue;
         out[i] = scale * (a->constraints[i] - b->constraints[i]);
+        defined &= std::isfinite(out[i]);
       }
     }
+    return defined;
+  };
+  const auto is_defined_here = [&] {
+    return (!probe.cost || std::isfinite(work.base.cost)) &&
+           (!probe.residuals || work.base.residuals.allFinite()) &&
+           (!probe.dynamics || work.base.next.allFinite()) &&
+           (!probe.constraints || work.base.constraints.allFinite());
+  };
+  for (Index j = 0; j < num_steps(); ++j) {
+    if (difference(j) || !is_defined_here()) continue;
+    space_.TryEachSide(work.point, j, kOneSidedStep, &work.steps,
+                       [&] { return difference(j); });
   }
 }
 
@@ -634,24 +654,31 @@ void StageEvaluator::AddProbedHessian(const StageParts& parts,
     }
   };
   evaluate(hessian_point_, base_product_);
-  space_.ChooseSteps(hessian_point_, 0.0,
-                     (parts & probed_).any() ? kNestedStep : kOneSidedStep,
-                     &hessian_steps_);
+  const double size = (parts & probed_).any() ? kNestedStep : kOneSidedStep;
+  space_.ChooseSteps(hessian_point_, 0.0, size, &hessian_steps_);
   hessian_probe_ = hessian_point_;
-  for (Index j = 0; j < num_steps(); ++j) {
+  // Fills in column j, and returns whether it is defined.
+  const auto difference = [&](Index j) {
+    auto out = columns_.col(j);
     const bool forward = hessian_steps_.plus[j] > 0.0;
     const Eigen::VectorXd& steps =
         forward ? hessian_steps_.plus : hessian_steps_.minus;
     if (steps[j] == 0.0) {
-      columns_.col(j).setZero();
-      continue;
+      out.setZero();
+      return true;
     }
     const absl::Span<const Index> column(&j, 1);
     const double sign = forward ? 1.0 : -1.0;
     space_.Move(hessian_point_, column, sign, steps, dx_, hessian_probe_);
     evaluate(hessian_probe_, product_);
     space_.Restore(hessian_point_, column, hessian_probe_);
-    columns_.col(j) = (product_ - base_product_) / (sign * steps[j]);
+    out = (product_ - base_product_) / (sign * steps[j]);
+    return out.allFinite();
+  };
+  for (Index j = 0; j < num_steps(); ++j) {
+    if (difference(j)) continue;
+    space_.TryEachSide(hessian_point_, j, size, &hessian_steps_,
+                       [&] { return difference(j); });
   }
   // On a manifold, derivatives of the gradient along steps are not symmetric,
   // even if exact. Their mean is the second derivative with respect to a step.
