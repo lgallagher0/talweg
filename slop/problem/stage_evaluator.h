@@ -141,6 +141,12 @@ class StageEvaluator {
   }
   // Which derivatives the stage writes at least a part of itself.
   const StageParts& analytic() const { return analytic_; }
+  bool differences_cost() const { return probed_.cost; }
+  bool differences_dynamics() const { return probed_.dynamics; }
+  bool differences_residual(Index i) const { return residual_probed_[i] != 0; }
+  bool differences_constraint(Index i) const {
+    return constraint_probed_[i] != 0;
+  }
   bool has_analytic_hessian() const {
     return calls_hessian_ || calls_residual_hessian_;
   }

@@ -210,6 +210,28 @@ class OcpEvaluator final : public Evaluator {
     }
     return view;
   }
+  bool UsesDifferences(Part part, Index index) const override {
+    for (size_t k = 0; k < stages_.size(); ++k) {
+      const StageOffsets& s = info_.ocp->stages[k];
+      const StageEvaluator& stage = stages_[k].stage;
+      const auto within = [index](Index first, Index size) {
+        return index >= first && index < first + size;
+      };
+      if (part == Part::kResidual && within(s.residuals, s.num_residuals)) {
+        return stage.differences_residual(index - s.residuals);
+      }
+      if (part == Part::kRow && within(s.dynamics, s.num_dynamics)) {
+        return stage.differences_dynamics();
+      }
+      if (part == Part::kRow && within(s.constraints, s.num_constraints)) {
+        return stage.differences_constraint(index - s.constraints);
+      }
+      if (part == Part::kObjective && within(s.x, s.nx + s.nu)) {
+        return stage.differences_cost();
+      }
+    }
+    return false;  // An initial row, or a parameter, which any stage can use.
+  }
 
  private:
   // A stage's evaluator, and what it found.

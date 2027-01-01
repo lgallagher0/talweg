@@ -444,6 +444,23 @@ TEST(NlpDifferencesTest, NamesWhatIsUndefinedOnBothSides) {
       AllOf(HasSubstr("point"), HasSubstr("x[1]"), HasSubstr("Autodiff")));
 }
 
+TEST(NlpDifferencesTest, DoesNotBlameDifferencesForOtherDerivatives) {
+  NlpBuilder builder(1);
+  builder.SetObjective([](const ConstVectorRef& x) { return x[0]; },
+                       FiniteDifference{});
+  builder.AddConstraint(
+      "root", 1,
+      [](const ConstVectorRef& x, VectorRef c) { c[0] = std::sqrt(x[0]); },
+      [](const ConstVectorRef& x, MatrixRef jacobian) {
+        jacobian(0, 0) = 0.5 / std::sqrt(x[0]);
+      },
+      {.upper = 1.0});
+  const auto evaluator = Make(builder.Build());
+  EXPECT_THAT(
+      evaluator->FindUndefined(Eigen::VectorXd::Zero(1), false),
+      AllOf(HasSubstr("root"), ::testing::Not(HasSubstr("differences"))));
+}
+
 TEST(NlpDifferencesTest, HessiansOfAnalyticGradientsUseSmallSteps) {
   auto problem = std::make_unique<Quartic>();
   problem->mutable_structure().residual_jacobian =

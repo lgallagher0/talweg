@@ -241,6 +241,12 @@ class NlpEvaluator final : public Evaluator {
             .jacobian = &residual_jacobian_,
             .dropped_values = dropped_values_};
   }
+  bool UsesDifferences(Part part, Index index) const override {
+    return part == Part::kObjective
+               ? gradient_source_ == DerivativeSource::kFiniteDifference
+               : (part == Part::kResidual ? residual_probed_
+                                          : row_probed_)[index] != 0;
+  }
 
  private:
   static constexpr DerivativeSource kAnalytic = DerivativeSource::kAnalytic;

@@ -229,6 +229,10 @@ class Evaluator {
     bool dropped_values = false;  // See MatrixRef.
   };
   virtual ResidualsView ViewResiduals() const = 0;
+  enum class Part { kObjective, kResidual, kRow };
+  // Whether the derivative of this part comes from finite differences. `index`
+  // is the residual, the row, or for the objective the step coordinate.
+  virtual bool UsesDifferences(Part part, Index index) const = 0;
 
   // Fills in info_ from the structure of the whole problem, after checking it.
   // UpdateBoundKinds has to follow, once the Jacobian's pattern is there.

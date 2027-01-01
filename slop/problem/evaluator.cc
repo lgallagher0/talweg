@@ -408,15 +408,6 @@ std::string Evaluator::FindUndefined(const ConstVectorRef& x,
     return i;
   };
 
-  const int probes = counts().finite_difference_probes;
-  const auto advice = [&] {
-    return counts().finite_difference_probes > probes
-               ? ". Finite differences need a function that is defined next to "
-                 "the point, on one side at least; Autodiff and analytic "
-                 "derivatives do not"
-               : "";
-  };
-
   Values values;
   if (!EvaluateValues(x, &values)) {
     const ResidualsView view = ViewResiduals();
@@ -437,20 +428,26 @@ std::string Evaluator::FindUndefined(const ConstVectorRef& x,
       return "a Jacobian has an entry outside of its sparsity pattern, which "
              "CheckDerivatives can name";
     }
-    const auto derivative = [&](const std::string& name, Index j,
-                                double value) {
+    const auto derivative = [this](const std::string& name, Index j,
+                                   double value, bool differences) {
       return absl::StrCat("the derivative of ", name, " by ",
-                          VariableName(info_, j), " is ", value, advice());
+                          VariableName(info_, j), " is ", value,
+                          differences ? " (from finite differences; Autodiff "
+                                        "or analytic derivatives may work)"
+                                      : "");
     };
     if (const auto e = FirstUndefined(*view.jacobian); e.has_value()) {
-      return derivative(residual_name(view, e->row), e->col, e->value);
+      return derivative(residual_name(view, e->row), e->col, e->value,
+                        UsesDifferences(Part::kResidual, e->row));
     }
     if (const auto e = FirstUndefined(derivatives_.jacobian); e.has_value()) {
-      return derivative(RowName(info_, e->row), e->col, e->value);
+      return derivative(RowName(info_, e->row), e->col, e->value,
+                        UsesDifferences(Part::kRow, e->row));
     }
     if (const Index j = first_undefined(derivatives_.gradient);
         j < info_.num_steps) {
-      return derivative("the objective", j, derivatives_.gradient[j]);
+      return derivative("the objective", j, derivatives_.gradient[j],
+                        UsesDifferences(Part::kObjective, j));
     }
     return "a derivative is NaN or infinite";
   }
@@ -459,8 +456,7 @@ std::string Evaluator::FindUndefined(const ConstVectorRef& x,
     if (const auto e = FirstUndefined(hessian_); e.has_value()) {
       return absl::StrCat("the second derivative of the Lagrangian by ",
                           VariableName(info_, e->row), " and ",
-                          VariableName(info_, e->col), " is ", e->value,
-                          advice());
+                          VariableName(info_, e->col), " is ", e->value);
     }
   }
   return "";
