@@ -488,6 +488,8 @@ TEST(PhaseTest, ExplainsMistakes) {
               HasSubstr("2 lengths for 3 intervals"));
   EXPECT_THAT(message(good, {.intervals = 2, .spacing = {1.0, 0.0}}),
               HasSubstr("positive length"));
+  EXPECT_THAT(message(good, {.intervals = 2, .spacing = {-1.0, -3.0}}),
+              HasSubstr("positive length"));
   EXPECT_THAT(message(good, {.duration = StepLength::Control(0)}),
               HasSubstr("cannot be a control"));
   EXPECT_THAT(message(good, {.duration = StepLength::Parameter(5)}),

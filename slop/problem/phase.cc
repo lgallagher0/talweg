@@ -478,7 +478,9 @@ std::unique_ptr<Stage> Phase::Build(const Grid& grid, double share) const {
     fail("The spacing has ", grid.spacing.size(), " lengths for ",
          grid.intervals, " intervals");
   }
-  if (!(share * grid.duration.factor() > 0.0)) {
+  if (!(share * grid.duration.factor() > 0.0) ||
+      !std::all_of(grid.spacing.begin(), grid.spacing.end(),
+                   [](double length) { return length > 0.0; })) {
     fail("Every interval needs a positive length");
   }
   if (grid.duration.is_control()) {
