@@ -63,13 +63,15 @@ struct SolveResult {
   // at the guess". For kLocallyInfeasible the bounds that contradict each
   // other, if that is why. Empty otherwise.
   std::string message;
-  Trajectory solution;  // Variables and all multipliers.
+  // Variables and all multipliers. After kLocallyInfeasible the multipliers can
+  // be those of the smallest violation, and residuals.dual is then large.
+  Trajectory solution;
   // One per stage, nu x nx, by step coordinate. Only from Riccati, and
   // only with SolverConfig::feedback_gains.
   std::vector<Eigen::MatrixXd> gains;
   // With the residuals' losses and the penalties of soft constraints.
   double objective = std::numeric_limits<double>::quiet_NaN();
-  KktResiduals residuals;  // As tested.
+  KktResiduals residuals;  // Of `solution`.
   SolveStats stats;
   SolverConfig config;  // As run, with Auto replaced.
 };

@@ -1,5 +1,5 @@
 // Levenberg-Marquardt: a bad step is computed again with more damping. Steps
-// are only shortened where damping cannot do it.
+// are only shortened to stay inside a barrier, or where damping cannot do it.
 
 #include <algorithm>
 #include <chrono>
