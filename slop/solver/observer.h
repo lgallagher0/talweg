@@ -74,7 +74,7 @@ struct IterationView {
   double damping = 0.0;         // LM.
   double regularization = 0.0;  // Hessian shift.
 
-  // So far.
+  // Totals since the start of the solve.
   EvaluationCounts evaluations;
   int factorizations = 0;  // Without those inside QP solvers.
   int qp_iterations = 0;
@@ -130,8 +130,8 @@ class Observer {
   virtual void OnTrial(const TrialView& /*view*/) {}
   virtual void OnSubproblem(const SubproblemView& /*view*/) {}
 
-  // Always called, once per solve each: also if the solve fails at once, runs
-  // out of time or is stopped.
+  // Each is called once per solve, even if it fails at once, runs out of time
+  // or is stopped.
   virtual void OnStart(const StartView& /*view*/) {}
   virtual void OnFinish(const SolveResult& /*result*/) {}
 };

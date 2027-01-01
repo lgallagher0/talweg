@@ -13,7 +13,8 @@ constexpr double kInitialMultiplier = 1.0;
 // Multipliers larger than this after restoration are not worth keeping.
 constexpr double kLargestKeptMultiplier = 1e3;
 // Larger multipliers are taken as a sign that the feasible set has no interior.
-// With 1e8 or 1e6 more bounds move, and QPCBOEI1 does not converge.
+// With 1e8 or 1e6, more bounds move and the CUTEst problem QPCBOEI1 does not
+// converge.
 constexpr double kNoInterior = 1e10;
 
 bool HasMultipliers(const Iterate& it) {
@@ -374,7 +375,8 @@ void BarrierHandler::StepAccepted(const Values&, Iterate* it) {
       // Less than rounding can show would leave the variable on its bound.
       if (moved > 0.0 && gap + moved >= smallest) return moved;
     }
-    // Without this, EIGMAXC, EIGMINC, OPTCNTRL, SPANHYD and GPP are lost.
+    // Gaps the size of roundoff get room too. Without it, the CUTEst problems
+    // EIGMAXC, EIGMINC, OPTCNTRL, SPANHYD and GPP fail.
     if (gap >= smallest) return 0.0;
     return std::min(std::max(mu_ / z, smallest) - gap,
                     kLargestMove * std::max(1.0, std::abs(bound)));

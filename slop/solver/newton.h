@@ -1,5 +1,5 @@
-// The strategies that belong to no family: the KKT step, the line search and
-// the merit function.
+// The strategies that several families of methods share, such as the KKT step,
+// the line search and the merit function.
 
 #pragma once
 
@@ -27,7 +27,7 @@ std::unique_ptr<StepAcceptance> MakeMeritFunction(const MeritFunction& options);
 
 // x (+) primal * dx, and every other field by its own step length.
 std::unique_ptr<StepApplier> MakeLinearStep();
-// The part about the other fields, for every StepApplier.
+// Moves every field but x, by the step length of each. For every StepApplier.
 void MoveAllButX(const Iterate& at, const Step& step, double primal,
                  double dual, Iterate* trial);
 
@@ -35,7 +35,8 @@ void MoveAllButX(const Iterate& at, const Step& step, double primal,
 // Lagrangian smallest, given its other multipliers. Leaves them at zero where
 // that is meaningless: rows of an augmented Lagrangian or a penalty, elastic
 // rows, inequalities without a barrier, and everywhere if the estimate is huge.
-// Needs derivatives at the current point. Restoration may use it at its end.
+// Needs derivatives at the current point. Used at a start without multipliers
+// and when restoration returns.
 void EstimateMultipliers(SolverState& state);
 
 }  // namespace slop

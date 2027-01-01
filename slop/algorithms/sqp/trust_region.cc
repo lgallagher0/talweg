@@ -15,7 +15,8 @@ class TrustRegionMechanism final : public StepMechanism {
   explicit TrustRegionMechanism(const TrustRegion& options)
       : options_(options) {}
 
-  // The radius lives on in state.radius while loops nest.
+  // Advance then starts from state.radius, if it is set, so that nested loops
+  // go on with the same radius.
   void Reset() override {
     is_new_ = true;
     tiny_ = 0;

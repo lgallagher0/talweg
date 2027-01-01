@@ -29,7 +29,7 @@ the presets. We check solutions independently and compare running times
 on problems where the solvers reach the same objective.
 
 slop is written in C++20 and has Python bindings. Both expose the same
-solver settings and diagnostics.
+solver settings and results.
 
 [Mathematical formulations](site/overview.md) · [Modeling guide](docs/problems.md) · [Solver options](docs/methods.md)
 
@@ -93,7 +93,7 @@ In C++, you can [specialize a stage](docs/problems.md#specializing-a-stage)
 with custom derivative routines and caches. For continuous models,
 choose how often to update the controls independently of how often to
 integrate the dynamics. Use [callbacks](docs/methods.md#observers) to
-inspect trial steps and subproblems across algorithms.
+inspect trial steps and, in C++, the subproblem of each step.
 
 ## Examples
 
@@ -144,6 +144,8 @@ The [standalone example](examples/find_package) uses these two CMake commands.
 find_package(slop REQUIRED)
 target_link_libraries(my_program PRIVATE slop::slop)
 ```
+
+`add_subdirectory` and `FetchContent` are not supported.
 
 Release builds use the local CPU's instruction set. Add `-DSLOP_NATIVE=OFF`
 at configuration time to target other CPUs of the same architecture. On x86-64,

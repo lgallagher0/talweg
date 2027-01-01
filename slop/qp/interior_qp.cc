@@ -45,8 +45,7 @@ class InteriorQp final : public QpBackend {
     return solver_->Analyze(kkt_);
   }
 
-  // Starts cold: starting from the last solution saved nothing on recorded
-  // sequences.
+  // Ignores the warm start, which saves nothing.
   void Solve(const QpProblem& qp, double tolerance, const QpResult*,
              QpResult* result) override {
     Load(qp);
@@ -279,7 +278,8 @@ class InteriorQp final : public QpBackend {
   // little but do not move the solution:
   // - Curvature of slacks and elastic variables keeps D below its inverse. Next
   //   to a bound with a curvature of 1e10, a D of 1e7 is already too much for
-  //   Riccati in double precision. Without it, violated soft rows failed.
+  //   Riccati in double precision. Without it, QPs with violated soft rows
+  //   fail.
   // - D of rows chooses the smallest change of the multipliers, which are not
   //   unique if rows are dependent, nor bounded if nothing is strictly inside.
   bool Factor() {

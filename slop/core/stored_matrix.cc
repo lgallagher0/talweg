@@ -16,8 +16,8 @@ std::shared_ptr<const SparseIndex> MakeIndex(Index rows, Index cols,
   auto index = std::make_shared<SparseIndex>();
   index->rows = rows;
   index->cols = cols;
-  // By columns, then rows, then as given. Counting is much faster than
-  // comparing: first by row, then by column, which keeps the order of rows.
+  // Sorts by column, then row, then position in `entries`. Two stable counting
+  // sorts, by row and then by column, are much faster than comparing.
   const auto sort_by = [](Index num_keys, const std::vector<Index>& from,
                           const auto& key) {
     std::vector<Index> start(num_keys + 1, 0);
@@ -146,7 +146,8 @@ StoredMatrix StoredMatrix::OcpHessian(
 
 const SparseIndex& StoredMatrix::OcpIndex() const {
   std::call_once(ocp_index_->once, [this] {
-    // In the order of the values, of which a Hessian skips the upper triangles.
+    // Entries in the order of the values, without the upper triangles of a
+    // Hessian's blocks.
     const OcpOffsets& ocp = *offsets_;
     Entries entries;
     std::vector<Index> positions;
@@ -197,12 +198,13 @@ StoredMatrix::DenseMap StoredMatrix::dense() {
   return View({0, rows_, cols_});
 }
 
-// Much faster than going through the index, which matters because every
-// refinement step of a linear solve ends up here.
+// Products with the blocks of an OCP layout. They are much faster than going
+// through the index, which matters because every refinement step of a linear
+// solve needs them.
 namespace {
 
-// The blocks of stages are small, and Eigen's products prepare for large ones.
-// These are faster up to about 30 columns, and as fast beyond.
+// Stage blocks are small, and Eigen's products have a setup cost that pays off
+// for large ones. These are faster up to about 30 columns, and as fast beyond.
 
 double Dot(const double* a, const double* b, Index size) {
   if (size >= 8) {

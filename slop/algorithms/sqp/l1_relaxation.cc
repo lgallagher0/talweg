@@ -5,9 +5,9 @@
 // with every row as a soft L1 row of the QP. Restoration drops the objective.
 // It first tries with dynamics and initial rows still hard, as restoration for
 // the barrier does: the QP can then use them to convexify its Hessian.
-// Elastic mode keeps it, and raises the weight as long as that leads to an
-// infeasible point. Both return to the original method as soon as it accepts
-// the point.
+// Elastic mode keeps the objective, and raises the weight as long as that leads
+// to an infeasible point. Both return to the original method as soon as it
+// accepts the point.
 
 #include <algorithm>
 #include <cmath>

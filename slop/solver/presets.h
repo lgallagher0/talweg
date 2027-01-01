@@ -21,7 +21,7 @@ SolverConfig InteriorPoint();
 // Like Ceres, and takes constraints, which are penalized with multipliers. They
 // cost nothing where there are none. Equations can also hold in every step:
 // `config.equalities = Exact{}`. That often takes fewer iterations, but fails
-// more often: 17 of 22 small test problems instead of 20.
+// more often.
 SolverConfig LevenbergMarquardt();
 SolverConfig ProximalAl();  // Like ProxDDP in Aligator.
 
@@ -29,9 +29,9 @@ SolverConfig ProximalAl();  // Like ProxDDP in Aligator.
 SolverConfig FilterSqp();  // Convexified, with an equality step.
 SolverConfig FunnelSqp();
 // The next two need HiGHS. Slp uses no curvature, so it is for problems whose
-// solution is a vertex: as many active constraints as variables. It solves 122
-// of our 223 small tuning problems, and FilterSqp 216. Slqp follows the LP with
-// a step on its active set that uses the exact Hessian.
+// solution is a vertex: as many active constraints as variables. On others it
+// converges slowly or not at all. Slqp follows the LP with a step on its active
+// set that uses the exact Hessian.
 SolverConfig Slp();
 SolverConfig Slqp();
 

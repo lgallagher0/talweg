@@ -63,7 +63,7 @@ void CompareCholesky(KktSolver& solver, bool dense) {
   EXPECT_LE(missed, 1);
   // All of these have no Hessian and D from 1e-12, so the condition number of
   // the folded matrix is about 1e12, and as many digits are lost for good. The
-  // solver has to say so, as it does. There are 5 of 2700 on average.
+  // solver has to say so.
   EXPECT_LT(inaccurate, tests / 100);
 }
 

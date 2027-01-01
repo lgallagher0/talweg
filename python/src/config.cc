@@ -132,7 +132,7 @@ void BindSolverConfig(nb::module_& m) {
   c.def("__copy__", copy);
   c.def("__deepcopy__",
         [copy](const Config& self, nb::handle) { return copy(self); });
-  // For other processes.
+  // Pickling, so that configs can be sent to other processes.
   c.def("__getstate__", to_text);
   c.def("__setstate__", [](Config& self, const std::string& text) {
     new (&self) Config(Check(ConfigFromText(text)));

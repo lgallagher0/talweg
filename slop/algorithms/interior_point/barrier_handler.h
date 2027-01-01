@@ -52,8 +52,9 @@ class BarrierHandler : public ConstraintHandler {
                     Step* step) const override;
   // Keeps every z within a factor of mu / g. This also moves bounds away where
   // the feasible set has no interior: by up to 2e-12, relative to their size,
-  // if a gap has shrunk to the size of roundoff, and by up to 1% of the primal
-  // tolerance if the multiplier has exceeded 1e10. This changes phi.
+  // if a gap has shrunk to the size of roundoff. If the multiplier has exceeded
+  // 1e10, a bound b moves by up to 1% of the primal tolerance times
+  // max(1, |b|), but at most 10% of the tolerance. This changes phi.
   void StepAccepted(const Values& values, Iterate* iterate) override;
   // Lowers mu once Error() is at most subproblem_tolerance * mu.
   bool Update(const ConstVectorRef& gradient, const Values& values,

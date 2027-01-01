@@ -9,7 +9,8 @@
 namespace slop {
 namespace {
 
-// Shortens (23), so that restoration is not called too early.
+// Multiplies the step length of (23), so that restoration is not called too
+// early.
 constexpr double kMinStepFactor = 0.05;
 
 class FilterAcceptance final : public StepAcceptance {

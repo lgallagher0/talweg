@@ -1,5 +1,6 @@
 // What a problem looks like: sizes, bounds, groups and derivative sources.
-// Fixed for the life of a solver, except for the values of bounds.
+// Fixed for the life of a solver, except for the values of finite bounds. Equal
+// bounds must stay equal.
 
 #pragma once
 
@@ -26,6 +27,8 @@ struct ConstraintGroup {
 
   // Replace the source given for the whole problem or stage, for these rows.
   // With finite differences, whatever user code writes to them is ignored.
+  // `hessian` has no effect if the problem's `hessian`, or the stage's
+  // `constraint_hessian`, is empty.
   std::optional<DerivativeSource> jacobian = std::nullopt;
   std::optional<DerivativeSource> hessian = std::nullopt;
 };
@@ -35,7 +38,8 @@ struct ResidualGroup {
   Index size = 0;
   Loss loss;
   std::optional<DerivativeSource> jacobian = std::nullopt;  // As above.
-  // Works even if nothing is given for the whole problem or stage.
+  // Unlike that of a constraint, this also works if `residual_hessian` of the
+  // problem or stage is empty.
   std::optional<DerivativeSource> hessian = std::nullopt;
 };
 

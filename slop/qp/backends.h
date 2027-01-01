@@ -23,9 +23,9 @@ std::unique_ptr<QpBackend> MakeDaqp();
 // Dense or sparse, as the matrices are. Multipliers of inactive rows are small,
 // not zero.
 std::unique_ptr<QpBackend> MakePiqp();
-// Our own, around a linear solver. With Riccati, it knows the stages. Slacks
-// get at least `min_curvature`. Riccati needs 1e-5, LDL copes with 1e-9, which
-// solves more QPs.
+// The interior-point method in interior_qp.cc, around a linear solver. With
+// Riccati, it uses the stages. Slacks get at least `min_curvature`. Riccati
+// needs 1e-5, LDL copes with 1e-9, which solves more QPs.
 std::unique_ptr<QpBackend> MakeInteriorQp(std::unique_ptr<KktSolver> solver,
                                           double min_curvature = 1e-5);
 // Null if HiGHS was left out of the build.

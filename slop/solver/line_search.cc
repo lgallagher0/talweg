@@ -20,8 +20,9 @@ class LineSearchMechanism final : public StepMechanism {
   // direction of almost no curvature, and then a step that is far too long. So
   // the shift rises after a short step and falls slowly after others, as in
   // Tassa et al. (2012). It has to start from nothing too: Gauss-Newton
-  // matrices are never indefinite, but can be almost singular. Methods with a
-  // relaxation leave this to it, if there are rows that it can relax.
+  // matrices are never indefinite, but can be almost singular. With a
+  // relaxation, and rows that it can relax, this is not needed: the relaxation
+  // takes over when steps fail.
   AdvanceStatus Advance(SolverState& state) override {
     const AdvanceStatus status = TakeStep(state);
     if (state.relaxation != nullptr && state.evaluator->info().num_rows > 0) {
@@ -82,7 +83,8 @@ class LineSearchMechanism final : public StepMechanism {
     const Measures& current = state.current.measures;
     // A box policy can switch active sets along the linear rollout. If
     // the resulting direction is uphill with no dynamics gaps to close,
-    // retry with more regularization before simulating any trials.
+    // retry with more regularization before simulating any trials, except at
+    // the largest shift.
     if (step.box_gains && current.infeasibility <= kNegligibleInfeasibility &&
         step.model.linear > 0 && min_step == kShortStep)
       return AdvanceStatus::kNoStep;
@@ -112,7 +114,8 @@ class LineSearchMechanism final : public StepMechanism {
     }
   }
 
-  // Their violation is part of phi instead of the infeasibility.
+  // Whether the violation of some rows is part of phi instead of the
+  // infeasibility.
   static bool HasPenaltyRows(const SolverState& state) {
     const auto& treatments = state.formulation->treatments();
     return std::any_of(treatments.begin(), treatments.end(),

@@ -336,7 +336,8 @@ class SwingUp final : public Nlp {
   }
 };
 
-// With the second derivatives of the motion, restoration took 37 iterations.
+// With the second derivatives of the motion, restoration takes more iterations
+// than the limit here.
 TEST(FilterSqpTest, RestorationTakesLongSteps) {
   const SolveResult result =
       SolveWith(std::make_unique<SwingUp>(), Vector::Zero(3 * SwingUp::kN));

@@ -111,7 +111,8 @@ class StageEvaluator {
 
   // ---- Second derivatives, at the point of the last Differentiate ----
 
-  // Or at the current point, after this.
+  // Makes the functions below use the current point instead. `next` is the next
+  // state.
   void PrepareHessian(const ConstVectorRef& next);
 
   // Fills `hessian`, which it clears first, with what the stage supplies of
@@ -242,8 +243,10 @@ class StageEvaluator {
   Eigen::VectorXd dynamics_weights_;
   Eigen::VectorXd constraint_weights_;
   std::optional<StageMultipliers> multipliers_;  // Views of these two.
-  Eigen::VectorXd loss_weights_;        // d(loss) / d(residual i), times scale.
-  Eigen::VectorXd residual_weights_;    // Those in use.
+  Eigen::VectorXd loss_weights_;  // d(loss) / d(residual i), times scale.
+  // Those given to AddResidualHessian, but 0 for rows that the source in use
+  // does not supply.
+  Eigen::VectorXd residual_weights_;
   Eigen::MatrixXd residual_curvature_;  // Zero between calls.
   Eigen::VectorXd hessian_point_;
   // Only used to find second derivatives by differences.

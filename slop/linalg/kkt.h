@@ -24,8 +24,8 @@ enum class RowKind : unsigned char {
   // The solver may fold J' D^-1 J into the Hessian.
   kRegularized,
   // The multiplier step is given: y = rhs. J dx is ignored in this row, while
-  // J' y still counts in the first block. D is ignored. Inequalities that are
-  // switched off, so that the sparsity pattern never changes.
+  // J' y still counts in the first block. D is ignored. For inequalities that
+  // are switched off, so that the sparsity pattern never changes.
   kInactive,
 };
 
@@ -178,8 +178,9 @@ class KktSolver {
 
   // Solves the target system for each column of `rhs`, with refinement. Needs a
   // Factor() that did not return kFailed; if it was not kOk, the solution may
-  // be useless. `solution` must not overlap `rhs`. Sets `products` to those of
-  // the solution, which refinement computes anyway. Only for a single column.
+  // be useless. `solution` must not overlap `rhs`. If `products` is not null,
+  // `rhs` must have one column, and `products` is set to those of the solution,
+  // which refinement computes anyway.
   SolveQuality Solve(const Eigen::Ref<const Eigen::MatrixXd>& rhs,
                      Eigen::Ref<Eigen::MatrixXd> solution,
                      KktProducts* products = nullptr);
@@ -204,7 +205,7 @@ class KktSolver {
   // - any small perturbation the method needs, which refinement removes
   // A symmetric solver gets the second by replacing those rows and columns with
   // those of the identity (variables) or minus the identity (rows). Riccati
-  // instead adds dx_j = 0 to a stage's exact rows.
+  // instead treats dx_j = 0 as another exact row if j is a state.
   virtual FactorResult DoFactor(const KktSystem& system) = 0;
 
   // Solves with those factors, in place. The entries of pinned variables and

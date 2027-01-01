@@ -38,7 +38,8 @@ constexpr double kTighten = 0.1;
 constexpr double kErrorPerViolation = 0.1;
 // Inner solves end below the solver's tolerances by this factor.
 constexpr double kMargin = 0.1;
-// Multiplier estimates beyond this point to an infeasible problem.
+// Estimates are clamped to this size. Larger ones mean that the problem is
+// infeasible.
 constexpr double kLargestEstimate = 1e12;
 
 // So many steps in a row must predict that an inner solve will miss its target
@@ -48,15 +49,16 @@ constexpr int kPatience = 10;
 // An inner problem may be unbounded below, either while rho is small or, if f
 // falls faster than any quadratic, always. If the violation keeps growing
 // beyond this many times what it was, or 1, rho is raised at once.
-// Without this, avion2 and hs033 are never solved.
+// Without this, avion2 from CUTEst and Hock and Schittkowski's problem 33 are
+// never solved.
 constexpr double kRunaway = 10.0;
 
 // The first penalty where the problem does not suggest one.
 constexpr double kDefaultPenalty = 10.0;
 // The first penalty, relative to the stiffness of the objective along a row.
-// Moving the multipliers multiplies their error by about 1 / (1 + this).
-// Constrained bundle adjustments and pose graphs took 60 to 260 iterations from
-// a penalty of 10, and 12 to 86 from this.
+// Each multiplier update multiplies their error by about 1 / (1 + this). From
+// kDefaultPenalty, constrained bundle adjustments and pose graphs take several
+// times as many iterations.
 constexpr double kRelativePenalty = 100.0;
 
 // Which piece of its function a row or bound is on.
@@ -87,7 +89,8 @@ struct Parameter {
 };
 
 Parameter FromHandling(const Handling& handling) {
-  // Soft L1 rows can end up here although hard rows are exact.
+  // Soft rows can be here although hard rows do not use an augmented
+  // Lagrangian. They take its defaults.
   AugmentedLagrangian a;
   if (const auto* given = std::get_if<AugmentedLagrangian>(&handling)) {
     a = *given;
@@ -161,11 +164,11 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
     }
   }
 
-  // A warm start brings multipliers. Penalties start afresh: solves raise them
-  // and never lower them, and with good multipliers a high one only slows the
-  // inner solves down. In a series of solves, each of which passed its
-  // penalties on, they rose to their limit. A guess without multipliers may
-  // choose the first penalties.
+  // A warm start with multipliers keeps them, but not its penalties. Solves
+  // raise penalties and never lower them, so in a series of solves they would
+  // rise to their limit, and with good multipliers a high one only slows the
+  // inner solves down. A guess with penalties but no multipliers sets the first
+  // penalties.
   void Initialize(const Trajectory* warm, const Values&, Iterate* it) override {
     tolerance_ = kFirstTolerance;
     planned_ = false;
@@ -220,8 +223,8 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
   // H is the diagonal of the residuals' Gauss-Newton matrix.
   //
   // This looks at each row alone. Dynamics link all rows of a control problem,
-  // which makes them much softer than that: from such penalties, 65 of them
-  // took 27% more iterations. They start from the default.
+  // which makes them much softer than that, and such penalties cost iterations.
+  // So control problems start from the default.
   void ChooseParameters(const Trajectory*,
                         const Derivatives& derivatives) override {
     if (has_given_penalties_) return;
@@ -383,9 +386,9 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
     }
   }
 
-  // The step's multipliers are those of a full step without surprises. If that
-  // is what happened they are kept, as they lack the target's error of rho
-  // times the roundoff of x.
+  // After a full step that ends on the planned pieces, the step's multipliers
+  // equal their targets up to roundoff. They are then kept, since the target
+  // has an error of rho times the roundoff of x. Otherwise it replaces them.
   void StepAccepted(const Values&, Iterate* it) override {
     constexpr double kRoundoff = 8.0 * std::numeric_limits<double>::epsilon();
     for (size_t k = 0; k < bounds_.size(); ++k) {
@@ -403,8 +406,8 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
               Iterate* it) override {
     MeasureViolations(*it, values);
     if (!IsSolved(gradient, values, *it)) {
-      // A barrier ends inner solves early by itself, and there this lost 2 of
-      // 90 control problems.
+      // With a barrier, IsSolved already ends inner solves early. Raising rho
+      // early as well makes some control problems fail.
       return StopRunaway(it) || (!has_barrier_ && RaiseEarly(it));
     }
 
@@ -624,8 +627,8 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
     return changed;
   }
 
-  // Raises rho in the middle of an inner solve that leaves the constraints
-  // behind.
+  // Raises rho in the middle of an inner solve whose violation keeps growing.
+  // See kRunaway.
   bool StopRunaway(Iterate* it) {
     bool changed = false;
     for (Parameter& p : parameters_) {
@@ -638,7 +641,7 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
         continue;
       }
       p.rho = std::min(p.growth * p.rho, p.max);
-      p.last = kInfinity;  // Gives it a step.
+      p.last = kInfinity;  // So that the next step cannot raise it again.
       changed = true;
     }
     if (changed) SetBoundMultipliers(it);
@@ -666,7 +669,8 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
     return kMargin * std::min(tolerances_.dual, tolerances_.primal);
   }
 
-  // As in the convergence test.
+  // Like the scale of the dual residual in the convergence test, but averaged
+  // over the multipliers of this handler's rows and bounds only.
   double DualScale(const Iterate& it) const {
     double sum = 0.0;
     for (const Row& row : rows_) sum += std::abs(it.lambda[row.index]);
@@ -720,8 +724,8 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
 
   std::vector<double> predicted_;
 
+  bool has_given_penalties_ = false;  // By the guess. Not chosen again.
   // The pieces to use in the linear system, if planned_.
-  bool has_given_penalties_ = false;
   bool planned_ = false;
   std::vector<Piece> row_plan_;
   std::vector<Piece> bound_plan_;

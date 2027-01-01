@@ -8,7 +8,8 @@
 
 namespace slop {
 
-// A residual group r adds 1/2 * weight * rho(|r|^2) to the objective. With
+// A residual group r adds 1/2 * weight * rho(|r|^2) to the objective. Weights
+// are zero or more. delta is positive, and finite for Cauchy and Tukey. With
 // s = |r|^2 and d = delta:
 
 // rho(s) = s

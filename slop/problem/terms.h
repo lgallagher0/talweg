@@ -48,6 +48,9 @@ class SharedValues {
   std::vector<std::unique_ptr<Slot>> slots;
 };
 
+// A handle to a value given to StageBuilder::Share or Phase::Share. Call it
+// with the SharedValues that a term receives. Only terms of the same builder or
+// phase may use it.
 template <typename T>
 class Shared {
  public:
@@ -82,8 +85,8 @@ class StageTerm {
   // coordinate. The builder converts them. Every entry has to be written. Makes
   // no difference for Euclidean states.
   virtual bool uses_coordinates() const { return false; }
-  // An error if the term does not fit such a stage. The builder reports it. It
-  // checks sizes of dynamics and costs itself.
+  // An error if the term does not fit such a stage. The builder reports it. The
+  // builder itself checks the sizes of dynamics and costs.
   virtual absl::Status Validate(const StageStructure& /*stage*/) const {
     return absl::OkStatus();
   }

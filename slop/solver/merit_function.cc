@@ -22,8 +22,9 @@ class MeritAcceptance final : public StepAcceptance {
 
   // The smallest nu for which the model predicts that the merit function falls
   // by kInfeasibilityShare * nu * theta. Following the prediction instead of
-  // the multipliers keeps one bad estimate from inflating nu for good. Progress
-  // on roundoff would raise it to 1e15, and any objective would be accepted.
+  // the multipliers keeps one bad estimate from inflating nu for good. A
+  // predicted reduction of theta that is only roundoff does not count: dividing
+  // by it would make nu so large that any objective is accepted.
   void StartStep(const Measures& current, const StepModel& model) override {
     const double reduction = current.infeasibility - model.infeasibility;
     const double increase = model.linear + 0.5 * std::max(0.0, model.quadratic);

@@ -161,7 +161,7 @@ class StepAcceptance {
   }
 
   // For restoration. The first bans the point it starts from. The second tells
-  // whether it may end at `trial`.
+  // whether restoration may end at `trial`.
   virtual void StartRestoration(const Measures& /*current*/) {}
   virtual bool AcceptsAfterRestoration(const Measures& current,
                                        const Measures& trial) const {
@@ -178,8 +178,8 @@ enum class AdvanceStatus {
   // are those of the new point.
   kAccepted,
   kNoStep,      // Every step was rejected. The relaxation takes over.
-  kInfeasible,  // From the step solver. So does it here.
-  kFailed,      // So does it here, if the point is infeasible.
+  kInfeasible,  // See StepStatus. The relaxation takes over.
+  kFailed,      // At an infeasible point, the relaxation takes over.
 };
 
 // Finds the next point: computes steps, shortens them, corrects them.

@@ -146,8 +146,8 @@ class Evaluator {
   [[nodiscard]] virtual bool EvaluateHessian(const HessianParts& parts,
                                              const ConstVectorRef& weights) = 0;
 
-  // Whether residuals put anything in there that Gauss-Newton leaves out.
-  // Linear ones never do.
+  // Whether the last EvaluateHessian added anything for residuals that
+  // Gauss-Newton leaves out.
   bool has_residual_curvature() const { return has_residual_curvature_; }
 
   const Derivatives& derivatives() const { return derivatives_; }
@@ -242,7 +242,7 @@ class Evaluator {
   absl::Status SetUpRows(const NlpStructure& structure);
 };
 
-// Both validate the problem and allocate everything.
+// These validate the problem and allocate everything.
 absl::StatusOr<std::unique_ptr<Evaluator>> MakeEvaluator(
     std::unique_ptr<Nlp> problem, const EvaluatorOptions& options);
 absl::StatusOr<std::unique_ptr<Evaluator>> MakeEvaluator(

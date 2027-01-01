@@ -129,7 +129,7 @@ void CheckInvalid(const ConfigCheck& check) {
   }
 }
 
-// Limits of this version. Delete a rule to lift its limit.
+// Combinations that could work, but are not implemented.
 void CheckNotSupported(const ConfigCheck& check) {
   const SolverConfig& config = check.config;
   const ProblemTraits& problem = check.problem;
@@ -163,7 +163,7 @@ void CheckNotSupported(const ConfigCheck& check) {
                          "LevenbergMarquardt");
     }
   }
-  // A Filter or Funnel has a rule of its own below.
+  // For a MeritFunction only. The rule for Filter and Funnel is below.
   if (Is<Restoration>(config.relaxation) &&
       Is<MeritFunction>(config.acceptance) && !qp_or_lp &&
       ((problem.has_inequalities &&

@@ -2,7 +2,9 @@
 # use with find_package(slop) and the target slop::slop. It holds the
 # libraries, the headers, and the dependencies that tools/deps.sh built. Those of
 # the system's package manager have to be installed wherever it is used.
-# tools/test_package.sh tests it.
+# tools/test_package.sh tests it. This is the only way to use slop from another
+# project: with add_subdirectory or FetchContent, include paths that start at
+# CMAKE_SOURCE_DIR point into that project.
 
 include(CMakePackageConfigHelpers)
 set(SLOP_PACKAGE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/slop)

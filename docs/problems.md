@@ -119,7 +119,7 @@ bad measurement affects only its own weight.
 | `Cauchy` | Cost grows logarithmically. |
 | `Tukey` | Cost stops increasing at `delta`. |
 
-The [loss definitions](../slop/problem/loss.h) give the formulas and derivatives.
+The [loss definitions](../slop/problem/loss.h) give the formulas.
 
 ### Importing Ceres models
 
@@ -157,7 +157,14 @@ the state dimension.
 Choose the free coordinates before creating a trajectory or solver. The
 constructor still needs a valid point to seed `MakeTrajectory()`. Change
 `guess.state(0)` to try another starting guess. `SetInitialState` changes
-the reference for fixed coordinates. Stage bounds and constraints still apply.
+the reference for fixed coordinates.
+
+State bounds of the first stage apply only to free coordinates. A fixed
+coordinate ignores its bounds, even if the given value violates them.
+Constraints added with `AddConstraint` have no such exception. A hard
+constraint on a fixed coordinate makes the problem infeasible if the given
+value violates it.
+
 For an uncertain starting point, add a residual at stage zero as in
 [moving horizon estimation](methods.md#moving-horizon-estimation).
 
@@ -263,7 +270,7 @@ has its own copy of the cached data. For continuous dynamics use
 
 `Autodiff` supplies first and second derivatives for discrete transitions
 and continuous rates. The built-in integrators propagate both through
-each step.
+each step for Euclidean states, and first derivatives on manifolds.
 
 For dynamics and other nonlinear constraints, slop accumulates the
 multiplier-weighted Hessian $\sum_i \lambda_i \nabla^2 c_i$ in a dense

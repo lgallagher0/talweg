@@ -14,8 +14,11 @@ namespace {
 // on their own long before this.
 constexpr int kMaxUpdates = 20;
 
-// Reconstruct normal forces from the current Lagrangian, including after
-// backtracking and AL updates. A wrong-sign gradient must remain visible.
+// Fills state.lagrangian_gradient. With box controls, also finds the
+// multipliers of controls at their bounds from it, since shortened steps and
+// multiplier updates leave them out of date. Where the sign does not fit the
+// bound, the multiplier is zero and the gradient keeps the entry, so that the
+// residuals show it.
 void Gradient(SolverState& state) {
   auto& it = state.current.iterate;
   auto& g = state.lagrangian_gradient;
@@ -125,7 +128,7 @@ bool EvaluateTrial(SolverState& state, const Step& step, double primal,
 bool EvaluateTrialDerivatives(SolverState& state) {
   state.hessian_model->BeforeMove(state);
   if (state.evaluator->EvaluateDerivatives(state.trial.iterate.x)) return true;
-  // These were defined before, so they are again.
+  // Restores the derivatives of the current point, which were defined before.
   (void)state.evaluator->EvaluateDerivatives(state.current.iterate.x);
   return false;
 }
@@ -188,8 +191,8 @@ LoopStatus RunLoop(SolverState& state,
     state.step_length = 0.0;
     bool relaxed = false;
     AdvanceStatus advance = AdvanceStatus::kFailed;
-    // Started on a suspicion, the relaxation may also find nothing. Then the
-    // method goes on.
+    // If the violation has stalled, the relaxation runs first. If it fails, the
+    // method goes on with an ordinary step.
     RelaxationStatus relaxation = RelaxationStatus::kFailed;
     if (std::exchange(state.start_relaxation, false)) {
       relaxation = state.relaxation->Run(state);
@@ -239,7 +242,8 @@ LoopStatus RunLoop(SolverState& state,
     next.measures = state.formulation->Measure(next.iterate, next.values);
     state.evaluator->StepAccepted(next.iterate.x);
     std::swap(state.current, state.trial);
-    // A relaxation goes far away, so there is nothing to learn from the move.
+    // A relaxation can move far, which tells nothing about the local curvature
+    // or a good step length.
     if (relaxed) {
       state.hessian_model->Reset();
       state.mechanism->Reset();

@@ -224,8 +224,8 @@ TEST(InfeasibilityTest, RejectsPointThatCanImprove) {
 }
 
 // (x^3 - x) / 1e4 = 0 has the solutions -1, 0 and 1. Multiplying a row by a
-// small number must not make a point on the way there look stationary. LEWISPOL
-// has such rows, and a solver's false claim once passed because of them.
+// small number, as in CUTEst's LEWISPOL, must not make a point on the way there
+// look stationary.
 TEST(InfeasibilityTest, SmallRowsDoNotLookStationary) {
   const double x = 0.25;
   KktPoint p = Infeasible(x);

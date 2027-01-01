@@ -63,8 +63,8 @@ struct Arenas {
 
 // The results of eliminations of rows, in the order they were made. They do not
 // depend on the Hessian. If only that has changed, a factorization finds the
-// same ones here, up to where the last one stopped. Saves 3 to 5% of a solve of
-// robots, `insurance` and `bioreactor`, and 18% of an SQP step of Go2.
+// same ones here, up to where the last one stopped. Worthwhile when a Hessian
+// is shifted several times, and for the QPs of SQP on robots.
 class RowTape {
  public:
   void Reserve(Index numbers, Index indices);
@@ -74,13 +74,13 @@ class RowTape {
   }
   static Index MaxIndices(Index num_pivots) { return num_pivots + 1; }
 
-  // Back to the first one, which is a new one unless `keep`.
+  // Back to the first one. Forgets all of them unless `keep`.
   void Rewind(bool keep);
   // Whether the next one is known.
   bool knows_next() const { return next_index_ < num_indices_; }
 
-  // See RankRevealingEliminate. Play() sets the same things and returns the
-  // rank. Of the rows it leaves alone what no caller reads.
+  // Play() sets what RankRevealingEliminate would, and returns the rank. It
+  // does not set the parts of `rows` that no caller reads.
   Index Play(SizedRows rows, Index num_pivots, MatrixMap transform, int* swaps);
   void Record(const SizedRows& rows, Index num_pivots, Index rank,
               const MatrixMap& transform, const int* swaps);

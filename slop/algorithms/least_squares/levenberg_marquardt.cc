@@ -14,8 +14,9 @@ namespace {
 
 // Changes of the objective below this share of it may be roundoff.
 constexpr double kRoundoff = 1e-12;
-// So many steps in a row on the model's word alone. If the solver has not
-// converged by then, it is as close as roundoff allows.
+// The most steps in a row that are accepted although roundoff hides whether the
+// objective fell. If the solver has not converged by then, it is as close as
+// roundoff allows.
 constexpr int kMaxTrusted = 10;
 // Once steps are this small and change the objective by roundoff only, a
 // gradient at most this many times what the rounding of the variables alone
@@ -33,8 +34,9 @@ constexpr double kMaxDecrease = 1e-4;
 // An accepted step below this gain ratio is corrected too. Otherwise the
 // damping settles where every step is just good enough, and tiny.
 constexpr double kPoorRatio = 0.75;
-// So much must the correction add to the ratio. Without this, corrections that
-// hardly matter kept some problems from converging.
+// A correction replaces an accepted step only if it adds this much to the gain
+// ratio. Without this, corrections that hardly matter keep some problems from
+// converging.
 constexpr double kMinGain = 0.1;
 
 class LevenbergMarquardtMechanism final : public StepMechanism {
@@ -106,9 +108,9 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
         is_small_ = trial.roundoff && !has_rows && moved <= kSmallStep;
         // Nielsen's rule: down to a third after a good step, up to twice
         // after a poor one. Roundoff says nothing about the model. If damping
-        // kept falling, noise would move a scene ever further along the
-        // directions that its measurements leave free. With multipliers still
-        // to be found, though, the last digits do need less of it.
+        // kept falling, noise would move the variables ever further along
+        // directions that the residuals leave free. With constraints it may
+        // fall, since their multipliers need it for the last digits.
         if (!trial.roundoff || has_rows) {
           const double miss = 2.0 * std::min(trial.ratio, 1.0) - 1.0;
           damping_ = std::clamp(
@@ -151,8 +153,8 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
   // predicted one is 2 - c, where c is the true curvature over that of the
   // model. The minimum is then 1 / c steps away. With robust losses c can be
   // small: the model leaves out that outliers have no curvature along their
-  // residuals, or a negative one. Without this, a street with outliers went a
-  // tenth of the way in every step, for 100 steps.
+  // residuals, or a negative one. Without this, bundle adjustment with outliers
+  // can go only a tenth of the way in every step.
   // Far from a solution, the least cost along a step is not worth following.
   double Stretch(SolverState& state, const Trial& trial) {
     const double limit =
@@ -181,7 +183,7 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
                                      state.step.model, alpha);
     trial.roundoff = trusted_ < kMaxTrusted && IsRoundoff(current, verdict);
     if (trial.roundoff) {
-      // The model is worth more than the difference.
+      // The model is more accurate than the measured difference.
       verdict.accepted = true;
       verdict.reason = RejectReason::kNone;
       trial.ratio = 1.0;
@@ -261,7 +263,7 @@ class LevenbergMarquardtMechanism final : public StepMechanism {
         noise = std::max(noise, std::abs(other[j] - gradient_[j]));
       }
     }
-    // These were defined before.
+    // Restores the derivatives of the current point, which were defined before.
     (void)state.evaluator->EvaluateDerivatives(x);
     return noise;
   }

@@ -111,10 +111,10 @@ class Interval {
   using SharedAt =
       absl::FunctionRef<const SharedValues&(Index e, const StagePoint& point)>;
 
-  // Finds the points and rates, and their derivatives if asked for, for which
-  // the pass must have room, and with an implicit method always. If
-  // `points_are_known`, a run without derivatives has filled this pass before.
-  // Points are NaN from the first step on that cannot be solved.
+  // Finds the points and rates, and their derivatives if `differentiate`. The
+  // pass needs room for derivatives in that case, and always with an implicit
+  // method. If `points_are_known`, a run without derivatives has filled this
+  // pass before. If a step cannot be solved, all points from there on are NaN.
   void Run(const StagePoint& at, SharedAt shared, bool points_are_known,
            bool differentiate, const Pass& pass) const;
 
@@ -122,11 +122,12 @@ class Interval {
   //
   //   weights' (state at the end) + sum of functions of single points,
   //
-  // without the second derivatives of those functions themselves. The points
-  // are starts of steps, and with an implicit method any. For each e > 0,
-  // `add_gradient` adds the gradient of the one there with respect to that
-  // state. Needs a pass with derivatives, except for a single evaluation over a
-  // fixed length, where the points are enough.
+  // without the second derivatives of those functions themselves. The functions
+  // may depend on the starts of steps and, with an implicit method, on any
+  // point. For each e > 0, `add_gradient` adds the gradient of the functions at
+  // point e with respect to the state there. Needs a pass with derivatives,
+  // except for a single evaluation over a fixed length, where the points are
+  // enough.
   void AddHessian(
       const StagePoint& at, SharedAt shared, const Pass& pass,
       const ConstVectorRef& weights,

@@ -72,8 +72,9 @@ recover the state Jacobian. Start a new chart at the next step.
    [KKT system](../slop/linalg/kkt.h) or a
    [quadratic or linear program](../slop/qp/qp_backend.h).
 4. `StepApplier` constructs the trial point. For DDP it runs the nonlinear
-   dynamics forward with feedback. The augmented Lagrangian of `Ddp` holds
-   later states with equal bounds, so only the first state is fixed.
+   dynamics forward with feedback. A rollout can only hold the first state
+   exactly, so `Ddp` treats equal bounds on later states as constraints of
+   the augmented Lagrangian.
    `StepAcceptance` evaluates progress in cost and feasibility.
 5. `StepMechanism` controls retries, such as shortening the step or shrinking
    a trust region. If the main step cannot make progress, a configured
@@ -93,6 +94,9 @@ pass leaves the first state and shared parameters for a final small system.
 Freeing the first state removes initial equations from that system and
 leaves the stage recursion intact. A forward pass recovers the trajectory.
 For fixed stage dimensions, the work grows linearly with the number of stages.
+If exact rows need controls so large that roundoff makes the inertia look wrong,
+the solver factors again with a small regularization on those rows. Iterative
+refinement removes its effect.
 
 A Riccati solve can also return feedback gains. Each matrix has one row per
 control and one column per state step coordinate. Inspect `result.gains`
@@ -109,19 +113,21 @@ including failed attempts. The stage subproblems do not pass through the
 generic QP backend or the linear subproblem observer.
 
 The control step lies between the actuator limits minus the current control.
-For one input use scalar projection, for two check the interior and edges,
-and for larger blocks use projected Newton with a reduced Cholesky factor,
+One input uses scalar projection, two check the interior and edges,
+and larger blocks use projected Newton with a reduced Cholesky factor,
 as in [Tassa et al.](https://roboti.us/lab/papers/TassaICRA14.pdf).
 Active controls have zero gain but their displacement enters the value
-gradient. Clamp the linear prediction and correct it for nonlinear feedback
-during rollout. If a change of activity makes the direction uphill at a
-dynamically feasible point, retry with more regularization. This local policy
-does not in general solve a whole horizon box QP in one sweep.
+gradient. The sweep clamps the linear prediction, and the rollout corrects it
+for nonlinear feedback. If a change of activity makes the direction uphill at a
+dynamically feasible point, the solver retries with more regularization. This
+local policy does not in general solve a whole horizon box QP in one sweep.
 
-The AL handler excludes these bounds. Recover the signed bound multipliers
-from the Lagrangian gradient at each accepted point and after AL updates.
-An inward descent direction must still contribute to the dual residual.
-As in ordinary DDP, export recomputes gains with active bounds pinned.
+The augmented Lagrangian excludes these bounds. The solver recovers their
+multipliers from the Lagrangian gradient at each accepted point and after
+multiplier updates. Where the gradient would move a control off its bound into
+the box, the multiplier is zero and the gradient counts in the dual residual.
+As in ordinary DDP, the gains in the result are recomputed with the controls at
+active bounds held fixed.
 
 ## Extending the solver
 

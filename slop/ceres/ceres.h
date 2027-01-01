@@ -75,12 +75,11 @@ class CeresImport {
   // repeated runs agree to the last bit. In a bundle adjustment, points come
   // before cameras, sorted by the cameras that see them, and residual blocks
   // follow the points, which saves cache misses. Parameter blocks without
-  // residuals come last, by size and then by value. If two of these are equal,
-  // their order is that of their addresses, since Ceres does not tell any
-  // other.
+  // residuals come last, by size and then by value, and equal ones by address.
   //
   // The builder must have no variables yet; add more blocks afterwards. Fails
-  // on bounds for a block whose manifold is not flat, which Ceres clamps.
+  // on a bound on an entry that no single step coordinate moves, such as one of
+  // a quaternion. Ceres clamps such entries.
   static absl::StatusOr<CeresImport> Add(const ceres::Problem& problem,
                                          NlpBuilder* builder);
 
@@ -89,7 +88,9 @@ class CeresImport {
   // Coordinates that came from Ceres. Variables added later follow them.
   Index num_points() const { return num_points_; }
 
-  // Reads the parameter blocks into a point, and writes them back.
+  // Load reads the parameter blocks into a point. Store writes a point back,
+  // except to constant blocks. Variables added later are left out of Load's
+  // point and ignored by Store.
   Eigen::VectorXd Load() const;
   void Store(const ConstVectorRef& x) const;
 

@@ -60,9 +60,9 @@ class ConstraintHandler {
  public:
   virtual ~ConstraintHandler() = default;
 
-  // The scaling changed, and with it `weight`, `fixed_penalty` and
-  // `multiplier_limit`, which are finite and not zero as before. The rest is
-  // the same. A solve follows.
+  // Called between solves when the scaling changed, and with it the values of
+  // `weight`, `fixed_penalty` and `multiplier_limit`. Zeros and infinities
+  // stay, as does the rest of each treatment.
   virtual void SetWeights(const std::vector<RowTreatment>& /*treatments*/) {}
 
   // A solve starts with these calls, before and after the first evaluation.

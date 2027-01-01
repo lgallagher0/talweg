@@ -2,10 +2,10 @@
 
 namespace slop::presets {
 
-// Constraints and dynamics bend, and multipliers make that count: of 65 control
-// problems, Gauss-Newton solved 41 and exact Hessians 59. Projection matters
-// only for costs without residuals, where InteriorPoint is usually as fast or
-// faster.
+// Exact Hessians include the curvature of constraints and dynamics, weighted by
+// the multipliers. Without it, as in Gauss-Newton, fewer control problems are
+// solved. Projection matters only for costs without residuals, where
+// InteriorPoint is usually as fast or faster.
 SolverConfig Ddp() {
   SolverConfig config;
   config.curvature = ExactHessian{.fall_back = HessianFallback::kProjection};

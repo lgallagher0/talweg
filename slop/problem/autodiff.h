@@ -127,7 +127,7 @@ class StageFunction final : public StageTerm {
   void Evaluate(const StagePoint& at, const SharedValues&, VectorRef values,
                 MatrixRef* jacobian) const override {
     if (jacobian == nullptr) {
-      values.setZero();  // As with derivatives.
+      values.setZero();  // Jacobian() also starts outputs at zero.
       Input<double> x(at.x.data(), at.x.size());
       Input<double> u(at.u.data(), at.u.size());
       Input<double> p(at.parameters.data(), at.parameters.size());
@@ -213,7 +213,7 @@ class BlockFunction final : public BlockTerm {
     Scratch<double> z(NumInputs(blocks));
     const Output<double> joined = Join(blocks, z);
     if (jacobian == nullptr) {
-      values.setZero();  // As with derivatives.
+      values.setZero();  // Jacobian() also starts outputs at zero.
       MakeCall(blocks)(static_cast<const double*>(joined.data()),
                        values.data());
     } else {

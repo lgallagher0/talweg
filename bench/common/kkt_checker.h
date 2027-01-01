@@ -24,8 +24,8 @@ struct KktPoint {
   std::vector<double> lambda, z;
 };
 
-// Residuals as defined under "When a solve ends" in docs/methods.md. All
-// are infinite if any input is not finite, or a bound is NaN.
+// Residuals as defined under "When a solve ends" in docs/methods.md. If any
+// input is not finite, or a bound is NaN, all but `scale` are infinite.
 struct KktResiduals {
   // Largest violation of any constraint or bound.
   double violation = 0.0;

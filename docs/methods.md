@@ -169,7 +169,7 @@ and terminal targets still use the augmented Lagrangian and can be violated
 at an early exit. Check the status and residuals before using a plan.
 Project commands again if applying the returned gains to a different state.
 
-This prototype requires a fully specified initial state, Euclidean states,
+Box controls require a fully specified initial state, Euclidean states,
 no shared decision parameters and no equal bounds on the first state. Set a
 terminal target with equal state bounds or an AL equality row. Keep the preset's
 line search without corrections, exact dynamics and no restoration. The [lane
@@ -202,7 +202,7 @@ config.subproblem = slop::QpSolver{.backend = slop::QpBackendType::kInterior};
 If `FilterSqp` struggles with contact constraints written as bounds on
 products, try PIQP for its subproblems. For models without stages, `kInterior`
 selects slop's own interior-point method. It is more reliable than PIQP at
-tight tolerances and slower so far.
+tight tolerances, but slower.
 
 ```cpp
 auto config = slop::presets::FilterSqp();
@@ -216,7 +216,7 @@ penalty can lead to a different local solution. If `ProximalAl` reaches its
 iteration limit on a swing-up, start from a guess at rest or raise
 `max_iterations`.
 
-Call [`CheckConfig`](../slop/solver/check_config.h) in C++ to list incompatible
+Call [`CheckConfig`](../slop/solver/check_config.h) to list incompatible
 settings for a validated problem. `Solver::Create` checks both the model and
 the settings. `result.config` records the choices slop actually used. Save
 `ToText(result.config)` to reproduce them with `ConfigFromText`.
@@ -228,9 +228,9 @@ names. C++ adds a `k` prefix, as in `slop::SolveStatus::kConverged`.
 
 | Status | Interpretation |
 | --- | --- |
-| `Converged` | All first-order tests pass at the requested tolerances. A nonconvex model may have other solutions. |
+| `Converged` | All first-order tests pass at the requested tolerances. Without constraint rows, `LevenbergMarquardt` also reports it when the gradient is as small as the rounding of the variables allows, even above `tolerances.dual`. A nonconvex model may have other solutions. |
 | `Acceptable` | The point meets looser tolerances. Check the errors against your application. |
-| `LocallyInfeasible` | The solver found no local improvement in feasibility, or found contradictory bounds. Check bounds and try another starting point. |
+| `LocallyInfeasible` | The solver found no local improvement in feasibility, or found contradictory bounds, which `result.message` names. Check bounds and try another starting point. |
 | `Unbounded` | The cost appears to decrease without limit at feasible points. Check the objective sign and missing limits. |
 | `MaxIterations` or `TimeLimit` | The solve reached its budget. Inspect the last point before reusing it. |
 | `Stopped` | An observer requested termination. |
@@ -329,6 +329,7 @@ current estimate against a Kalman filter that processes every reading once.
 
 Attach `ProgressPrinter` for an iteration log. For custom reporting, implement
 an [observer](../slop/solver/observer.h) and subscribe to iterations, trial
-steps or subproblems. Iteration zero is the starting point. Copy any values
-you need after the callback returns. The [observer example](../examples/observer.cc)
-shows how to collect data and request an early stop.
+steps or subproblems. Only C++ observers receive subproblems. Iteration zero
+is the starting point. Copy any values you need after the callback returns.
+The [observer example](../examples/observer.cc) shows how to collect data and
+request an early stop.

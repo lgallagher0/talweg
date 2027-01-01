@@ -19,11 +19,12 @@ namespace slop {
 // alpha -> 0 this is the linear step, so the merit function's slope and
 // StepModel hold for it too. Without gaps it is the rollout of iLQR and DDP,
 // and with them that of FDDP (Mastalli et al., 2020). With box_controls,
-// project the feedback command before evaluating each stage.
+// u_k(new) is clamped to the control bounds before the dynamics use it.
 //
-// Multipliers take the linear step. Equal bounds on a later state are penalized
-// along with the other constraints. Where those are exact, such a state stays
-// where it is, and what the rollout misses becomes a gap.
+// Multipliers take the linear step. A later state with equal bounds is a
+// penalized constraint if equalities and inequalities both use an augmented
+// Lagrangian. Otherwise it stays where it is, and the difference from the
+// simulated state is a gap.
 std::unique_ptr<StepApplier> MakeRollout(const NonlinearRollout& options);
 
 }  // namespace slop

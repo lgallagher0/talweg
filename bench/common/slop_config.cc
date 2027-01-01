@@ -54,7 +54,7 @@ absl::StatusOr<SolverConfig> MakeSlopConfig(const SolverArgs& args) {
     return absl::InvalidArgumentError("unknown preset " + preset);
   }
   SolverConfig config = found->second();
-  // The harness limits time. IPOPT's own limit is 3000 too.
+  // The harness limits time instead. 3000 is also IPOPT's default.
   config.max_iterations = 3000;
   config.max_seconds = args.time_limit;
   std::string text = ToText(config);

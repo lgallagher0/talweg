@@ -1,5 +1,5 @@
-// Every algorithm choice. Plain data: see check_config.h for which combinations
-// work, and presets.h for the recommended ones.
+// Every algorithm choice. See check_config.h for which combinations work, and
+// presets.h for the recommended ones.
 
 #pragma once
 
@@ -15,8 +15,9 @@ namespace slop {
 
 // ---- Curvature: how is the Hessian formed? ----
 //
-// The Hessian of a plain objective or cost is used whenever the problem
-// supplies it, except with quasi-Newton and zero curvature.
+// The Hessian of an objective or cost that is not a sum of squares is used
+// whenever the problem supplies it, except with quasi-Newton and zero
+// curvature.
 
 // Leaves out the second derivatives of residuals, constraints and dynamics.
 struct GaussNewton {
@@ -24,14 +25,15 @@ struct GaussNewton {
 };
 
 enum class HessianFallback {
-  kShift,  // Nothing else.
-  // As GaussNewton, if the objective has residuals or restoration dropped it.
-  // An augmented Lagrangian that starts with multipliers shifts instead: they
-  // are close to right, and GaussNewton would leave out the curvature that they
-  // weight. Its long steps can then lead to a worse solution.
+  kShift,  // Only the Shift.
+  // Uses GaussNewton for the step, if the objective has residuals or
+  // restoration dropped it. An augmented Lagrangian that starts with
+  // multipliers shifts instead: they are close to right, and GaussNewton would
+  // leave out the curvature that they weight. Its long steps can then lead to a
+  // worse solution.
   kGaussNewton,
-  // The same. Without residuals, removes the negative curvature of every stage
-  // of an OCP layout, once the smallest shift was not enough.
+  // As kGaussNewton. Without residuals, removes the negative curvature of every
+  // stage of an OCP layout, once the smallest shift was not enough.
   kProjection,
 };
 
@@ -111,9 +113,9 @@ using Mechanism = std::variant<LineSearch, TrustRegion, LevenbergMarquardt>;
 
 struct MeritFunction {
   double armijo = 1e-4;
-  // Steps may not exceed this times max(1, the violation at the start). The
-  // merit function alone cannot see to that where the objective falls faster
-  // than the violation grows.
+  // The violation may not exceed this times max(1, the violation at the start).
+  // The merit function alone does not ensure that where the objective falls
+  // faster than the violation grows.
   double max_infeasibility = 1e4;
   bool operator==(const MeritFunction&) const = default;
 };
@@ -215,9 +217,9 @@ enum class QpBackendType {
   kAuto,  // By layout and size.
   kPiqp,
   kDaqp,
-  // Our own. The default with stages, where it uses Riccati. Without them it is
-  // slower than PIQP so far, but solved more of our recorded QPs at a tight
-  // tolerance.
+  // The interior point method in slop/qp. The default with stages, where it
+  // uses Riccati. Without them it is slower than PIQP, but more reliable at a
+  // tight tolerance.
   kInterior,
 };
 struct QpSolver {
@@ -237,7 +239,8 @@ struct LpSolver {
 using Subproblem =
     std::variant<Auto, Riccati, Ldl, Cholesky, QpSolver, LpSolver>;
 
-// Whether it takes inequalities as they are. The others solve linear systems.
+// Whether the subproblem contains the inequalities. The others are linear
+// systems.
 inline bool IsQpOrLp(const Subproblem& subproblem) {
   return std::holds_alternative<QpSolver>(subproblem) ||
          std::holds_alternative<LpSolver>(subproblem);
@@ -263,8 +266,8 @@ struct AugmentedLagrangian {
 };
 
 // For inequalities only. Defaults follow Waechter and Biegler (2006), except
-// that mu falls faster. Compared with 0.2, that saves a few iterations on most
-// of the tuning problems, and loses none.
+// that mu falls faster, which saves a few iterations on most problems. They use
+// linear_decrease = 0.2.
 struct Barrier {
   double mu0 = 0.1;
   double linear_decrease = 0.1;        // mu <- min(this * mu,
@@ -278,7 +281,8 @@ struct Barrier {
 
 using Handling = std::variant<Exact, AugmentedLagrangian, Barrier>;
 
-// Then the objective pays for violations, and steps may leave the feasible set.
+// Whether violations are penalized in the objective, so that steps may leave
+// the feasible set.
 inline bool IsAugmentedLagrangian(const Handling& handling) {
   return std::holds_alternative<AugmentedLagrangian>(handling);
 }
@@ -336,8 +340,8 @@ struct Tolerances {
   double dual = 1e-6;
   double complementarity = 1e-6;
   // Caps on the last two without the division by s. A looser tolerance wins.
-  // IPOPT uses 1.0 for dual_cap, which let answers pass that were 0.35% too
-  // high.
+  // With 1.0 for dual_cap, as in IPOPT, large multipliers can hide that the
+  // objective is still 0.35% too high.
   double dual_cap = 1e-3;
   double complementarity_cap = 1e-4;
   // If progress stalls, kAcceptable needs all of the above times this.
@@ -372,9 +376,10 @@ struct SolverConfig {
   bool operator==(const SolverConfig&) const = default;
 };
 
-// A rollout cannot keep a later state where it is, only leave a gap before it.
-// With exact dynamics the whole gap then has to close in every step. So where
-// constraints are penalized, a state with equal bounds is one of them.
+// Whether equal bounds on a later state are penalized like other constraints,
+// instead of holding in every step. A rollout computes each state from the
+// dynamics, so holding one fixed would leave a gap before it, which exact
+// dynamics require every step to close in full.
 inline bool PenalizesFixedStates(const SolverConfig& config) {
   return std::holds_alternative<NonlinearRollout>(config.step) &&
          IsAugmentedLagrangian(config.equalities) &&

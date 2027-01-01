@@ -61,8 +61,8 @@ class KktStepSolver final : public StepSolver {
     has_exact_rows_ = std::find(system_.kinds.begin(), system_.kinds.end(),
                                 RowKind::kExact) != system_.kinds.end();
     // Rows that depended on each other at the last two points probably still
-    // do, and refinement makes up for guessing wrong. Saves a third of the
-    // factorizations of BIGBANK, SMBANK, GRIDNETI and DALLASM.
+    // do, and refinement makes up for guessing wrong. Saves factorizations on
+    // problems with dependent constraints, such as BIGBANK from CUTEst.
     if (needed_dual_ >= 2) system_.dual_regularization = kDualRegularization;
     factored_ = false;
     return StepStatus::kOk;
@@ -271,7 +271,9 @@ class KktStepSolver final : public StepSolver {
   Eigen::VectorXd corrected_solution_;
   KktProducts corrected_products_;
   bool has_exact_rows_ = false;
-  bool factored_ = false;  // With damping_, and solution_ is the step.
+  // Whether system_ is factored for damping_ and min_shift_, and solution_ is
+  // its solution.
+  bool factored_ = false;
   double damping_ = 0.0;
   double shift_ = 0.0;
   double min_shift_ = 0.0;   // Of the last request.

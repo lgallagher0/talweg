@@ -1,5 +1,6 @@
-// The dense BLAS and LAPACK routines slop uses. This is the only place that
-// knows whose they are: Accelerate on macOS, any LAPACK 3.7 or later elsewhere.
+// The dense BLAS and LAPACK routines slop uses. Only lapack.cc knows which
+// library supplies them: Accelerate on macOS, any LAPACK 3.7 or later
+// elsewhere.
 //
 // Matrices are column major, and symmetric or triangular ones are in the lower
 // triangle. Integers have 32 bits. Everything runs on the calling thread.
@@ -32,7 +33,7 @@ int CholeskySolve(Index n, Index columns, const double* a, Index lda, double* b,
 void SolveLowerTransposed(bool unit_diagonal, Index n, const double* l,
                           Index ldl, double* x);
 
-// c += a b', where a is m x k and b is n x k. Everything is written.
+// c += a b', where a is m x k and b is n x k. Writes all of c.
 void MatrixProductUpdate(Index m, Index n, Index k, const double* a, Index lda,
                          const double* b, Index ldb, double* c, Index ldc);
 

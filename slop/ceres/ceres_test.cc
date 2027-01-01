@@ -505,8 +505,8 @@ TEST(CeresImportTest, ThreadsDoNotChangeResults) {
   }
 }
 
-// Ceres lists parameter blocks by address. Taking over that order made the
-// path of a solve change from run to run.
+// Ceres lists parameter blocks by address, which differs from run to run. The
+// path of a solve must not depend on it.
 TEST(CeresImportTest, RepeatedSolvesAgreeToTheLastBit) {
   std::string all;
   for (const bool exact : {false, true}) {

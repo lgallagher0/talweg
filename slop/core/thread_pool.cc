@@ -13,8 +13,8 @@ using Clock = std::chrono::steady_clock;
 constexpr double kSecondsPerThread = 40e-6;
 // Chunks per thread. More of them balance better, and cost more.
 constexpr Index kChunks = 4;
-// That of a main thread. New threads get only 512 KB on macOS, and user code
-// that works on one thread must not overflow on several.
+// The stack size of a main thread. New threads get only 512 KB on macOS, and
+// user code that works on one thread must not overflow on several.
 constexpr size_t kStackSize = size_t{8} << 20;
 
 thread_local bool in_loop = false;
@@ -93,7 +93,7 @@ void ThreadPool::Run(Index count, LoopWork* work, const void* body, Call call) {
   std::exception_ptr error;
   {
     std::unique_lock<std::mutex> lock(mutex_);
-    openings_ = 0;  // Whoever has not woken up yet is not needed.
+    openings_ = 0;  // Workers still asleep are not needed.
     done_.wait(lock, [this] { return active_ == 0; });
     error = std::exchange(loop_.error, nullptr);
     work->Add(loop_.seconds);

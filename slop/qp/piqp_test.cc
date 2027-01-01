@@ -75,9 +75,10 @@ TEST(PiqpTest, RefinesInaccurateSteps) {
   }
 }
 
-// Rows that are all soft always have a solution. PIQP called 5 of these
-// infeasible, misled by the multipliers of the fixed variable. It may end at
-// its iteration limit, as long as SQP can use the result.
+// If every row is soft, there always is a solution. With its default test, PIQP
+// calls some of these infeasible, misled by the multipliers of the fixed
+// variable. It may end at its iteration limit, as long as SQP can use the
+// result.
 TEST(PiqpTest, SoftRowsAreNeverInfeasible) {
   constexpr Index kSize = 6;
   std::mt19937 random = SeededRandom(5);

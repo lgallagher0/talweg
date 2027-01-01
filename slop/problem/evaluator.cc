@@ -76,7 +76,8 @@ bool SamePenalty(const std::optional<Penalty>& a,
 bool HaveSameStructure(const ProblemInfo& a, const ProblemInfo& b) {
   const auto* la = std::get_if<OcpLayout>(&a.layout);
   const auto* lb = std::get_if<OcpLayout>(&b.layout);
-  if (la == nullptr || lb == nullptr) return false;  // Not needed so far.
+  // Only control problems are ever compared.
+  if (la == nullptr || lb == nullptr) return false;
   const auto same_size = [](const StageSize& s, const StageSize& t) {
     return s.num_states == t.num_states && s.num_controls == t.num_controls &&
            s.num_constraints == t.num_constraints &&
@@ -224,7 +225,7 @@ absl::Status Evaluator::SetUpVariables(const NlpStructure& structure) {
   info_.fixed.assign(info_.num_steps, 0);
   info_.initial.assign(info_.num_steps, 0);
   // An Nlp does not say which coordinates its initial rows hold, unless there
-  // is one for each. OcpEvaluator knows.
+  // is one for each. OcpEvaluator marks them itself.
   if (info_.ocp != nullptr &&
       info_.ocp->num_initial_rows == info_.ocp->stages[0].nx) {
     std::fill_n(info_.initial.begin(), info_.ocp->num_initial_rows, 1);

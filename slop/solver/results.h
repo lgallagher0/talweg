@@ -13,9 +13,12 @@
 namespace slop {
 
 enum class SolveStatus {
-  kConverged,          // All tests and caps pass.
+  // All tests and caps pass. Without constraint rows, LevenbergMarquardt also
+  // reports it once only roundoff is left of the gradient.
+  kConverged,
   kAcceptable,         // Stalled or ended early, but looser tolerances pass.
-  kLocallyInfeasible,  // No small step reduces the violation.
+  kLocallyInfeasible,  // No small step reduces the violation, or a lower bound
+                       // is above its upper bound.
   kUnbounded,          // f falls without limit at feasible points.
   kMaxIterations,
   kTimeLimit,
@@ -55,8 +58,9 @@ struct SolveStats {
 
 struct SolveResult {
   SolveStatus status = SolveStatus::kNumericalFailure;
-  // Why it is kNumericalFailure, such as "stage 4, dynamics, row 1 is nan at
-  // the guess", or which bounds contradict each other. Empty otherwise.
+  // For kNumericalFailure the reason, such as "stage 4, dynamics, row 1 is nan
+  // at the guess". For kLocallyInfeasible the bounds that contradict each
+  // other, if that is why. Empty otherwise.
   std::string message;
   Trajectory solution;  // Variables and all multipliers.
   // One per stage, nu x nx, by step coordinate. Only from Riccati, and

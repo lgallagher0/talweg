@@ -10,8 +10,9 @@
 
 namespace slop {
 
-// One matrix with a dense layout, one block per stage with an OCP layout. Null
-// with a sparse layout, which has no room for the entries.
+// One matrix with a dense layout, one block per stage with an OCP layout. Not
+// for a sparse layout, which has no room for the entries. CheckConfig refuses
+// that combination.
 std::unique_ptr<HessianModel> MakeQuasiNewton(const QuasiNewton& options,
                                               const Evaluator& evaluator);
 

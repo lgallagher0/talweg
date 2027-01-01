@@ -119,8 +119,8 @@ class MumpsLdl final : public KktSolver {
                std::end(kTooLittleMemory) &&
            Control(14) < 10000) {
       // The work grows with the size of the fronts to the power of 3, and the
-      // memory with that of 2. On `opf_case78484_epigrids` the attempts take 2,
-      // 7 and 75 s, and the next three more than an hour and a half together.
+      // memory with that of 2. On the power grid `opf_case78484_epigrids`, the
+      // last attempts would take far longer than all others together.
       const Clock::time_point now = Clock::now();
       if (system.deadline != Clock::time_point::max() &&
           std::pow(3.0, 1.5) * (now - began) >= system.deadline - now) {
@@ -180,8 +180,9 @@ class MumpsLdl final : public KktSolver {
 
  private:
   // Relative pivot threshold. A pivot below it is delayed to a later front,
-  // which costs fill and time: with 0.01, 4 times as much on ROCKET. With 1e-6,
-  // even the inertia can be wrong, which nothing would tell.
+  // which costs fill and time: with 0.01, several times as much on the test
+  // problem ROCKET. With 1e-6, even the inertia can be wrong, which nothing
+  // would tell.
   static constexpr double kPivotThreshold = 1e-4;
 
   // Threshold pivoting lets entries grow, so pivots that should be tiny or zero

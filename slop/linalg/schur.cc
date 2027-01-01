@@ -275,8 +275,9 @@ class Schur final : public KktSolver {
   void SolveOne(VectorRef rhs);
   // Factoring everything helps if a block has more stiff rows than variables,
   // or if a stiff row hides a tiny eigenvalue. But a scene that its rows leave
-  // free to move is nearly singular for any solver. On a street, finding that
-  // out again for every step took 5 times as long as all the rest.
+  // free to move is nearly singular for any solver, and finding that out again
+  // for every step would take longer than everything else. So in that case it
+  // is only tried a few times.
   bool MayFallbackHelp() const {
     constexpr int kMaxUseless = 2;
     return useless_ < kMaxUseless ||

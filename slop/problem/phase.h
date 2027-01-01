@@ -94,11 +94,13 @@ class Phase {
   // when there are more points.
   void AddConstraint(std::string name, Term constraint, Bounds bounds,
                      std::optional<Penalty> soft = std::nullopt);
+  // Also hold at every point. On the first stage of the problem, fixed entries
+  // of the initial state ignore their bounds.
   void SetStateBounds(Bounds bounds);
   void SetControlBounds(Bounds bounds);
 
-  // As for StageBuilder. Computed exactly once for each state at which anything
-  // is evaluated. All terms there read it, the rate included.
+  // As for StageBuilder, with a separate value for each point of an interval.
+  // All terms at a point read the same value, the rate included.
   template <typename T>
   Shared<T> Share(T value) {
     shared_.slots.push_back(

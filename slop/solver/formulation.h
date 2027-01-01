@@ -67,9 +67,9 @@ class Formulation {
 
   // Turns dx and step->lambda into a full step. Every kind of step passes
   // through here, from a KKT solve or a QP solve. Fills everything in `step`
-  // except for shift, at_radius and gains. z_lower and z_upper are zero unless
-  // a handler sets them, so a QP step fills them in afterwards. `products`, if
-  // given, are those of dx with the same matrices.
+  // except for shift, at_radius, box_gains and kkt_solver. z_lower and z_upper
+  // are zero unless a handler sets them, so a QP step fills them in afterwards.
+  // `products`, if given, are those of dx with the same matrices.
   void CompleteStep(const Iterate& iterate, const Values& values,
                     const Derivatives& derivatives, const HessianView& hessian,
                     Step* step, const KktProducts* products = nullptr) const;

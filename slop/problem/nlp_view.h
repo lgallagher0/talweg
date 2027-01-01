@@ -7,8 +7,8 @@
 
 namespace slop {
 
-// Another problem with a different structure, such as other derivative sources.
-// Internal.
+// Forwards every call to another problem, but reports a structure of its own,
+// such as one with other derivative sources. Internal.
 class NlpView final : public Nlp {
  public:
   // `problem` is not owned.

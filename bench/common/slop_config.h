@@ -16,8 +16,9 @@ namespace bench {
 //   field.setting=v   Changes one line of the config's text form. Must come
 //                     after the choice it belongs to.
 //
-// Ignores `layout`, `trace`, `iterates`, `manifold` and `perturb`, which belong
-// to the programs.
+// Ignores the options that the programs read themselves: layout, trace,
+// iterates, manifold, perturb, perturb_size, warm, first, count, shift and
+// one_iteration.
 absl::StatusOr<slop::SolverConfig> MakeSlopConfig(const SolverArgs& args);
 
 // With the option perturb=<seed>, moves every entry of the start by up to

@@ -37,7 +37,7 @@ struct PlainStage {
 };
 
 struct PlainStageMethods {
-  // `work` has room for WorkSize().
+  // `work` has room for PlainStageWorkSize() numbers.
   PivotStatus (*factor)(const PlainStage& stage, double* work);
   // `rhs` holds this stage's [r_x, r_u, r_x of the next stage], and `rows` its
   // rows. Needs q_next, and writes q.

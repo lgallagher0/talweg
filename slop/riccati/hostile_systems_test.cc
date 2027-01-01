@@ -352,7 +352,8 @@ TEST(RiccatiReviewTest, UnitsDoNotMatter) {
   EXPECT_GT(outcomes.ok, 200);
   EXPECT_GT(outcomes.singular, 100);
 
-  // Twice, so that the seeds below draw the problems that they were found for.
+  // kRegularized twice: the seeds below draw the intended systems only from
+  // this list.
   options.row_kinds = {RowKind::kExact, RowKind::kRegularized,
                        RowKind::kRegularized, RowKind::kInactive};
   options.regularized_dynamics = 0.2;
@@ -364,7 +365,8 @@ TEST(RiccatiReviewTest, UnitsDoNotMatter) {
   EXPECT_GT(outcomes.ok, 200);
   EXPECT_GT(outcomes.wrong_inertia, 50);
 
-  // Regularizing exact rows once hid the wrong inertia of these, in some units.
+  // Regularizing the exact rows would hide the wrong inertia of these in some
+  // units.
   for (const int seed :
        {4200536, 4600292, 4700495, 5100228, 5400854, 5600078}) {
     EXPECT_EQ(CheckUnits(options, 1, false, seed).wrong_inertia, 1);

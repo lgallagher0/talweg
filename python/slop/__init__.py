@@ -8,6 +8,10 @@ Then:
     solver = slop.Solver.Create(problem, slop.presets.InteriorPoint())
     result = solver.Solve(guess)
     print(result.status, result.solution.x)
+
+Only C++ has classes of your own for an Nlp, a Stage, a Manifold or a loss,
+values shared between the terms of a stage (Share), DetectSparsity, observers of
+subproblems, and Solve into an earlier result.
 """
 
 from ._functions import Casadi as Casadi

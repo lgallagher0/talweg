@@ -7,11 +7,19 @@
 
 namespace slop {
 
-// Unlike a linear Riccati factorization the value Hessian depends on the
-// linear term through the active set. Process both in one reverse sweep.
+// The backward sweep of control-limited DDP (Tassa, Mansard and Todorov, 2014).
+// Each stage minimizes its quadratic model over the controls inside of their
+// bounds. Which bounds are active depends on the linear term, and the value
+// Hessian depends on that. So, unlike in a Riccati factorization, one sweep has
+// to compute both, and a new right-hand side needs a new sweep.
 class BoxSweep {
  public:
+  // `info` must outlive this.
   explicit BoxSweep(const ProblemInfo& info);
+  // Solves `system` for dx and the change of lambda, as KktSolver does, but
+  // keeps the controls of `point` + dx inside of their bounds. The gains of a
+  // control at a bound are zero. Returns false if the controls of a stage have
+  // no usable minimizer, as when their Hessian is not positive definite.
   bool Solve(const KktSystem& system, const Eigen::VectorXd& rhs,
              const Eigen::VectorXd& point, Eigen::VectorXd& solution);
   const FeedbackGains& gains() const { return gains_; }

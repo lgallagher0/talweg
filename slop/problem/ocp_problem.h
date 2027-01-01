@@ -24,9 +24,15 @@ class OcpProblem {
   void AddStages(const Stage& stage, Index count);
   void AddStage(std::unique_ptr<Stage> stage);
 
-  // Call before MakeTrajectory or Solver::Create. Listed step coordinates
-  // accumulate. With no arguments the entire start stays free across shifts.
-  // The constructor point still seeds MakeTrajectory. Stage bounds apply.
+  // Lets the solver choose these step coordinates of the first state. Calls add
+  // up. Without arguments it chooses all of them, including new ones if a shift
+  // of the horizon changes the size of the first state. MakeTrajectory still
+  // starts from the constructor's point. Call before MakeTrajectory and
+  // Solver::Create.
+  //
+  // State bounds of stage 0 apply to free coordinates only. Fixed ones ignore
+  // them, even if the initial state violates them. Constraints of stage 0 have
+  // no such exception.
   void FreeInitialState(const std::vector<Index>& step_coordinates);
   void FreeInitialState();
 
@@ -34,8 +40,8 @@ class OcpProblem {
   void SetParameterBounds(const Bounds& bounds);
 
   // Every problem with the description that structure alone can show, including
-  // each stage's own Validate(). Solver::Create calls it. The methods below
-  // need it to be OK.
+  // each stage's own Validate(). Solver::Create calls it. layout()
+  // and MakeTrajectory() need it to be OK.
   absl::Status Validate() const;
 
   Index num_stages() const { return static_cast<Index>(stages_.size()); }
@@ -55,8 +61,9 @@ class OcpProblem {
   // Moves every stage one step earlier and drops the first. `running` becomes
   // the last running stage, or a copy of the one that is there. `final`
   // replaces the final stage, which otherwise stays in place. If the result
-  // would not be valid, says why and changes nothing. If the first state's size
-  // changes, `guess` must hold the new one in its first state.
+  // would not be valid, says why and changes nothing. The initial state stays
+  // as it is, so set the new one afterwards. If the size of the first state
+  // changes, it is taken from `guess`, which must be shifted already.
   absl::Status ShiftHorizon(std::unique_ptr<Stage> running = nullptr,
                             std::unique_ptr<Stage> final = nullptr,
                             const Trajectory* guess = nullptr);

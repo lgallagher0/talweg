@@ -200,9 +200,9 @@ TEST(ControlProblemsTest, RestorationKeepsTheInitialState) {
 }
 
 // A cart on a rail swings a pole up, from a guess that turns it at an even pace
-// without force. The end is fixed by its bounds. Ddp once took that as a gap to
-// close in every step, and restoration of FilterSqp crept along for hundreds of
-// iterations.
+// without force. The end is fixed by its bounds, which the rollout of Ddp
+// cannot hold in every step. The limit on iterations fails if restoration of
+// FilterSqp creeps along.
 TEST(ControlProblemsTest, SwingsUpACartPole) {
   constexpr int kSteps = 80;
   const auto move = [](auto&& x, auto&& u, auto&& next) {

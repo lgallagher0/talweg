@@ -11,7 +11,7 @@ inline SolverConfig PenalizedInteriorPoint() {
   SolverConfig config;
   config.mechanism = LineSearch{.max_corrections = 0};
   config.acceptance = MeritFunction{};
-  // With the usual 10, iterates of some tuning problems settle at infeasible
+  // With the default of 10, iterates of some problems settle at infeasible
   // points before the penalty has grown.
   config.equalities = AugmentedLagrangian{.initial_penalty = 100.0};
   config.dynamics = AugmentedLagrangian{.initial_penalty = 100.0};

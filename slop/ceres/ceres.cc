@@ -136,7 +136,7 @@ class CeresManifold final : public Manifold {
     }
   }
 
-  // Ceres only has these where both points are equal.
+  // Central differences, since Ceres only has these Jacobians at from == to.
   void DifferenceJacobians(const ConstVectorRef& from, const ConstVectorRef& to,
                            MatrixRef d_from, MatrixRef d_to) const override {
     constexpr double kStep = 6e-6;
@@ -190,9 +190,10 @@ class CeresManifold final : public Manifold {
     }
   }
 
-  // Ceres does not say which coordinates are plain numbers, so see what moves.
-  // At arbitrary points, no curved coordinate looks flat by accident. A large
-  // point and step show angles that are wrapped.
+  // Finds the coordinates that one step coordinate moves by exactly its value,
+  // and those that nothing moves. Ceres does not tell, so this tries steps. At
+  // arbitrary points, no curved coordinate looks flat by accident. Large points
+  // and steps reveal angles that are wrapped.
   void FindFlatCoordinates() {
     flat_.assign(point_size_, std::nullopt);
     constant_.assign(point_size_, 1);
@@ -233,7 +234,8 @@ class CeresManifold final : public Manifold {
         }
         dx[j] = 0.0;
       }
-      // Steps that look plain one by one may still turn each other.
+      // Coordinates that look flat under single steps may not be: for a planar
+      // pose moved in its own frame, a rotation turns the translation.
       Integrate(x, all, moved);
       for (Index i = 0; i < point_size_; ++i) {
         if (!(moved[i] == x[i])) constant_[i] = 0;
@@ -351,7 +353,7 @@ void OrderForElimination(const ceres::Problem& problem,
 
 std::shared_ptr<const BlockTerm> FromCeres(
     std::shared_ptr<const ceres::CostFunction> function) {
-  if (function == nullptr) return nullptr;  // The builder complains.
+  if (function == nullptr) return nullptr;  // NlpBuilder reports it.
   return std::make_shared<CeresTerm>(std::move(function));
 }
 std::shared_ptr<const BlockTerm> FromCeres(const ceres::CostFunction* function,
@@ -442,7 +444,8 @@ absl::StatusOr<CeresImport> CeresImport::Add(const ceres::Problem& problem,
       const double low = problem.GetParameterLowerBound(values, i);
       const double high = problem.GetParameterUpperBound(values, i);
       if (!(low > -kUnbounded) && !(high < kUnbounded)) continue;
-      // Like those of a constant block, these bounds have nothing to do.
+      // No step moves this entry, so its bounds are dropped, as for a constant
+      // block.
       const auto* m = dynamic_cast<const CeresManifold*>(manifold.get());
       if (m != nullptr && m->IsConstant(i)) continue;
       if (low > -kUnbounded) lower[i] = low;

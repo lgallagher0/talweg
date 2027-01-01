@@ -53,7 +53,8 @@ class StageBuilder {
                      std::optional<Penalty> soft = std::nullopt);
 
   // One number counts for every entry of the state. Entries of a quaternion
-  // cannot have bounds: use one number per entry, infinite ones there.
+  // cannot have bounds: use one number per entry, infinite ones there. On the
+  // first stage, fixed entries of the initial state ignore their bounds.
   void SetStateBounds(Bounds bounds);
   void SetControlBounds(Bounds bounds);
 

@@ -9,7 +9,7 @@
 
 namespace slop {
 
-// Progress means cutting an error to this share.
+// An error has improved only if it falls below this share of its earlier value.
 inline constexpr double kStallReduction = 0.9;
 
 // Works on the point, the evaluator and the KKT solver of a SolverState, which
@@ -24,7 +24,7 @@ class InfeasibilityTest {
   enum class Look {
     kStalled,        // The violation has stopped falling.
     kWithoutMoving,  // The same, but leave the current point alone.
-    kAtLast,         // The method is at its end.
+    kAtLast,         // The method cannot go on.
   };
   // Whether the constraints cannot be satisfied near the current point. Penalty
   // methods end outside the bounds of variables, where a stationary violation
@@ -55,7 +55,7 @@ class InfeasibilityTest {
   bool PenaltiesAreExhausted();
 
   SolverState& state_;
-  int stalls_ = 0;   // Calls that were not the last.
+  int stalls_ = 0;   // Calls of Show without kAtLast in this solve.
   Point projected_;  // The current point, moved inside the bounds.
   Eigen::VectorXd weights_;
   Eigen::VectorXd gradient_;

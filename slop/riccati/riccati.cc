@@ -25,9 +25,9 @@
 //
 // Rows that many stages have to meet together, such as a given last state, are
 // met here by the last controls that can. Those may be enormous, and then P is
-// too, and drowns the Hessian of the stages before. In that case the stages'
-// exact rows get a small D, which spreads them over all controls, and
-// refinement removes its effect.
+// too, and drowns the Hessian of the stages before. If a pivot is then not
+// positive, everything is factored again with a small D on the stages' exact
+// rows, which spreads them over all controls. Refinement removes its effect.
 //
 // Every step is an Elimination: stages eliminate u, regularized dynamics v, the
 // first state x_0, and the end p.
@@ -138,7 +138,7 @@ uint64_t RowsDigest(const KktSystem& system) {
 }
 #endif
 
-// D of exact rows when they have to be regularized.
+// Smallest D of the stages' exact rows in the second factorization.
 constexpr double kRelaxation = 1e-8;
 // Growth of the cost to go from which a wrong inertia may be roundoff. Without
 // a second try, InteriorPoint fails on linear chains of 6 to 8 integrators with
@@ -173,7 +173,7 @@ class Riccati final : public KktSolver {
   void AddCondensedRows(Index k, MatrixMap m);
   void BuildExactRows(Index k, const CostToGo& cost,
                       riccati::SparseColumns* sparse_f, const SizedRows& to);
-  // Fills row_size_, which the other two need.
+  // Fills row_size_, which MeasureControls and MeasureStates need.
   void MeasureRows(Index k);
   void MeasureControls(Index k);
   void MeasureStates(Index k, const ConstMatrixMap& rows);
@@ -772,8 +772,8 @@ PivotStatus Riccati::FactorStage(Index k) {
   // The dynamics by nonzeros, in the order of M.
   riccati::SparseColumns sparse_f{0, sparse_start_.data(), sparse_row_.data(),
                                   sparse_value_.data()};
-  // Saves 3% of a solve of Go2 and 8% of one of G1. Parameters may only enter
-  // through the cost.
+  // Worthwhile for robots, whose dynamics are mostly zeros. Parameters may only
+  // enter through the cost.
   const bool is_sparse = nt > 0 &&
                          FindSparseColumns(Dynamics(k), nx, nu, &sparse_f) &&
                          sparse_f.start[nxu] == sparse_f.start[n];

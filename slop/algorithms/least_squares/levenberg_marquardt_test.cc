@@ -72,8 +72,7 @@ std::unique_ptr<Nlp> AroundTheCircle() {
 
 // Damping leaves out the constraint, but that alone would not be enough: a full
 // step along the circle leaves it, at a cost of rho times the fourth power of
-// its size. Without a correction for that, rho = 1e8 takes 953
-// iterations.
+// its size. Without a correction for that, a high rho allows only tiny steps.
 TEST(LevenbergMarquardtTest, HighPenaltiesDoNotChokeMovementAlongConstraints) {
   for (double rho : {1e2, 1e4, 1e6, 1e8}) {
     SCOPED_TRACE(rho);
@@ -86,8 +85,8 @@ TEST(LevenbergMarquardtTest, HighPenaltiesDoNotChokeMovementAlongConstraints) {
 }
 
 // At a moderate rho every step is good enough to accept, but poor, so the
-// damping stays where steps are short. Correcting only rejected steps took 31
-// iterations. A bundle with distances between points took 158 instead of 59.
+// damping stays where steps are short. Correcting only rejected steps takes
+// more iterations than the limit here.
 TEST(LevenbergMarquardtTest, PoorAcceptedStepsAreCorrectedToo) {
   const Traced traced = SolveTraced(AroundTheCircle(), LmWithPenalty(1e2),
                                     At(Eigen::Vector2d(-0.8, 0.6)));

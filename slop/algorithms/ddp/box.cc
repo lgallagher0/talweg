@@ -39,8 +39,8 @@ bool BoxSweep::Stage::Policy(Eigen::MatrixXd& gain) {
     if (lower[0] < k && k < upper[0]) gain = -G / H(0, 0);
     return true;
   }
-  // For yaw rate and acceleration there are only four edges. Test the
-  // unconstrained point, then test the edges.
+  // Two controls need no iterations: test the unconstrained point, then the
+  // four edges of the box.
   if (m == 2) {
     const double a = H(0, 0), b = H(1, 0), c = H(1, 1);
     if (!(a > 0)) return false;
@@ -73,7 +73,8 @@ bool BoxSweep::Stage::Policy(Eigen::MatrixXd& gain) {
         }
       }
     }
-    // Roundoff at a switch. Use the projected gradient tolerance below.
+    // Roundoff can reject every edge where the active set is about to change.
+    // The loop below has a tolerance for that.
   }
   // Factor on the free indices. Store inverse pivots on the diagonal.
   auto factorize = [&](Index count) {

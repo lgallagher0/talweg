@@ -106,7 +106,7 @@ void Trajectory::ShiftHorizon() {
     parameters() = old.parameters();
     if (z.size() > 0) z.tail(num_parameters()) = old.z.tail(num_parameters());
     barrier = old.barrier;
-    // The groups that penalties belong to may have changed as well.
+    // Penalties stay empty, since the row groups may have changed as well.
   }
 
   // The first state was held by a dynamics row, f - x_1, and now is by an

@@ -252,8 +252,9 @@ class Boxed final : public Nlp {
   std::string mistake;
 };
 
-// The convergence test compares a value with one bound, then with the other. So
-// penalty methods converged at x_0 = 1 with bounds [2, 1].
+// The convergence test compares a value with one bound, then with the other.
+// Unless crossed bounds are caught first, a penalty method can pass it at
+// x_0 = 1 with bounds [2, 1].
 TEST(ClaimsTest, BoundsThatCrossAreInfeasible) {
   const Eigen::Vector2d guess(0.5, 0.5);
   for (const Method& method : Methods()) {

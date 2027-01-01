@@ -246,8 +246,9 @@ bool InfeasibilityTest::Show(Look look) {
   const bool search = (look == Look::kAtLast || is_due) &&
                       (MaxPenalty() == kInfinity || PenaltiesAreExhausted());
   if (inside && !search) return false;
-  // A relaxation goes on by itself where the violation falls. Other methods may
-  // never end: Ddp then ran into the iteration limit on `car_infeasible`.
+  // With a relaxation, the search may give up once the violation falls, since
+  // the relaxation can take over later. Other methods need the whole search:
+  // without it, Ddp runs into the iteration limit on `car_infeasible`.
   const double enough = look == Look::kWithoutMoving ? kStallReduction : 0.0;
   bool shown = false;
   if (evaluator.EvaluateValues(x, &projected_.values) &&
@@ -262,7 +263,7 @@ bool InfeasibilityTest::Show(Look look) {
       return true;
     }
   }
-  // These were defined before.
+  // Restores the derivatives of the current point, which were defined before.
   (void)evaluator.EvaluateDerivatives(state_.current.iterate.x);
   (void)UpdateResiduals(state_.current, &state_);
   return shown;

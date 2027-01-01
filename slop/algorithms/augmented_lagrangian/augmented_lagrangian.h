@@ -14,10 +14,11 @@ namespace slop {
 
 // Takes care of every row whose method is kAugmentedLagrangian, soft L2 rows
 // included, and of variable bounds if config.inequalities is an augmented
-// Lagrangian. Settings come from the config's three
-// Handling fields, by row. Needed whenever such a row or bound exists, so also
-// for soft rows of an otherwise exact or barrier method. Copies what it needs
-// from `treatments`. `info` must outlive it.
+// Lagrangian. Fixed variables, and controls that the box sweep keeps inside
+// their bounds, are not its own. Settings come from the config's three Handling
+// fields, by row. Needed whenever such a row or bound exists, so also for soft
+// rows of an otherwise exact or barrier method. Copies what it needs from
+// `treatments`. `info` must outlive it.
 std::unique_ptr<ConstraintHandler> MakeAugmentedLagrangianHandler(
     const SolverConfig& config, const ProblemInfo& info,
     const std::vector<RowTreatment>& treatments);

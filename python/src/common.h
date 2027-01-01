@@ -130,7 +130,7 @@ nb::object ToPython(const T& value) {
   }
 }
 
-// As in the code that makes the value.
+// `value` as Python code that makes it.
 inline std::string Repr(nb::handle value) {
   if (nb::isinstance<nb::float_>(value) &&
       !std::isfinite(nb::cast<double>(value))) {

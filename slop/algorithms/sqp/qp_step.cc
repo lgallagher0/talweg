@@ -20,21 +20,21 @@ namespace slop {
 namespace {
 
 constexpr double kQpTolerance = 1e-9;
-// For our own QP solver without stages, whose bounds end up less clearly active
-// or not than PIQP's. With 1e-9, the active-set method took 632 steps in all on
-// large_zigzag, instead of 86.
+// For kInterior without stages. It leaves less clear than PIQP which bounds are
+// active. With 1e-9, the active-set method that follows takes many more steps
+// on `large_zigzag`.
 constexpr double kInteriorTolerance = 1e-12;
 // Steps of the active-set method that follow a shifted QP. Each is a
 // factorization.
 constexpr int kMaxPolishSteps = 50;
-// With stages, a QP costs little more than 10 of these steps. More than 3 cost
-// more time than they save. Without any, quadpendulum_margin and mpc_go2 fail,
-// whose Hessians need a shift.
+// With stages, a QP costs little more than 10 of these steps, and more than 3
+// cost more time than they save. Without any, `quadpendulum_margin` and
+// `mpc_go2` fail, whose Hessians need a shift.
 constexpr int kMaxPolishStepsWithStages = 3;
 
 // Restoration of a control problem keeps curvature below this radius: at a
-// minimum of the violations, a linear model only zigzags. arm6_t05 then took
-// over 500 iterations instead of 29.
+// minimum of the violations, a linear model only zigzags. Without this,
+// `arm6_t05` takes hundreds of iterations.
 constexpr double kLeastLinearRadius = 0.01;
 
 class QpStepSolver final : public StepSolver {

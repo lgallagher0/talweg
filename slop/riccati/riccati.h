@@ -17,11 +17,13 @@ namespace slop {
 //   the right inertia. If one is not, the answer is kWrongInertia, even if
 //   rows are dependent too. It reports no inertia.
 // - Exact rows that depend on others give kSingular, or kOk with any positive
-//   dual_regularization. Either way they are left out,
-//   which solves consistent systems accurately whatever its value. If rows
-//   contradict each other, SolveQuality::accurate is false.
-// - If exact rows of stages need enormous controls, which ruins accuracy, it
-//   factors again with a small D on them. Refinement removes its effect.
+//   dual_regularization. Either way they are left out, which solves consistent
+//   systems accurately whatever its value. If rows contradict each other,
+//   SolveQuality::accurate is false.
+// - Exact rows that need enormous controls can make the inertia look wrong
+//   through roundoff. If it looks wrong and the cost to go has grown by more
+//   than 1e10, the system is factored again with a small D on the exact rows of
+//   stages. Refinement removes its effect.
 // - Provides gains().
 std::unique_ptr<KktSolver> MakeRiccati();
 

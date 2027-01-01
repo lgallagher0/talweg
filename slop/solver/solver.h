@@ -43,8 +43,8 @@ class Solver {
   // The config as it runs, with Auto replaced.
   const SolverConfig& config() const;
 
-  // Changes `max_iterations` and `max_seconds`. A controller can solve once
-  // without haste, and then take a few steps per sample.
+  // Changes `max_iterations` and `max_seconds`. A controller can solve its
+  // first problem to convergence and then limit the iterations per sample.
   absl::Status SetLimits(int max_iterations, double max_seconds = kInfinity);
 
   // A guess for an OcpProblem, as OcpProblem::MakeTrajectory gives it. Zeros
@@ -55,9 +55,10 @@ class Solver {
   void RemoveObserver(const Observer* observer);
 
   // ---- Updating between solves ----
-  // Sizes, sparsity, and which bounds are finite or equal must not change, and
-  // no bound may be NaN. Otherwise Solve returns kNumericalFailure. If a lower
-  // bound is above its upper bound, it returns kLocallyInfeasible.
+  // Sizes, sparsity and which bounds are finite must not change, equal bounds
+  // must stay equal, and no bound may be NaN. Otherwise Solve returns
+  // kNumericalFailure. If a lower bound is above its upper bound, it returns
+  // kLocallyInfeasible.
   // Every user object gets a NewPoint at the start of each solve.
 
   // Your own problem object. T must be its type.
@@ -70,9 +71,10 @@ class Solver {
     return static_cast<T&>(*mutable_stage(k));
   }
 
-  // The rest needs an OcpProblem.
+  // The functions below need an OcpProblem.
 
-  // Changes the values of the fixed entries. Free ones are ignored.
+  // Changes the initial values of the fixed state coordinates. Entries for free
+  // coordinates are ignored.
   absl::Status SetInitialState(const ConstVectorRef& value);
 
   // The control of stage k at a state that differs from the solution's:

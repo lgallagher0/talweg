@@ -36,11 +36,11 @@ absl::StatusOr<std::unique_ptr<KktSolver>> MakeLdl(LdlBackend backend);
 // kSchur is for sparse layouts with many small blocks of variables that are not
 // linked to each other, such as the points of a bundle adjustment, and finds
 // them by itself. Blocks linked by a row, such as a known distance between two
-// points, are kept in the reduced system. It accepts every kind of row, solves
-// with LDL if some remain in the reduced system. With stiff or exact rows it
-// reports kSingular and kWrongInertia as LDL does, and without them as Cholesky
-// does. It eliminates blocks on the threads of `pool`, if there is one, with
-// the same results for any number of them.
+// points, are kept in the reduced system. It accepts every kind of row, and
+// solves with LDL if some remain in the reduced system. With stiff or exact
+// rows it reports kSingular and kWrongInertia as LDL does, and without them as
+// Cholesky does. It eliminates blocks on the threads of `pool`, if there is
+// one, with the same results for any number of them.
 absl::StatusOr<std::unique_ptr<KktSolver>> MakeCholesky(
     CholeskyBackend backend, ThreadPool* pool = nullptr);
 

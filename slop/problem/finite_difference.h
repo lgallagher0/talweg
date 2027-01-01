@@ -47,11 +47,11 @@ class ProbeSpace {
   // Typical sizes of the variables, for when they are near zero.
   Eigen::VectorXd scale;
 
-  // Uses `central` in both directions where there is room for it, and
-  // `one_sided` away from the nearest bound elsewhere. No probe
-  // crosses a bound. From just outside of one, probes go inwards. Where the
-  // violation is larger than a probe, bounds are ignored. With central = 0, all
-  // steps are one-sided.
+  // Uses `central` in both directions where there is room for it. Elsewhere, or
+  // with central = 0, uses `one_sided` in one direction: forward if there is
+  // room, otherwise to the side with more room. Steps are relative to the size
+  // of the variable. No probe crosses a bound. From just outside of one, probes
+  // go inwards. Where the violation is larger than a probe, bounds are ignored.
   void ChooseSteps(const Eigen::VectorXd& z, double central, double one_sided,
                    ProbeSteps* steps) const;
 

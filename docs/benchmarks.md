@@ -27,8 +27,8 @@ The tuning problems were used to choose the presets. The held-back problems
 were run once, afterwards. Except for one small CUTEst problem, the held-back
 nonlinear and power flow problems had not been used before. Earlier versions
 of slop ran on the held-back control problems during development. The results
-of `FilterSqp`, `FunnelSqp` and `Ddp` are from before the changes to SQP
-restoration and to states with equal bounds in DDP.
+of `FilterSqp`, `FunnelSqp` and `Ddp` predate the current restoration in SQP
+and the current treatment of states with equal bounds in DDP.
 
 | Suite | slop InteriorPoint, tuning | IPOPT, tuning | slop InteriorPoint, held back | IPOPT, held back |
 | --- | ---: | ---: | ---: | ---: |
@@ -62,9 +62,9 @@ power flow are from the tuning half. [results.json](pictures/results.json) has t
 - FATROP's warm start gets no multipliers, because its C interface takes none.
 - IPOPT comes from the CasADi 3.8.2 package, linked to the same OpenBLAS as slop.
 - Aligator gets no second derivatives of the dynamics from our runner. It
-  solved 43 of 45 problems and both presets solved all. On those 43 its cost was
-  lower than InteriorPoint's on 23 and higher on 8, and lower than ProximalAl's
-  on 11 and higher on 6.
+  solved 43 of 45 problems. InteriorPoint and ProximalAl solved all. On those
+  43 its cost was lower than InteriorPoint's on 23 and higher on 8, and lower
+  than ProximalAl's on 11 and higher on 6.
 - Ceres is Ubuntu's package, which was not compiled for this processor. Its rows
   compare the time until the cost is within `1e-9` of the best.
 
@@ -75,12 +75,15 @@ power flow are from the tuning half. [results.json](pictures/results.json) has t
 | [NIST](../bench/least_squares.py) | Does the fit recover the certified parameters? | `tools/tw bench least_squares` |
 | [Nonlinear programs](../bench/nlp.py) | Which solutions satisfy the optimality conditions? | `tools/tw bench nlp --solver slop --suite dev` |
 | [Optimal control](../bench/ocp.py) | Does the trajectory remain accurate on a finer grid? | `tools/tw bench ocp --solver slop --suite dev` |
-| [Contact and obstacles](../bench/hard.py) | How sensitive is the solution to the initial path? | `tools/tw bench hard` |
+| [Contact and obstacles](../bench/hard.py) | How sensitive is the solution to the initial path? | `tools/tw bench hard --suite hard_tune` |
 | [Repeated solves](../bench/mpc.py) | How long does a controller spend replanning? | `tools/tw time mpc --repeats 3` |
 | [Bundle adjustment](../bench/bundle.py) | How does the structured solve compare with Ceres? | `tools/tw time bundle` |
 
-Start with the small `dev` suites. Use `tune` to select options and reserve
-`holdout` for the final comparison. The large nonlinear and power flow
+Start with the small `dev` suites. Select options on `tune`, `large-tune`,
+`opf-tune`, `robots_tune`, `proxddp_tune` and `hard_tune`, and reserve the other
+halves for the final comparison. Always pass `--suite` to the scripts that have
+it. `small`, `all` and `hard` contain both halves, and `ocp_times` and `hard` run
+`all` and `hard` by default. The large nonlinear and power flow
 holdouts require `--final` for slop. Control suites split by physical system
 so variants of one system stay together. Run `robots` separately from `all`.
 
@@ -101,6 +104,9 @@ Run `tools/tw bench-deps` to build the additional control solvers, or
 `tools/tw bench-deps --acados` for acados.
 
 ## Compare results
+
+The control commands below include the held-back problems, so run them only for
+a final comparison.
 
 ```sh
 tools/tw bench nlp --solver slop --suite tune

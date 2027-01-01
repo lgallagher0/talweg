@@ -4,7 +4,7 @@
 
 #include "Eigen/Core"
 
-// Set by the installed package.
+// Set by the installed package on x86-64.
 #ifdef SLOP_EIGEN_ALIGNMENT
 static_assert(EIGEN_MAX_ALIGN_BYTES == SLOP_EIGEN_ALIGNMENT,
               "Eigen aligns memory differently here than in the installed "

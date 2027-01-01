@@ -6,7 +6,7 @@ set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING "")
 set(CMAKE_CXX_FLAGS_ASAN
     "-O1 -g1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
     CACHE STRING "")
-# With the ordinary dependencies, whose own races it cannot see.
+# The dependencies are not instrumented, so races inside them go unseen.
 set(CMAKE_CXX_FLAGS_TSAN "-O1 -g1 -fsanitize=thread -fno-omit-frame-pointer"
     CACHE STRING "")
 foreach(type DEV RELEASE ASAN TSAN)

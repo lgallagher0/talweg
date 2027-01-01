@@ -48,8 +48,8 @@ struct StagePoints {
 // `x` holds points. Steps, derivatives and variable bounds are indexed by step
 // coordinate. Row order is that of the layout.
 //
-// Sizes, types and which bounds are finite never change. Bound values may
-// change between solves.
+// Sizes, types and which bounds are finite never change. The values of finite
+// bounds may change between solves, but equal ones stay equal.
 struct ProblemInfo {
   MatrixLayout layout;
   std::shared_ptr<const OcpOffsets> ocp;  // Null unless it is an OcpLayout.

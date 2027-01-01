@@ -51,7 +51,8 @@ class StepLength {
            : kind_ == Kind::kControl ? factor_ * at.u[index_]
                                      : factor_;
   }
-  // Of a variable one: its column in a Jacobian, and its derivative.
+  // For a variable length: the variable's column in a Jacobian, and the
+  // derivative of the length with respect to it.
   Index Column(const StagePoint& at) const {
     return at.x.size() + index_ + (kind_ == Kind::kParameter ? at.u.size() : 0);
   }
@@ -77,11 +78,12 @@ class StepLength {
 // The state after an interval of length h in which x' = rate(x, u) and u is
 // constant. The interval is divided into `steps` equal steps.
 //
-// Return a tangent vector at x. The integrator propagates rate Jacobians
-// and, for Euclidean states, Hessians. On a manifold the solver uses finite
-// differences for step Hessians. The rate can read
-// Shared values only with a single step of an Euler method, since the others
-// evaluate it between the stages as well.
+// The rate is a tangent vector at x. Its Jacobian is propagated through the
+// steps, and for Euclidean states its Hessian too. On a manifold the solver
+// finds the Hessian of the whole interval by finite differences. The rate can
+// read Shared values only with a single step of an Euler method, since
+// everything else also evaluates it between the stages. Phase has no such
+// limit.
 std::shared_ptr<const StageTerm> Integrate(
     std::shared_ptr<const StageTerm> rate, StepLength h,
     Scheme scheme = Scheme::kRk4, int steps = 1);

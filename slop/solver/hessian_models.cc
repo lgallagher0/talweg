@@ -58,7 +58,7 @@ class EvaluatedHessian final : public HessianModel {
   // Raises the eigenvalues of every stage's block to a small positive number,
   // in units of the typical steps, as a shift does. Close to a solution a stage
   // can be indefinite although the whole problem is not, and then this slows
-  // convergence. So a small shift comes first: without it, `insurance` stalled.
+  // convergence. So a small shift comes first: without it, `insurance` stalls.
   static bool Project(const Eigen::VectorXd& units, StoredMatrix& hessian) {
     constexpr double kLeastCurvature = 1e-4;
     if (!hessian.is_ocp()) return false;

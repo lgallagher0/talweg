@@ -24,8 +24,9 @@
   tw status                   locks, job pool, cache
 
 -p dev|release|asan|tsan|python picks the preset for build, test, run and check.
-`tw test python -p python` tests the Python package. Success prints one line. Failure prints the first errors and the path of the full log.
-See "Building" in AGENTS.md.
+`tw test python -p python` tests the Python package. Success prints one line.
+Failure prints the first errors and the path of the full log.
+See "Commands" in AGENTS.md.
 """
 
 import argparse
@@ -55,8 +56,8 @@ CPUS = os.cpu_count() or 1
 # On macOS, the machine is taken to be a desktop with other work to do.
 # Elsewhere, it is taken to be there for this. Ninja before 1.13 ignores the pool.
 COMPILE_JOBS = 8 if MACOS else CPUS  # Shared by every build on the machine.
-TEST_JOBS = 4 if MACOS else CPUS  # Per test run, counting the free one.
-BENCH_JOBS = 4 if MACOS else CPUS  # Per benchmark run, counting the free one.
+TEST_JOBS = 4 if MACOS else CPUS  # Per test run. One needs no slot of the pool.
+BENCH_JOBS = 4 if MACOS else CPUS  # The same per benchmark run.
 MAX_ERRORS = 3
 UNDO_COMMITS = 30  # `tw land` looks this far back for changes a branch undoes.
 HANG_SECONDS = float(os.environ.get("SLOP_HANG_SECONDS", 300))
@@ -118,7 +119,7 @@ class HangWatch:
   def look(self):
     tree = other_load.tree(self._root)
     spent = {pid: seconds for pid, (_, seconds, _) in tree.items()}
-    # Those who only wait for others use a little, too.
+    # Processes that only wait for others use a little, too.
     used = sum(abs(seconds - self._spent.get(pid, 0.0))
                for pid, seconds in spent.items())
     waits = any(Path(name).name in ("lockf", "flock")

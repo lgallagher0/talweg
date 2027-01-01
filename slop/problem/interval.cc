@@ -30,9 +30,11 @@ constexpr double kRadau[kPoints][kPoints] = {
 
 constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
 constexpr int kNewtonIterations = 20;
-// Of the last change of each state, relative to that state or 1.
+// Newton's method ends once no state changes by more than this, relative to the
+// larger of the state and 1.
 constexpr double kNewtonTolerance = 1e-9;
-// Relative to the largest state, whose roundoff can reach the others.
+// Added to that limit, relative to the largest state, whose roundoff can reach
+// the others.
 constexpr double kNewtonRoundoff = 1e-14;
 
 }  // namespace

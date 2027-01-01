@@ -419,8 +419,9 @@ bool Solver::Impl::Start(const Trajectory& guess) {
   formulation->PreparePoint(is_warm ? &warm : nullptr, &it);
   prepared_x = it.x;
   applier->PreparePoint(*evaluator, &it);
-  // A simulation can leave the bounds, where a barrier is undefined. Then the
-  // gaps close step by step.
+  // A rollout can leave the bounds, where a barrier is undefined. Then the
+  // solve starts from the point before it, and later steps close the gaps in
+  // the dynamics.
   if (std::holds_alternative<Barrier>(config.inequalities) &&
       !IsInside(info, it.x)) {
     it.x = prepared_x;
@@ -459,8 +460,9 @@ bool Solver::Impl::Done(SolverState& s) {
     best = s.current;
     best_error = error;
   }
-  // At the least violation, line searches can accept short steps for ever. A
-  // relaxation, which would prove that it is the least, then has to be told.
+  // At a minimum of the violation, a line search can accept ever shorter steps
+  // without end. So once the violation stalls, this tests for a minimum, which
+  // either ends the solve or starts the relaxation.
   if (s.residuals.primal < kStallReduction * least_violation) {
     least_violation = s.residuals.primal;
     violation_stalled = 0;
@@ -558,14 +560,14 @@ SolveStatus Solver::Impl::Finish(LoopStatus status) {
   if (status == LoopStatus::kLocallyInfeasible) {
     return SolveStatus::kLocallyInfeasible;
   }
-  // The proof below takes about as long as an iteration. There is no time for
-  // it, or the method has not had a fair chance yet.
+  // The test below takes at least as long as an iteration, so it is left out
+  // after the time limit. After only a few iterations it is too early to judge.
   if (state.stop == SolveStatus::kTimeLimit ||
       (state.stop == SolveStatus::kMaxIterations &&
        stats.iterations < kStallIterations)) {
     return *state.stop;
   }
-  // Methods without a relaxation get stuck here without knowing why. A failed
+  // A method without a relaxation does not know why it is stuck. A failed
   // relaxation leaves the derivatives of some other point behind.
   if ((relaxation == nullptr ||
        evaluator->EvaluateDerivatives(state.current.iterate.x)) &&
@@ -577,9 +579,9 @@ SolveStatus Solver::Impl::Finish(LoopStatus status) {
 }
 
 // Makes the KKT solver's gains those of the current point. Usually that is so
-// after the last step. Penalty terms are springs, and a loose spring gives
-// other gains than the constraint it stands for, so they are stiffened here,
-// which takes a factorization of its own.
+// after the last step. A penalty acts like a spring: unless it is stiff, the
+// gains differ from those of the constraint it stands for. So penalties are
+// raised here, which takes a factorization of its own.
 bool Solver::Impl::HaveGains(SolveStatus status) {
   constexpr double kStiff = 1e-8;  // 1 / rho
   if (kkt_solver == nullptr ||
@@ -739,7 +741,8 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
 
   state.has_multipliers = guess.lambda.size() > 0;
   if (!(result->config == config)) result->config = config;
-  // Export overwrites the rest. A cold guess would give the memory back.
+  // Only for the stages' shape, since Export overwrites the values. To assign a
+  // guess without multipliers every time would free their memory.
   if (!result->solution.SharesShape(guess)) result->solution = guess;
   result->status = SolveStatus::kNumericalFailure;
   result->message.clear();
@@ -756,9 +759,9 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
       if (result->status != SolveStatus::kLocallyInfeasible) break;
       if (has_feasible_point) result->status = SolveStatus::kNumericalFailure;
     } while (RestartFromGuess());
-    // A relaxation knows only that its point is stationary, for the sum of
-    // violations. If their squares do not curve up there, a minimum of those
-    // has to be close.
+    // A relaxation shows only that the sum of violations is stationary. If the
+    // sum of their squares does not curve up there, a minimum of that sum has
+    // to be close.
     if (result->status == SolveStatus::kLocallyInfeasible &&
         !(evaluator->EvaluateDerivatives(state.current.iterate.x) &&
           (infeasibility.CurvesUp(state.current) ||

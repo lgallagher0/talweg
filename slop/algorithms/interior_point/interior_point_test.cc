@@ -124,7 +124,7 @@ TEST(InteriorPointTest, ReportsInfeasibleProblems) {
 // inside bounds while following linearized constraints:
 //   min x0  s.t.  x0^2 - x1 - 1 = 0,  x0 - x2 - 1/2 = 0,  x1, x2 >= 0
 // The solution has x0 = 1. The sum of violations also has a minimum at x0 = -1,
-// and stopping there is an honest answer. Anything else is not.
+// and reporting infeasibility there is correct too. Any other end is a failure.
 TEST(InteriorPointTest, DoesNotClaimSuccessAfterAJam) {
   class Jam final : public Nlp {
    public:

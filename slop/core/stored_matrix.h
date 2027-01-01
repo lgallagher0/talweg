@@ -75,9 +75,9 @@ class StoredMatrix {
   ConstDenseMap dense() const;
   DenseMap dense();
 
-  // Sparse and OCP layouts only. That of an OCP layout is made when somebody
-  // first asks for it, from any thread: sorting so many entries takes longer
-  // than some solves, and solvers that work by stages never need it.
+  // Sparse and OCP layouts only. Any thread may call it. The index of an OCP
+  // layout is built on the first call: sorting its entries can take longer than
+  // a solve, and solvers that work by stages never need it.
   const SparseIndex& index() const { return is_ocp() ? OcpIndex() : *index_; }
 
   // OCP layout only.
@@ -90,9 +90,9 @@ class StoredMatrix {
     return View(next_[k]);
   }
   // Whether next_state(k) is known to be zero off its diagonal, as it is for
-  // Euclidean states. Products then read only the diagonal. Whoever fills the
-  // block says so, afterwards: writing access to it, or to all values, takes
-  // that back.
+  // Euclidean states. Products then read only the diagonal. Call
+  // SetNextIsDiagonal after filling the block: the non-const next_state(k),
+  // values() and ref() reset it.
   bool next_is_diagonal(Index k) const { return next_is_diagonal_[k] != 0; }
   void SetNextIsDiagonal(Index k) { next_is_diagonal_[k] = 1; }
   ConstDenseMap initial() const { return View(initial_); }

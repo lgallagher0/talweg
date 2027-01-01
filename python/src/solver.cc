@@ -126,7 +126,8 @@ void BindResultClasses(nb::module_& m) {
       .def_prop_ro("status", [](const Result& r) { return r.rest().status; })
       .def_prop_ro(
           "message", [](const Result& r) { return r.rest().message; },
-          "Why the status is NumericalFailure. Empty otherwise.")
+          "Why the status is NumericalFailure, or which bounds contradict each "
+          "other. Empty otherwise.")
       .def_ro("solution", &Result::solution, "Variables and all multipliers.")
       .def_prop_ro(
           "gains", [](const Result& r) { return r.rest().gains; },
@@ -266,7 +267,8 @@ class Turn final : public Observer {
 
 void BindObservers(nb::module_& m) {
   nb::enum_<Interest>(m, "Interest", nb::is_flag(),
-                      "Which events an Observer gets.")
+                      "Which events an Observer gets. Only C++ reports "
+                      "subproblems.")
       .value("None_", Interest::kNone)
       .value("Iterations", Interest::kIterations)
       .value("Trials", Interest::kTrials);

@@ -11,8 +11,8 @@ namespace slop {
 
 // Pinned variables and inactive rows are left out. A row with D > 0 is folded
 // into the Hessian, which is much cheaper with many inequalities, unless that
-// would drown other entries in roundoff. In the factorization, a dense solver
-// is free to choose rows anew each time, since it has no symbolic analysis.
+// would drown other entries in roundoff. Every Build() chooses these rows anew,
+// since a dense solver has no symbolic analysis that would fix them.
 class DenseKkt {
  public:
   enum class Folding {

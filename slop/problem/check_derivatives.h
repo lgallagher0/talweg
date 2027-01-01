@@ -31,7 +31,8 @@ std::string ToString(const DerivativeError& error);
 // One line each.
 std::string ToString(const std::vector<DerivativeError>& errors);
 
-// Compares every analytic derivative with finite differences at one point.
+// Compares every analytic derivative with finite differences at one point,
+// except those with respect to variables with equal bounds.
 // Finds forgotten entries, entries outside the sparsity pattern and entries
 // that are only written some of the time. Empty means all agree to `tolerance`,
 // relative to the larger of 1 and the entry. Hessians of functions without
@@ -44,8 +45,16 @@ absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
 absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
     OcpProblem& problem, const Trajectory& at, double tolerance = 1e-5);
 
-// Probes for nonzeros at random points around x0. Needs a problem with a
-// DenseLayout. Branches in user code can hide entries, so check the result.
+// Finds nonzeros at three random points around x0. Needs a problem with a
+// DenseLayout.
+//
+// In Jacobians that the problem writes, every entry that is not exactly 0
+// counts. In those found by finite differences, entries below 1e-7 times the
+// largest in their row, or below 1e-10, count as 0. So do entries of the
+// Hessian below 1e-3 times its largest, or below 1e-6, unless all of it is
+// analytic.
+// Small entries beside large ones can therefore be missed, and so can entries
+// in branches of user code that were not taken. Check the result.
 absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
                                             const ConstVectorRef& x0);
 

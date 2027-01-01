@@ -50,13 +50,13 @@ GaussNewtonWeight EvaluateGaussNewtonWeight(const Loss& loss,
                                             double squared_norm, bool exact) {
   const LossValue rho = EvaluateLoss(loss, squared_norm);
   const double weight = Weight(loss);
-  // rho.first is the curvature across r, and this the curvature along it. Far
-  // out it is zero (Huber) or negative (Cauchy), and leaving out the second
-  // term is better. That also holds a little before: steps get far too long,
-  // and points without curvature make the matrix nearly singular. With 0.3,
-  // robust bundle adjustments and pose graphs take as many steps as with Ceres,
-  // which leaves out every negative second term. With 0, Huber took up to 5
-  // times more. Close to a solution the term makes convergence faster.
+  // rho.first is the curvature across r, and `along` the curvature along it.
+  // For large residuals `along` is zero (Huber) or negative (Cauchy). Even a
+  // small positive value makes the matrix nearly singular and steps far too
+  // long: with a share of 0, robust bundle adjustments with Huber need several
+  // times more steps. With 0.3 they need as many as in Ceres, which leaves out
+  // every negative second term. Close to a solution the term makes convergence
+  // faster, so it is not always left out.
   constexpr double kMinShare = 0.3;
   const double along = rho.first + 2.0 * rho.second * squared_norm;
   const bool keep = exact || along >= kMinShare * rho.first;

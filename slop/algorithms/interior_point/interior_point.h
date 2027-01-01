@@ -20,7 +20,8 @@ std::unique_ptr<ConstraintHandler> MakeBarrierHandler(
     const ProblemInfo& info, const std::vector<RowTreatment>& treatments);
 
 // Restoration for the barrier: a nested loop with its own Formulation, whose
-// rows are elastic, except for dynamics and initial rows.
+// rows are elastic. Initial rows never are, and dynamics only in a second
+// attempt, if the first one fails.
 std::unique_ptr<RelaxationMethod> MakeBarrierRestoration(
     const Restoration& options, const SolverConfig& config);
 

@@ -16,8 +16,9 @@ namespace slop {
 // How much work one particular loop does. Keep one per loop between calls, so
 // that the pool can tell from the last calls whether threads are worth waking.
 struct LoopWork {
-  // Of the last two calls, summed over threads. 0 means unknown. The smaller
-  // one counts, since the first call or an interruption can take far longer.
+  // The last call and the one before it, summed over threads. 0 means unknown.
+  // The pool uses the smaller, since the first call or an interruption can take
+  // far longer.
   double seconds = 0.0;
   double before = 0.0;
 

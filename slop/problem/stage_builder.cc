@@ -42,7 +42,7 @@ Term Differenced(Index size, StageBuilder::Function function) {
 class TermStage final : public Stage {
  public:
   struct Terms {
-    Term dynamics;  // Null if there are none, like the others if in error.
+    Term dynamics;  // Null if there are none. Invalid terms are null too.
     std::vector<Term> residuals;
     std::vector<Term> costs;
     std::vector<Term> constraints;
