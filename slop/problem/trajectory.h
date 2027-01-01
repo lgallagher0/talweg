@@ -41,10 +41,11 @@ class Trajectory {
   // Moves every stage one step earlier, for the same problem one step later:
   // stage k gets what stage k + 1 had, sizes included. At the end, the last
   // running stage is repeated and the final stage stays in place, so the last
-  // state appears twice. The first state's own multipliers follow from the
-  // dynamics row that led to it. Does nothing if the last running stage cannot
-  // follow itself, because it leads to a state of another size. If running
-  // stages differ in size, this allocates and clears the penalties.
+  // state appears twice. The multipliers of the first state's initial rows
+  // follow from those of the dynamics that led to it and of its bounds. Does
+  // nothing if the last running stage cannot follow itself, because it leads to
+  // a state of another size. If running stages differ in size, this allocates
+  // and clears the penalties.
   void ShiftHorizon();
 
   // Whether the stage accessors refer to the same entries in both. True for

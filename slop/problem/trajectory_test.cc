@@ -47,8 +47,11 @@ TEST(TrajectoryTest, ShiftMovesStagesOfDifferentSizes) {
 
   // Rows 0 and 2 of dynamics that led to the new first state.
   ASSERT_EQ(after.initial_multipliers().size(), 2);
-  EXPECT_EQ(after.initial_multipliers()[0], -before.dynamics_multipliers(0)[0]);
-  EXPECT_EQ(after.initial_multipliers()[1], -before.dynamics_multipliers(0)[2]);
+  // The initial rows now also do what the bounds of stage 1 did.
+  const auto z = before.state_bound_multipliers(1);
+  const auto dynamics = before.dynamics_multipliers(0);
+  EXPECT_EQ(after.initial_multipliers()[0], z[0] - dynamics[0]);
+  EXPECT_EQ(after.initial_multipliers()[1], z[2] - dynamics[2]);
   EXPECT_EQ(after.dynamics_multipliers(0), before.dynamics_multipliers(1));
   EXPECT_EQ(after.dynamics_multipliers(1), before.dynamics_multipliers(2));
   EXPECT_EQ(after.dynamics_multipliers(2), before.dynamics_multipliers(2));
@@ -56,9 +59,10 @@ TEST(TrajectoryTest, ShiftMovesStagesOfDifferentSizes) {
   EXPECT_EQ(after.constraint_multipliers(1), before.constraint_multipliers(2));
   EXPECT_EQ(after.constraint_multipliers(2), before.constraint_multipliers(2));
   EXPECT_EQ(after.constraint_multipliers(3), before.constraint_multipliers(3));
+  EXPECT_EQ(after.state_bound_multipliers(0), Eigen::Vector3d(0, z[1], 0));
+  EXPECT_EQ(after.state_bound_multipliers(1),
+            before.state_bound_multipliers(2));
   for (Index k : {0, 1}) {
-    EXPECT_EQ(after.state_bound_multipliers(k),
-              before.state_bound_multipliers(k + 1));
     EXPECT_EQ(after.control_bound_multipliers(k),
               before.control_bound_multipliers(k + 1));
   }
@@ -83,9 +87,9 @@ TEST(TrajectoryTest, ShiftInPlaceDoesTheSame) {
       t.x.transpose(),
       (Eigen::RowVectorXd(11) << 3, 4, 5, 6, 7, 8, 9, 10, 8, 9, 10).finished());
   // Initial (2), then dynamics (2) and constraint (1) of each stage.
-  EXPECT_EQ(t.lambda.transpose(),
-            (Eigen::RowVectorXd(11) << -2, -3, 5, 6, 7, 8, 9, 10, 8, 9, 10)
-                .finished());
+  EXPECT_EQ(t.lambda.transpose(), (Eigen::RowVectorXd(11) << 3 - 2, 4 - 3, 5, 6,
+                                   7, 8, 9, 10, 8, 9, 10)
+                                      .finished());
   EXPECT_EQ(t.penalties, VectorXd::Constant(2, 3.0));
 }
 

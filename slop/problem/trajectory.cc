@@ -109,16 +109,23 @@ void Trajectory::ShiftHorizon() {
     // Penalties stay empty, since the row groups may have changed as well.
   }
 
-  // The first state was held by a dynamics row, f - x_1, and now is by an
-  // initial row, x_0 - initial_state.
+  // The first state was held by a dynamics row, f - x_1, and by its bounds, and
+  // now is by an initial row, x_0 - initial_state, alone.
   if (lambda.size() > 0) {
     const auto dynamics = from->dynamics_multipliers(0);
     for (size_t i = 0; i < shape_->initial_fixed.size(); ++i) {
-      lambda[static_cast<Index>(i)] = -dynamics[shape_->initial_fixed[i]];
+      const Index j = shape_->initial_fixed[i];
+      double& initial = lambda[static_cast<Index>(i)];
+      initial = -dynamics[j];
+      if (z.size() > 0) initial += from->state_bound_multipliers(1)[j];
     }
   }
   // In place this is safe, because it only reads later stages.
   for (Index k = 0; k + 1 < last; ++k) CopyStage(*from, k + 1, k);
+  if (z.size() > 0) {
+    for (const Index j : shape_->initial_fixed)
+      z[offsets().stages[0].x + j] = 0;
+  }
   if (from != this) {
     CopyStage(*from, last - 1, last - 1);
     CopyStage(*from, last, last);
