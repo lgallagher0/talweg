@@ -52,9 +52,9 @@ config.curvature = slop::GaussNewton{};
 
 Gauss–Newton drops second derivatives of the dynamics. With either curvature model, an FDDP-style rollout keeps the guessed states and closes dynamics gaps gradually.
 
-On 65 control problems, DDP solved 62 and iLQR solved 49. Keeping exact curvature and replacing the rollout with a linear step gave 54 solves.
+Of the 65 control problems in the tuning set, DDP solved 62 and iLQR solved 49. Keeping exact curvature and replacing the rollout with a linear step gave 54 solves.
 ], [
-#figure(image("pictures/wheel.svg",width:100%,alt:"The six settings of the DDP preset."), caption: [Green marks the DDP preset. For hard actuator limits, #link("https://roboti.us/lab/papers/TassaICRA14.pdf")[Box-DDP] solves a box QP at each stage and clamps the control after feedback. State and path constraints still use an augmented Lagrangian. Inspired by #link("https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png")[Uno’s solver wheel] \[1\].])
+#figure(image("pictures/wheel.svg",width:100%,alt:"The six settings of the DDP preset."), caption: [Green marks the six choices in the DDP preset. Switching to iLQR changes only the curvature sector, from exact Hessian to Gauss–Newton. Inspired by #link("https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png")[Uno’s solver wheel] \[1\].])
 ])
 #v(8pt)
 #pair[
@@ -114,11 +114,11 @@ We timed solvers on AMD EPYC 9R14 (x86-64) on AWS. We counted solutions and obje
 
 IPOPT and FATROP ran against slop’s InteriorPoint preset. Aligator ran against InteriorPoint and ProximalAl on the same suite. Ceres ran against LevenbergMarquardt.
 
-For constrained problems we paired solutions whose objectives differed by at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 9).
+For constrained problems we paired solutions whose objectives differed by at most $10^(-4) max(1, abs(f))$, where $f$ is the reference objective. For Ceres we measured time to a common cost (Section 11.3).
 
 The first three rows use tuning problems. On small nonlinear programs IPOPT took 8.62 times as long on average. On large programs the ratio fell to 1.02, with individual ratios from 0.2 to 7.
 
-Counts include only matching solutions. For example, slop matched IPOPT’s cost on nine robot problems and FATROP’s on ten.
+For constrained problems, the numbers in parentheses count pairs with matching costs. On the robot suite, slop matched IPOPT on nine problems and FATROP on ten.
 ]
 
 #pagebreak()
@@ -141,7 +141,7 @@ In the profiles \[4\] for the 206 small test problems, FilterSqp tied for first 
 FunnelSqp solved 200 of the 206, the most of any preset. FilterSqp struggled on larger problems, where it spent most of its time solving quadratic programs from scratch.
 
 == Time and memory
-On the Linux tuning set, the median small solve took 0.24 ms with InteriorPoint and 2.5 ms with IPOPT. Fixed costs explain much of the gap. Those fixed costs account for a smaller share of the time on large problems.
+On the Linux tuning set, the median small solve took 0.24 ms with InteriorPoint and 2.5 ms with IPOPT. Fixed costs explain much of the gap and account for a smaller share of the time on large problems.
 
 On power grids, slop used up to 2.1 times as much memory as IPOPT. Both solved all 14 timed cases. We left the largest grid (78,484 buses) out of the timing runs.
 ][
@@ -165,7 +165,7 @@ Changing the preset helped on the 16 throwing problems. ProximalAl matched Aliga
 ]
 
 #pagebreak()
-#plot(5, "Warm starts on AMD EPYC 9R14 (x86-64). The height of each curve gives the fraction of problems solved within the time on the horizontal axis. We excluded the first solve of each sequence from the timings.")
+#plot(5, "Warm starts on AMD EPYC 9R14 (x86-64). Each curve shows the fraction of samples solved within a given time. We omit the first sample of each sequence.")
 
 #pair[
 = Model predictive control
@@ -182,21 +182,21 @@ InteriorPoint solved all 152 problems and had the lowest median time on each seq
 == One iteration per sample
 With this limit, acados was faster. On the quadruped it took 8.8 ms per sample against 45 ms for FilterSqp. The median error in the first control was 7% for acados and 32% for FilterSqp.
 
-The quadrotor was sensitive to the iteration limit. In a separate closed-loop test with new disturbances, cutting each solve to three iterations left the cost unchanged. Cutting it to one raised the cost from 6.07 to 15.6.
+In closed-loop flight with new disturbances, the quadrotor cost was 6.07 both at convergence and with three iterations per sample. One iteration raised it to 15.6.
 
 == Collision and contact
-A trajectory can satisfy every constraint at the sampled times and still hit a shelf between samples. On 24 runs with a robot arm between shelves, InteriorPoint met the numerical test 18 times. Only two paths cleared the shelf. Ddp cleared it on all 24.
+A trajectory can satisfy every constraint at the sampled times and still hit a shelf between samples. In 24 runs with a robot arm, InteriorPoint met the optimality tolerance 18 times. Only two of those paths cleared the shelf. DDP cleared it on all 24 runs.
 
-Contact posed a different problem. With contact modeled as a penalty, IPOPT got the hopper to the goal on 6 of 15 runs. None of the other methods we tested reached it.
+The hopper must move one meter and come to rest. Complementarity constraints model contact and friction. For example, the product of normal force and ground clearance must be zero.
 
-The arm and hopper illustrate why we checked the trajectories independently. A controller needs clearance along the whole path, and a stationary point of the contact problem can leave the robot short of its goal.
+With progressively tighter bounds on the complementarity products, DDP and ProximalAl each reached the goal on all 15 runs. With a penalty on the same products, only IPOPT reached the goal, on 6 of 15 runs.
 ][
 = Solver settings
 InteriorPoint was also sensitive to the curvature choice in Section 1. On the same tuning set, it solved all 65 control problems with exact curvature and 43 with Gauss–Newton. The next example compares how four presets converge when all four succeed.
 
 #plot(8, "Four presets on a 100-stage quadrotor problem. The right panel shows how long constraint violations persist after the objective settles.")
 
-We chose a case where all four reached a cost of 0.2079 from the same guess. FilterSqp took 15 iterations, Ddp 38, ProximalAl 39 and InteriorPoint 44.
+All four reached a cost of 0.2079 from the same guess. FilterSqp took 15 iterations, DDP 38, ProximalAl 39 and InteriorPoint 44. In DDP and ProximalAl, violations fell in stages as multipliers and penalties changed.
 
 #plot(7, "Speedup of InteriorPoint on AMD EPYC 9R14 (x86-64) as more threads evaluate the stages. The Riccati recursion runs on one thread.")
 
@@ -204,29 +204,27 @@ Stage evaluation took 79% of the arm’s time and 33% of the humanoid’s. With 
 ]
 
 #pagebreak()
-#plot(6, "Total solve time for Ceres and slop on AMD EPYC 9R14 (x86-64), excluding setup. Both used the same Ceres cost functions. We compiled slop for the test CPU and used Ubuntu’s Ceres 2.2.0 package, which may favor slop.")
-
 #pair[
-= Least squares
-We compared slop’s LevenbergMarquardt preset with Ceres on 16 synthetic problems. In the street scenes, cameras see nearby points. In the rings, most cameras see most points. The grid and sphere tests fit poses in two and three dimensions.
+= Differential dynamic programming
+A backward Riccati pass gives a feedforward step $k_t$ and a feedback gain $K_t$ at each stage. For a step length $alpha$, the forward pass applies
+$ u'_t = u_t + alpha k_t + K_t (x'_t - x_t) $
+and simulates the nonlinear dynamics. Feedback corrects for the difference between the simulated state $x'_t$ and the nominal state $x_t$. In MPC, a controller can solve ahead and use the returned gains to adjust the command when the measurement arrives.
 
-== Time to the same cost
-Ceres checks the relative change in cost or the gradient. slop checks the gradient or stops at roundoff. Ceres finished first on 12 of 16 problems on one thread, even though both reached nearly the same cost in about the same time.
+*DDP and iLQR.* DDP uses second derivatives of the dynamics. The Gauss–Newton approximation in iLQR requires only their Jacobians. Both support hard control limits and feasibility-driven rollouts.
 
-We measured when each solver first came within $10^(-9)$ of the best cost either found, in relative terms. The geometric mean of Ceres time divided by slop time was 1.01 on one thread and 1.06 on eight. Ceres was faster on spheres at every size. slop was faster on rings.
+*Feasibility-driven DDP.* A planned path may clear an obstacle even if simulating the initial controls leads to a collision. An FDDP-style rollout \[5\] keeps the planned states as the initial guess. A step of length $alpha$ leaves a fraction $1-alpha$ of each gap between a predicted state and the next nominal state.
 
-With outliers in 5% of the data and robust losses, slop reached the target sooner on average. Ceres finished first on 14 of 16. Five slop runs reached the target but failed slop’s own convergence test.
+*Augmented Lagrangian.* The DDP preset uses multipliers and penalties for state and control bounds, path constraints and terminal conditions. The ProximalAl preset follows #link("https://doi.org/10.1109/TRO.2025.3554437")[ProxDDP] in applying the same treatment to the dynamics. It updates states and controls together in a linear step.
 
-== Adding constraints
-On eight problems with constraints such as fixed distances, we tried enforcing equalities directly and using an augmented Lagrangian. Final costs agreed to $10^(-10)$. Direct enforcement was up to 2.2 times as fast on streets and rings and up to 12% slower on pose graphs. Ceres only supports bounds, so we compared the two slop settings.
+*Box-DDP.* In the #link("https://github.com/lgallagher0/talweg/blob/c2bea36/examples/box_problems.h#L71-L99")[four-wheel braking example], the left wheels have less grip than the right. When a brake saturates, the backward pass can adjust the other three to slow the vehicle while limiting yaw.
 
-#heading(level: 2, numbering: none)[Software and data]
-#text(size: 9.5pt)[
-#link("https://github.com/lgallagher0/talweg")[Source code] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/benchmarks.md")[Protocol and summary data] · #link("https://github.com/lgallagher0/talweg/blob/c305440874148a9975d42970fbb0fa3c69d6fb87/docs/slop.pdf")[Full derivations, tables and NIST regression results].
-]
+Box-DDP solves a box-constrained quadratic program at each stage. For three or more controls, slop uses projected Newton as in Tassa et al. \[6\]. The same factorization gives the feedback gains for the free controls. The rollout clips the controls after feedback, so actuator limits hold even if the solver stops early. Other constraints still use the augmented Lagrangian.
+
+= Constrained least squares
+#link("https://ceres-solver.readthedocs.io/latest/modeling_faqs.html")[Ceres] supports bounds on individual parameters. slop’s Levenberg–Marquardt solver also handles nonlinear equalities and inequalities with an augmented Lagrangian. In bundle adjustment we can fix the distance between two landmarks while estimating both positions.
 ][
 = Experimental protocol
-The library developers ran the comparisons. We split the small problems by a hash of the name, so related problems can appear in both sets. For larger problems we split by family or system. Earlier versions of slop had run on one small test problem (_model_) and on all the control problems.
+We split small problems into tuning and test sets by a hash of the problem name. For larger problems we split by family or system. Of the 90 small and medium control problems, we used 65 for tuning and 25 for testing.
 
 == Accuracy
 For constrained problems, an independent checker recomputed feasibility, stationarity and complementarity in the original units. Each had to pass a tolerance of $10^(-6)$. As in IPOPT, we divided the last two errors by $max(1, "mean" abs(lambda) / 100)$. We accepted infeasibility reports only on problems known to be infeasible.
@@ -234,24 +232,38 @@ For constrained problems, an independent checker recomputed feasibility, station
 We set IPOPT’s tolerances to match and disabled bound relaxation. With its defaults, IPOPT reported convergence on all 14 held-back grids but missed our test on every one. FATROP 1.1.8 uses a fixed bound relaxation of $10^(-8)$.
 
 == Hardware and timing
-We used a shared Apple M4 for Table 1 and Figure 4. We counted first attempts, including timeouts. The grid results precede two FilterSqp fixes.
+We used a shared Apple M4 for Table 1 and Figure 4. We counted first attempts, including timeouts.
 
 We measured elapsed time on AWS c7a.4xlarge instances with AMD EPYC 9R14 processors (x86-64), Ubuntu 24.04, GCC 13.3 and OpenBLAS 0.3.26. Each pair ran on the same host. We used one thread unless stated.
 
 For control problems we took the best of five runs against FATROP and three against IPOPT. Power flow ran once. We used medians for Aligator and Ceres, excluding a disturbed single-thread bundle run.
+
+== Least squares timings
+slop and Ceres used the same cost functions on the 16 bundle adjustment and pose graph problems in Figure 3. We compiled slop for the test CPU and used Ubuntu’s Ceres 2.2.0 package.
+
+On one thread, Ceres finished first on 12 of 16 problems. Since the stopping tests differ, we also measured time to a common cost, excluding setup. At a relative tolerance of $10^(-9)$ around the best cost either solver found, the geometric mean of the time ratios (Ceres/slop) was 1.01.
+
+#heading(level: 2, numbering: none)[Software and data]
+#text(size: 9.5pt)[
+#link("https://github.com/lgallagher0/talweg")[Source code] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/methods.md#ddp-variants")[DDP variants] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/benchmarks.md")[Protocol and summary data] · #link("https://github.com/lgallagher0/talweg/blob/c305440874148a9975d42970fbb0fa3c69d6fb87/docs/slop.pdf")[Full derivations, tables and NIST regression results].
+]
 ]
 
 
-#v(5pt)
+#v(11pt)
 #block(above: 2pt, below: 3pt)[#text(size: 11pt, weight: "bold")[Selected references]]
 #show: body => text(size: 8.6pt, body)
-#set par(justify: false, leading: .32em, spacing: 3pt)
+#set par(justify: false, leading: .34em, spacing: 4pt)
 #pair[
 \[1\] C. Vanaret and S. Leyffer. #link("https://doi.org/10.1007/s12532-026-00310-9")[Implementing a unified solver for nonlinearly constrained optimization]. _Math. Program. Comput._ (2026).
 
 \[2\] A. Wächter and L. T. Biegler. #link("https://doi.org/10.1007/s10107-004-0559-y")[On the implementation of an interior-point filter line-search algorithm for large-scale nonlinear programming]. _Math. Program._ 106, 25–57 (2006).
-][
-\[3\] L. Vanroye, A. Sathya, J. De Schutter and W. Decré. #link("https://doi.org/10.1109/IROS55552.2023.10342336")[FATROP: A fast constrained optimal control problem solver for robot trajectory optimization and control]. _IROS_, 10036–10043 (2023).
 
+\[3\] L. Vanroye, A. Sathya, J. De Schutter and W. Decré. #link("https://doi.org/10.1109/IROS55552.2023.10342336")[FATROP: A fast constrained optimal control problem solver for robot trajectory optimization and control]. _IROS_, 10036–10043 (2023).
+][
 \[4\] E. D. Dolan and J. J. Moré. #link("https://doi.org/10.1007/s101070100263")[Benchmarking optimization software with performance profiles]. _Math. Program._ 91, 201–213 (2002).
+
+\[5\] C. Mastalli et al. #link("https://doi.org/10.1109/ICRA40945.2020.9196673")[Crocoddyl: An efficient and versatile framework for multi-contact optimal control]. _ICRA_, 2536–2542 (2020).
+
+\[6\] Y. Tassa, N. Mansard and E. Todorov. #link("https://roboti.us/lab/papers/TassaICRA14.pdf")[Control-limited differential dynamic programming]. _ICRA_, 1168–1175 (2014).
 ]
