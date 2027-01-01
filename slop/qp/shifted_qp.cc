@@ -247,8 +247,9 @@ void ShiftedQp::Solve(const QpProblem& qp, double tolerance,
       for (Index i = 0; i < target.size(); ++i) {
         if (in_e_[i]) target[i] = qp.row_lower[i] / row_norm_[i];
       }
-      problem_.gradient -=
-          weight_ * (equalities_.transpose() * target).cwiseQuotient(units_);
+      problem_.gradient.array() *= units_.array();
+      problem_.gradient -= weight_ * (equalities_.transpose() * target);
+      problem_.gradient.array() /= units_.array();
     }
   }
   if (!problem_.same_matrices) {
