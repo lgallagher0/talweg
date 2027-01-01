@@ -98,10 +98,15 @@ fetch daqp https://github.com/darnstrom/daqp v0.12.1 \
 build daqp -DDAQP_MULTISTAGE=OFF
 
 # PIQP. Its stagewise backend also needs BLASFEO.
+# Its sparse LDL' asks for products that are rounded before they are subtracted.
+# A pivot that cancels is then often exactly 0, which turns on refinement. GCC's
+# default fuses the two statements anyway, and the pivot is noise. This is
+# Clang's default, which does not.
 fetch piqp https://github.com/PREDICT-EPFL/piqp v0.8.2 \
   27bfe3a9aa98c6a281ccd43f8745cc7c7bdfb442
 build piqp -DBUILD_WITH_BLASFEO=OFF -DBUILD_C_INTERFACE=OFF \
-  -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF
+  -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF \
+  -DCMAKE_CXX_FLAGS="$native -ffp-contract=on"
 
 # MUMPS: sequential, double precision (which calls single), METIS orderings.
 # The copy inside Homebrew's ipopt has no headers and is not linked to a BLAS.
