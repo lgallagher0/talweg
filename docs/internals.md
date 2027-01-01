@@ -114,6 +114,8 @@ before relying on them, since other linear solvers leave this collection empty.
 Without a barrier, a bound or row either holds in the gains or has no effect.
 It holds if its bounds are equal or if it is active, unless it is a soft row
 that is violated at a constant price.
+If more rows hold than later controls can satisfy from another state, a soft row
+would have to give way there. The gains do not know which one, and can be wrong.
 
 ### Control-limited sweep
 

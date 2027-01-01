@@ -233,6 +233,7 @@ struct TwoSteps {
   double goal_upper = 0.0;
   bool goal_by_bounds = false;
   std::optional<Penalty> soft;
+  double cost = 1.0;
 
   OcpProblem Build() const {
     OcpProblem problem(Eigen::VectorXd::Constant(1, start));
@@ -242,7 +243,7 @@ struct TwoSteps {
           1, [](auto&& x, auto&& u, auto&& next) { next[0] = x[0] + u[0]; }));
       const auto control =
           Autodiff(1, [](auto&&, auto&& u, auto&& out) { out[0] = u[0]; });
-      stage.AddResidual("effort", control);
+      stage.AddResidual("effort", control, LeastSquares{.weight = cost});
       if (k == 0 && limit_by_row) {
         stage.AddConstraint("limit", control, {.upper = limit});
       } else if (k == 0) {
@@ -295,6 +296,9 @@ TEST(GainsTest, KnowWhichConstraintsHold) {
       // A spring.
       {{.soft = L2Penalty{.weight = 1.0}}, -1.0 / 3.0, -0.5},
       {{.goal_upper = inf, .soft = L2Penalty{.weight = 1.0}}, -1.0 / 3.0, -0.5},
+      // The units of the cost do not matter.
+      {{.cost = 1e6}, -0.5, -1.0},
+      {{.limit = 0.2, .limit_by_row = true, .cost = 1e6}, 0.0, -1.0},
   };
   SolverConfig box_controls = presets::Ddp();
   box_controls.step = NonlinearRollout{.box_controls = true};
@@ -319,6 +323,39 @@ TEST(GainsTest, KnowWhichConstraintsHold) {
       EXPECT_NEAR(result.gains[1](0, 0), second, 1e-3);
     }
   }
+}
+
+// The QP stops a little inside of the limits, and multipliers are tiny too.
+TEST(GainsTest, KnowWhatHoldsWithATinyCost) {
+  OcpProblem problem(Eigen::VectorXd::Constant(1, 1.0));
+  for (int k = 0; k < 4; ++k) {
+    StageBuilder stage(Euclidean(1), 2);
+    stage.SetDynamics(Autodiff(1, [](auto&& x, auto&& u, auto&& next) {
+      next[0] = x[0] + u[0] + 0.5 * u[1];
+    }));
+    stage.AddResidual("size",
+                      Autodiff(3,
+                               [](auto&& x, auto&& u, auto&& out) {
+                                 out[0] = x[0];
+                                 out[1] = u[0];
+                                 out[2] = u[1];
+                               }),
+                      LeastSquares{.weight = 1e-6});
+    stage.SetControlBounds({.lower = -0.2, .upper = 0.2});
+    problem.AddStage(stage.Build());
+  }
+  problem.AddStage(StageBuilder(Euclidean(1), 0).Build());
+  SolverConfig config = presets::FilterSqp();
+  config.subproblem = QpSolver{.backend = QpBackendType::kInterior};
+  config.tolerances = {.primal = 1e-9, .dual = 1e-9, .complementarity = 1e-9};
+  auto solver = Solver::Create(std::move(problem), config);
+  ASSERT_TRUE(solver.ok()) << solver.status();
+  const SolveResult result = solver->Solve(solver->MakeTrajectory());
+  ASSERT_EQ(result.status, SolveStatus::kConverged);
+  ASSERT_EQ(result.gains.size(), 5);
+  // All of these controls are at their limits.
+  EXPECT_LT(result.gains[0].norm(), 1e-3);
+  EXPECT_LT(result.gains[1].norm(), 1e-3);
 }
 
 INSTANTIATE_TEST_SUITE_P(Presets, ControlLoopTest,

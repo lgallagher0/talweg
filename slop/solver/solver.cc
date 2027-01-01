@@ -640,12 +640,13 @@ SolveStatus Solver::Impl::Finish(LoopStatus status) {
 // when other things change a little: with equal bounds, or at a bound with a
 // multiplier. Not at a soft L1 row that is violated, where the multiplier is at
 // its `limit` and c is free to move. This is the test of primal-dual active set
-// methods. Roundoff cannot fool it: away from a bound the multiplier is smaller
-// than the distance, and at a bound it is larger.
+// methods. It compares the multiplier with the distance to the bound times a
+// typical curvature, which has the same units. Near a bound with a tiny
+// multiplier the answer can be wrong.
 bool IsHeld(double multiplier, double c, double lower, double upper,
-            double limit = kInfinity) {
-  const double above = multiplier + c - upper;
-  const double below = multiplier + c - lower;
+            double curvature, double limit = kInfinity) {
+  const double above = multiplier + curvature * (c - upper);
+  const double below = multiplier + curvature * (c - lower);
   if (lower == upper) return std::abs(above) <= limit;
   return above > 0.0 ? above <= limit : below < 0.0 && below >= -limit;
 }
@@ -657,7 +658,6 @@ bool IsHeld(double multiplier, double c, double lower, double upper,
 // bounds without a barrier either hold or do not count, whatever method the
 // solve used.
 bool Solver::Impl::HaveGains(SolveStatus status) {
-  constexpr double kStiff = 1e-8;  // 1 / rho
   const ProblemInfo& info = evaluator->info();
   if (kkt_solver == nullptr ||
       !std::holds_alternative<OcpLayout>(info.layout)) {
@@ -692,17 +692,28 @@ bool Solver::Impl::HaveGains(SolveStatus status) {
   formulation->BuildKkt(it, state.current.values, evaluator->derivatives(),
                         &system, state.scratch_rhs);
   system.diagonal.array() += hessian.identity;
+  // The mean of |H * 1|, to compare multipliers with distances.
+  double curvature = hessian.identity;
+  if (hessian.matrix != nullptr) {
+    auto product = state.scratch_rhs.head(info.num_steps);
+    product.setZero();
+    state.scratch_solution.setOnes(info.num_steps + info.num_rows);
+    hessian.matrix->MultiplyAdd(
+        1.0, state.scratch_solution.head(info.num_steps), product);
+    curvature += product.lpNorm<1>() / info.num_steps;
+  }
+  if (curvature == 0.0) curvature = 1.0;
   for (Index i = 0; i < info.num_rows; ++i) {
     const RowTreatment& row = treatments[i];
     if (row.method == RowMethod::kFree || row.barrier || row.elastic) continue;
     const double limit =
         row.method == RowMethod::kPenalized ? row.weight : row.multiplier_limit;
     if (!IsHeld(it.lambda[i], state.current.values.rows[i], info.row_lower[i],
-                info.row_upper[i], limit)) {
+                info.row_upper[i], curvature, limit)) {
       system.kinds[i] = RowKind::kInactive;
     } else if (is_spring(row)) {
-      system.kinds[i] = RowKind::kRegularized;
-      system.d[i] = kStiff;
+      system.kinds[i] = RowKind::kExact;
+      system.d[i] = 0.0;
     }
   }
   if (!std::holds_alternative<Barrier>(config.inequalities)) {
@@ -711,7 +722,7 @@ bool Solver::Impl::HaveGains(SolveStatus status) {
       const Index p = info.point_of_step[j];
       system.pinned[j] =
           p >= 0 && IsHeld(it.z_upper[j] - it.z_lower[j], it.x[p],
-                           info.lower[j], info.upper[j]);
+                           info.lower[j], info.upper[j], curvature);
     }
   }
   const TimeLedger::Scope scope(&ledger, TimeCategory::kLinearAlgebra);
