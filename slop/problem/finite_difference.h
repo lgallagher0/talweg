@@ -20,9 +20,8 @@ inline constexpr double kOneSidedStep = 1.5e-8;
 // error of up to 1e-8 next to a bound.
 inline constexpr double kNestedStep = 1e-4;
 
-// How far to move each step coordinate forward and backward. Either may be 0. A
-// derivative is the change between the two points over plus + minus. If both
-// are 0 there is no room to move, and derivatives are taken to be 0.
+// How far to move each step coordinate forward and backward. One of them may be
+// 0. A derivative is the change between the two points over plus + minus.
 struct ProbeSteps {
   Eigen::VectorXd plus;
   Eigen::VectorXd minus;
@@ -52,25 +51,36 @@ class ProbeSpace {
   // room, otherwise to the side with more room. Steps are relative to the size
   // of the variable. No probe crosses a bound. From just outside of one, probes
   // go inwards. Where the violation is larger than a probe, bounds are ignored.
-  // So are equal bounds, which leave no room, while multipliers and gains need
-  // the derivatives.
+  // So are equal bounds, and others without room for a probe, while multipliers
+  // and gains need the derivatives.
   void ChooseSteps(const Eigen::VectorXd& z, double central, double one_sided,
                    ProbeSteps* steps) const;
 
   // For a coordinate whose difference was undefined, as next to the edge of a
   // function's domain. Sets its steps to go one way only, first forward and
   // then backward, until difference() returns that it is defined. Returns
-  // whether it ever did.
+  // whether it ever did. ChooseSteps then goes that way at once, as long as the
+  // coordinate is within one probe of here.
   template <typename F>
   bool TryEachSide(const Eigen::VectorXd& z, Index j, double one_sided,
-                   ProbeSteps* steps, const F& difference) const {
+                   ProbeSteps* steps, const F& difference) {
+    const double plus = steps->plus[j];
+    const double minus = steps->minus[j];
     for (const bool forward : {true, false}) {
-      if (ChooseSide(z, j, forward, one_sided, steps) && difference()) {
-        return true;
+      const double other = forward ? minus : plus;
+      if (other == 0.0) continue;  // This side has just failed.
+      if (!ChooseSide(z, j, forward, one_sided, steps) || !difference()) {
+        continue;
       }
+      if (const Index i = point_of_step_[j]; i >= 0) {
+        edges_[j] = {.at = z[i], .away = forward ? 1 : -1};
+      }
+      return true;
     }
     return false;
   }
+  // For a new solve, in which the functions may be others.
+  void ForgetEdges() { edges_.assign(num_steps(), Edge()); }
 
   // Sets `out`, which must equal `z` before, to z (+) sign * steps in the given
   // coordinates. `dx` is workspace of size num_steps, and all zero before and
@@ -88,6 +98,11 @@ class ProbeSpace {
     double above;
     double below;
   };
+  // Where only one way led to a defined difference, and which.
+  struct Edge {
+    double at = 0.0;
+    int away = 0;  // 0 for no edge.
+  };
   Room FindRoom(const Eigen::VectorXd& z, Index j, double largest_step) const;
   // One step as large as `one_sided` or the bounds allow. Returns false, and
   // sets both steps to 0, if that is too small for a difference.
@@ -99,6 +114,7 @@ class ProbeSpace {
   Index manifold_steps_ = 0;
   Index num_flat_ = 0;
   std::vector<Index> point_of_step_;
+  std::vector<Edge> edges_;  // By step coordinate.
 };
 
 // Columns that can be moved at the same time.

@@ -387,6 +387,7 @@ class SparseRoots final : public Nlp {
 
 TEST(NlpDifferencesTest, OneSideOfAnEdgeIsEnough) {
   const Eigen::Vector4d x(0.0, 0.0, 1.0, 1.0);
+  const Eigen::Vector4d inwards(1.0, 1.0, -1.0, 0.0);
   for (const bool fixed : {false, true}) {
     const double room = fixed ? 0.0 : kInfinity;
     const Eigen::VectorXd lower = x.array() - room;
@@ -418,6 +419,10 @@ TEST(NlpDifferencesTest, OneSideOfAnEdgeIsEnough) {
       EXPECT_GT(hessian(1, 1), 1.0);
       EXPECT_LT(hessian(2, 2), -1.0);
       EXPECT_NEAR(hessian(3, 3), 2.0, 1e-3);
+      // It knows by now where the edges are.
+      const int before = (*evaluator)->counts().finite_difference_probes;
+      ASSERT_TRUE((*evaluator)->EvaluateDerivatives(x + 1e-9 * inwards));
+      EXPECT_LE((*evaluator)->counts().finite_difference_probes - before, 7);
     }
   }
 }

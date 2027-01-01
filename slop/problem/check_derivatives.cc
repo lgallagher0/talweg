@@ -106,7 +106,7 @@ Eigen::VectorXd Detour(const ProbeSpace& space, const Eigen::VectorXd& z) {
 
 // The derivatives of f(z), a vector, by each step coordinate.
 template <typename F>
-Eigen::MatrixXd Differences(const ProbeSpace& space, const Eigen::VectorXd& z,
+Eigen::MatrixXd Differences(ProbeSpace& space, const Eigen::VectorXd& z,
                             double central, double one_sided, const F& f) {
   const Index n = space.num_steps();
   ProbeSteps steps{Eigen::VectorXd::Zero(n), Eigen::VectorXd::Zero(n)};
@@ -120,7 +120,7 @@ Eigen::MatrixXd Differences(const ProbeSpace& space, const Eigen::VectorXd& z,
     const Eigen::VectorXd plus = f(point);
     space.Move(z, column, -1.0, steps.minus, dx, point);
     const double step = steps.plus[j] + steps.minus[j];
-    result.col(j) = (plus - f(point)) / std::max(step, 1e-300);
+    result.col(j) = (plus - f(point)) / step;
     space.Restore(z, column, point);
     return result.col(j).allFinite();
   };
@@ -179,7 +179,7 @@ class NlpChecker {
   const NlpStructure& structure() const { return problem_.structure(); }
   const ProblemInfo& info() const { return evaluator_->info(); }
   Evaluator& evaluator() { return *evaluator_; }
-  const ProbeSpace& space() const { return space_; }
+  ProbeSpace& space() { return space_; }
 
   absl::Status CheckPoint(const ConstVectorRef& x) const {
     if (x.size() != info().num_points) {
@@ -304,7 +304,7 @@ Eigen::VectorXd SomeWeights(Index size) {
 
 // Compares `analytic` with differences of `gradient`, a function of the point.
 template <typename Gradient>
-bool CompareWithGradient(const NlpChecker& checker, const Eigen::VectorXd& x,
+bool CompareWithGradient(NlpChecker& checker, const Eigen::VectorXd& x,
                          const std::string& name,
                          const Eigen::MatrixXd& analytic, bool rough,
                          const Gradient& gradient, Report* report) {

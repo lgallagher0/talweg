@@ -181,6 +181,7 @@ bool StageEvaluator::supplies_hessian() const {
 
 void StageEvaluator::Restart(const Bounds& parameters) {
   ForgetPoint();
+  space_.ForgetEdges();
   num_probes_ = 0;
   const Eigen::VectorXd p_lower = parameters.lower.Expand(num_p_);
   const Eigen::VectorXd p_upper = parameters.upper.Expand(num_p_);
@@ -314,9 +315,7 @@ void StageEvaluator::Raw(const StageParts& parts, MatrixRef residuals,
       b = &work.backward;
     }
     space_.Restore(work.point, column, work.probe);
-    const double step = work.steps.plus[j] + work.steps.minus[j];
-    // Without room to move, a and b are the same and everything below is 0.
-    const double scale = step > 0.0 ? 1.0 / step : 0.0;
+    const double scale = 1.0 / (work.steps.plus[j] + work.steps.minus[j]);
     bool defined = true;
     if (probe.cost) {
       work.gradient[j] = scale * (a->cost - b->cost);
@@ -663,10 +662,6 @@ void StageEvaluator::AddProbedHessian(const StageParts& parts,
     const bool forward = hessian_steps_.plus[j] > 0.0;
     const Eigen::VectorXd& steps =
         forward ? hessian_steps_.plus : hessian_steps_.minus;
-    if (steps[j] == 0.0) {
-      out.setZero();
-      return true;
-    }
     const absl::Span<const Index> column(&j, 1);
     const double sign = forward ? 1.0 : -1.0;
     space_.Move(hessian_point_, column, sign, steps, dx_, hessian_probe_);

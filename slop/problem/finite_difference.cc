@@ -8,6 +8,12 @@
 #include <utility>
 
 namespace slop {
+namespace {
+
+// Relative to the size of a variable. Smaller differences mean nothing.
+constexpr double kSmallestStep = 1e-13;
+
+}  // namespace
 
 ProbeSpace::ProbeSpace(std::shared_ptr<const Manifold> manifold, Index num_flat)
     : manifold_(std::move(manifold)), num_flat_(num_flat) {
@@ -27,6 +33,7 @@ ProbeSpace::ProbeSpace(std::shared_ptr<const Manifold> manifold, Index num_flat)
   lower = Eigen::VectorXd::Constant(num_steps(), -kInfinity);
   upper = Eigen::VectorXd::Constant(num_steps(), kInfinity);
   scale = Eigen::VectorXd::Ones(num_steps());
+  ForgetEdges();
 }
 
 ProbeSpace::Room ProbeSpace::FindRoom(const Eigen::VectorXd& z, Index j,
@@ -36,9 +43,10 @@ ProbeSpace::Room ProbeSpace::FindRoom(const Eigen::VectorXd& z, Index j,
   const double above = upper[j] - at;
   const double below = at - lower[j];
   const double reach = largest_step * size;
-  // Equal bounds leave no room. Beyond the others, the function is already used
-  // further outside than a probe goes.
-  if (lower[j] == upper[j] || above < -reach || below < -reach) {
+  // Without room between the bounds, one side has to do. Beyond them, the
+  // function is already used further outside than a probe goes.
+  if (upper[j] - lower[j] < 4.0 * kSmallestStep * size || above < -reach ||
+      below < -reach) {
     return {size, kInfinity, kInfinity};
   }
   // Rounding alone can put a point just outside. Probe inwards from there.
@@ -53,6 +61,14 @@ void ProbeSpace::ChooseSteps(const Eigen::VectorXd& z, double central,
       steps->plus[j] = central > 0.0 ? central : one_sided;
       steps->minus[j] = central;
       continue;
+    }
+    if (const Edge& edge = edges_[j]; edge.away != 0) {
+      const double reach = (central > 0.0 ? central : one_sided) *
+                           std::max(std::abs(z[i]), scale[j]);
+      if (std::abs(z[i] - edge.at) <= reach &&
+          ChooseSide(z, j, edge.away > 0, one_sided, steps)) {
+        continue;
+      }
     }
     const Room room = FindRoom(z, j, std::max(central, one_sided));
     const double h = central * room.size;
@@ -86,7 +102,7 @@ bool ProbeSpace::ChooseSide(const Eigen::VectorXd& z, Index j, bool forward,
     h *= 0.99;
   }
   h = forward ? (z[i] + h) - z[i] : z[i] - (z[i] - h);
-  if (h < 1e-13 * room.size) return false;
+  if (h < kSmallestStep * room.size) return false;
   step = h;
   return true;
 }
