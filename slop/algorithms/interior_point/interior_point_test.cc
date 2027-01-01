@@ -127,6 +127,21 @@ TEST(InteriorPointTest, SoftL2RowsAreExactAtTheirLimit) {
   }
 }
 
+// The pieces of the soft row that a step plans with can go round in circles.
+// The solver must not keep an uphill step from there.
+TEST(InteriorPointTest, UnfinishedPlansDoNotLeadUphill) {
+  auto p = std::make_unique<Quadratic>(2);
+  p->Q << -2.0, 2.0, 2.0, -1.0;
+  p->q << 3.0, -2.0;
+  p->s.x_lower = Vector::Constant(2, -4.0);
+  p->s.x_upper = Vector::Constant(2, 4.0);
+  p->AddRow(Eigen::Vector2d(-2.0, 2.0), -1.0, -kInfinity, -2.0);
+  p->AddRow(Eigen::Vector2d(2.0, 2.0), 1.0, 1.0, kInfinity, L2Penalty{1.0});
+  const SolveResult result = SolveWith(std::move(p), Vector::Zero(2));
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_LT(result.stats.iterations, 15);
+}
+
 // min x^2 / 2 + y^2 / 2 with y = x + u and a soft u >= limit. Without the row,
 // u = -x / 2. An inactive row must not change the gain.
 TEST(InteriorPointTest, GainsFollowSoftL2Rows) {

@@ -126,19 +126,18 @@ class KktStepSolver final : public StepSolver {
       }
       return status;
     };
-    bool planned = false;
-    for (int k = 0; k < kMaxPlans && state.formulation->PlanActiveSet(
-                                         at.iterate, at.values, step);
+    const bool was_downhill = step->model.linear < 0.0;
+    int k = 0;
+    for (; k < kMaxPlans &&
+           state.formulation->PlanActiveSet(at.iterate, at.values, step);
          ++k) {
-      planned = true;
       if (const StepStatus status = solve_again(); status != StepStatus::kOk) {
         return status;
       }
     }
-    // An unfinished plan may not lead downhill. The original step does.
-    if (planned && step->model.linear >= 0.0 &&
-        at.measures.infeasibility - step->model.infeasibility <=
-            kNegligibleInfeasibility) {
+    // An unfinished plan may lead uphill where the original step does not. A
+    // finished one goes uphill only to reduce the infeasibility.
+    if (k == kMaxPlans && was_downhill && step->model.linear >= 0.0) {
       state.formulation->PlanActiveSet(at.iterate, at.values, nullptr);
       return solve_again();
     }
