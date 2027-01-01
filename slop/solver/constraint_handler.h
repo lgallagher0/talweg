@@ -43,7 +43,7 @@ struct RowTreatment {
 //                         at the final mu would put an error of up to
 //                         sqrt(weight * mu) into the multiplier
 //   soft L1               with a barrier on inequalities: `elastic`
-//                         with exact inequalities: kPenalized
+//                         with a QP or LP solver: kPenalized
 //                         otherwise: kAugmentedLagrangian with a limit
 //   free                  kFree
 std::vector<RowTreatment> AssignTreatments(const ProblemInfo& info,

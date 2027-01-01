@@ -35,7 +35,7 @@ std::vector<RowTreatment> AssignTreatments(const ProblemInfo& info,
 void AssignTreatments(const ProblemInfo& info, const SolverConfig& config,
                       std::vector<RowTreatment>* treatments) {
   const bool barrier = std::holds_alternative<Barrier>(config.inequalities);
-  const bool exact = std::holds_alternative<Exact>(config.inequalities);
+  const bool qp_or_lp = IsQpOrLp(config.subproblem);
   treatments->assign(info.num_rows, RowTreatment());
   for (Index i = 0; i < info.num_rows; ++i) {
     RowTreatment& row = (*treatments)[i];
@@ -70,7 +70,7 @@ void AssignTreatments(const ProblemInfo& info, const SolverConfig& config,
     if (barrier) {
       row.elastic = true;
       row.weight = weight;
-    } else if (exact) {
+    } else if (qp_or_lp) {
       row.method = RowMethod::kPenalized;
       row.weight = weight;
     } else {
