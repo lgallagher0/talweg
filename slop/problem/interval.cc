@@ -4,6 +4,7 @@
 #include <limits>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
@@ -27,6 +28,39 @@ constexpr double kRadau[kPoints][kPoints] = {
     {(296 + 169 * kRoot6) / 1800, (88 + 7 * kRoot6) / 360,
      (-2 - 3 * kRoot6) / 225},
     {(16 - kRoot6) / 36, (16 + kRoot6) / 36, 1.0 / 9}};
+
+// Whether every coordinate is in exactly one part.
+absl::Status ValidateParts(const Manifold& state) {
+  std::vector<int> points(state.point_size()), steps(state.tangent_size());
+  absl::Status status;
+  const auto fail = [&](const auto&... message) {
+    status = absl::InvalidArgumentError(
+        absl::StrCat("ForEachPart of the state's manifold: ", message...));
+  };
+  const auto count = [&](const char* kind, Index first, Index size,
+                         std::vector<int>& parts) {
+    for (Index i = first; i < first + size; ++i) {
+      if (i >= 0 && i < static_cast<Index>(parts.size())) {
+        ++parts[i];
+      } else {
+        fail("there is no ", kind, " coordinate ", i);
+      }
+    }
+  };
+  state.ForEachPart([&](const Manifold& part, Index point, Index step) {
+    count("point", point, part.point_size(), points);
+    count("step", step, part.tangent_size(), steps);
+  });
+  const auto check = [&](const char* kind, const std::vector<int>& parts) {
+    for (size_t i = 0; i < parts.size() && status.ok(); ++i) {
+      if (parts[i] != 1)
+        fail(kind, " coordinate ", i, " is in ", parts[i], " parts, not in 1");
+    }
+  };
+  check("point", points);
+  check("step", steps);
+  return status;
+}
 
 constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
 constexpr int kNewtonIterations = 20;
@@ -93,6 +127,10 @@ absl::Status Interval::Validate(const StageStructure& stage) const {
   if (state_ && state_size() == 0) {
     return absl::InvalidArgumentError(
         "integration needs a nonempty tangent space");
+  }
+  if (state_) {
+    if (absl::Status status = ValidateParts(*state_); !status.ok())
+      return status;
   }
   if (stage.state->tangent_size() != state_size()) {
     return absl::InvalidArgumentError(absl::StrCat(

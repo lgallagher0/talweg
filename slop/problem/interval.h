@@ -13,6 +13,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include "Eigen/LU"
 #include "absl/functional/function_ref.h"
@@ -54,9 +55,7 @@ class Interval {
   static std::shared_ptr<const StageTerm> Bind(
       std::shared_ptr<const StageTerm> term,
       std::shared_ptr<const Manifold> state);
-  void SetState(std::shared_ptr<const Manifold> state) {
-    if (state && !state->is_euclidean()) state_ = state;
-  }
+  void SetState(std::shared_ptr<const Manifold> state);
   bool has_hessian() const { return !state_ && rate_->has_hessian(); }
   Index point_size() const {
     return state_ ? state_->point_size() : state_size();
@@ -73,6 +72,15 @@ class Interval {
   Index evaluations_per_step() const { return tableau_.size; }
   Index num_evaluations() const { return steps_ * tableau_.size; }
   absl::Status Validate(const StageStructure& stage) const;
+
+  // A part of the state that is not Euclidean, and where its coordinates start:
+  // in the point, in the step, and among the steps of all such parts.
+  struct Curved {
+    const Manifold* manifold;
+    Index point;
+    Index step;
+    Index column;
+  };
 
   // What a pass through the interval computes, in memory of the caller.
   class Pass {
@@ -115,6 +123,7 @@ class Interval {
   // pass needs room for derivatives in that case, and always with an implicit
   // method. If `points_are_known`, a run without derivatives has filled this
   // pass before. If a step cannot be solved, all points from there on are NaN.
+  // On a manifold, an explicit method leaves out the points inside its steps.
   void Run(const StagePoint& at, SharedAt shared, bool points_are_known,
            bool differentiate, const Pass& pass) const;
 
@@ -167,6 +176,8 @@ class Interval {
   void RunManifold(const StagePoint& at, SharedAt shared, bool differentiate,
                    const Pass& pass) const;
   std::shared_ptr<const Manifold> state_;
+  std::vector<Curved> curved_;
+  Index num_curved_ = 0;  // Steps of all of them.
   std::shared_ptr<const StageTerm> rate_;
   StepLength h_;
   Scheme scheme_;

@@ -297,6 +297,15 @@ class ProductManifold final : public Manifold {
 
   bool is_euclidean() const override { return euclidean_; }
 
+  void ForEachPart(VisitPart visit) const override {
+    for (const Part& p : parts_) {
+      p.manifold->ForEachPart(
+          [&](const Manifold& part, Index point, Index step) {
+            visit(part, p.point + point, p.step + step);
+          });
+    }
+  }
+
  private:
   struct Part {
     std::shared_ptr<const Manifold> manifold;

@@ -4,6 +4,7 @@
 #include <optional>
 #include <vector>
 
+#include "absl/functional/function_ref.h"
 #include "slop/core/matrix_ref.h"
 #include "slop/core/types.h"
 
@@ -64,6 +65,15 @@ class Manifold {
   // True only if (+) is ordinary addition. Lets the library skip the calls
   // above.
   virtual bool is_euclidean() const { return false; }
+
+  // Visits manifolds that together make up this one and do not affect each
+  // other, with the positions of their first coordinates in the point and in
+  // the step. Every coordinate belongs to exactly one of them, so Euclidean
+  // parts are visited too. They live as long as this manifold. Integration is
+  // faster if it knows which parts are Euclidean.
+  using VisitPart =
+      absl::FunctionRef<void(const Manifold& part, Index point, Index step)>;
+  virtual void ForEachPart(VisitPart visit) const { visit(*this, 0, 0); }
 };
 
 // Ordinary vectors.

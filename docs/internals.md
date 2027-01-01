@@ -55,9 +55,12 @@ and $B$ for the Jacobians of the difference with respect to $b$ and $x$.
 The local rate is $B f(x,u)$, where $x = \operatorname{Integrate}(b,d)$.
 The same Runge–Kutta methods apply to this equation as to a Euclidean state.
 
-The local solve tracks dependence on the base point separately from its
-initial value. At each sample, solve $B \delta x = \delta d - A \delta b$ to
-recover the state Jacobian. Start a new chart at the next step.
+In a Euclidean part of the state, moving the base point has the same effect as
+moving the initial value of $d$. The local solve therefore tracks the dependence
+on the base point separately only for the other parts, which
+`Manifold::ForEachPart` lists. At the end of a step, and at each point that
+Radau's method solves for, solve $B \delta x = \delta d - A \delta b$ to recover
+the state Jacobian. Start a new chart at the next step.
 
 ## One iteration
 
