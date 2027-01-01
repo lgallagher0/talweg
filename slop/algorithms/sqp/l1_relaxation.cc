@@ -6,8 +6,8 @@
 // It first tries with dynamics and initial rows still hard, as restoration for
 // the barrier does: the QP can then use them to convexify its Hessian.
 // Elastic mode keeps the objective, and raises the weight as long as that leads
-// to an infeasible point. Both return to the original method as soon as it
-// accepts the point.
+// to an infeasible point. At the largest weight it goes on as restoration. Both
+// return to the original method as soon as it accepts the point.
 
 #include <algorithm>
 #include <cmath>
@@ -48,12 +48,16 @@ class ObjectiveWeight final : public ConstraintHandler {
 
 class L1Relaxation final : public RelaxationMethod {
  public:
+  // `without_objective` goes on where the largest weight leads to an infeasible
+  // point.
   L1Relaxation(const Weights& weights, double required_reduction,
-               int max_iterations, const SolverConfig& config)
+               int max_iterations, const SolverConfig& config,
+               std::unique_ptr<RelaxationMethod> without_objective = nullptr)
       : weights_(weights),
         required_reduction_(required_reduction),
         max_iterations_(max_iterations),
-        config_(config) {}
+        config_(config),
+        without_objective_(std::move(without_objective)) {}
 
   RelaxationStatus Run(SolverState& outer) override {
     if (!(outer.current.measures.infeasibility > 0.0)) {
@@ -107,7 +111,18 @@ class L1Relaxation final : public RelaxationMethod {
           !(weight * weights_.growth <= weights_.max_violation) ||
           weights_.growth <= 1.0) {
         if (status == RelaxationStatus::kLocallyInfeasible) {
-          outer.current = std::move(outcome.point);
+          Point& current = outer.current;
+          if (without_objective_ != nullptr) {
+            // However large the weight, the objective still pulls. Only a
+            // minimum of the violation alone proves anything.
+            current.iterate.x = std::move(outcome.point.iterate.x);
+            current.values = std::move(outcome.point.values);
+            outer.formulation->UpdateSlacks(current.values, &current.iterate);
+            current.measures =
+                outer.formulation->Measure(current.iterate, current.values);
+            return without_objective_->Run(outer);
+          }
+          current = std::move(outcome.point);
           outer.lagrangian_gradient = std::move(outcome.gradient);
           outer.residuals = outcome.residuals;
         }
@@ -316,6 +331,7 @@ class L1Relaxation final : public RelaxationMethod {
   double required_reduction_;
   int max_iterations_;
   SolverConfig config_;
+  std::unique_ptr<RelaxationMethod> without_objective_;
   std::unique_ptr<HessianModel> hessian_model_;
   std::unique_ptr<StepSolver> step_solvers_[2];  // By relax_all.
   std::unique_ptr<StepApplier> applier_;
@@ -339,7 +355,8 @@ std::unique_ptr<RelaxationMethod> MakeElastic(const Elastic& options,
               .violation = options.initial_weight,
               .growth = options.growth,
               .max_violation = options.max_weight},
-      limits.required_reduction, limits.max_iterations, config);
+      limits.required_reduction, limits.max_iterations, config,
+      MakeQpRestoration(limits, config));
 }
 
 }  // namespace slop

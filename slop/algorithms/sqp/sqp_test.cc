@@ -265,6 +265,21 @@ TEST(FilterSqpTest, LargeSparseProblem) {
   EXPECT_EQ(result.solution.x[Chain::kN], 0.3);
 }
 
+// At the largest weight, the violation of 1e-5 x >= 1 still costs less than
+// the objective gains. Restoration gets to x = 1e5.
+TEST(FilterSqpTest, ElasticDropsTheObjectiveInTheEnd) {
+  auto p = std::make_unique<QuadraticNlp>(2);
+  p->Q.setIdentity();
+  p->q << -3.0, -1.0;
+  p->AddRow(1e-5 * Vector::Unit(2, 0), 0.0, 1.0, kInfinity);
+  SolverConfig config = presets::FilterSqp();
+  config.relaxation = Elastic{};
+  const SolveResult result =
+      SolveWith(std::move(p), Eigen::Vector2d(0.1, 0.2), config);
+  EXPECT_EQ(result.status, SolveStatus::kConverged);
+  EXPECT_NEAR(result.solution.x[0], 1e5, 1.0);
+}
+
 // x' = x + u from x = 0, in 60 stages.
 OcpProblem Integrator(StageBuilder& running, StageBuilder& last) {
   running.SetDynamics(Autodiff(
