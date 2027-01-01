@@ -139,10 +139,10 @@ uint64_t RowsDigest(const KktSystem& system) {
 }
 #endif
 
-// D of the stages' exact rows in the second factorization, for rows whose
-// largest entry is 1. If it is much larger, the rows are too soft for
-// refinement. If it is smaller, J' D^-1 J drowns the Hessian. Of 525 random
-// chains of integrators, 1e-11 solves all but 1, 1e-8 and 1e-13 about 90%.
+// D of an exact row in the second factorization, relative to the row's entry in
+// the Schur complement (see MeasureRelaxation). Refinement needs it to be well
+// below 1. But J' D^-1 J leaves roundoff of 1e-16 / kRelaxation in the Hessian,
+// relative to what it costs to meet the row.
 constexpr double kRelaxation = 1e-11;
 // Growth of the cost to go from which trouble may be roundoff. Without
 // a second try, InteriorPoint fails on linear chains of 6 to 8 integrators with
@@ -168,6 +168,8 @@ class Riccati final : public KktSolver {
   // KktSystem::same_rows.
   PivotStatus FactorStages(bool relax, bool same_rows);
   PivotStatus FactorAll(bool relax, bool same_rows);
+  // Sets relaxed_d_ and relaxed_pin_d_.
+  void MeasureRelaxation();
   bool IsPlain(Index k) const;
   PivotStatus FactorPlainStage(Index k);
   PivotStatus FactorStage(Index k);
@@ -190,6 +192,8 @@ class Riccati final : public KktSolver {
   bool IsMinusIdentity(Index k) const;
   // Whether x_k enters the dynamics before it as -I, and those are exact.
   bool HasPlainLink(Index k) const;
+  // Sets `inverse` to that of -N, where x_k+1 enters as N. False if it cannot.
+  bool InvertNext(Index k, MatrixMap inverse);
   // Rewrites the cost to go of stage k for the stage before.
   PivotStatus Link(Index k);
   PivotStatus Smooth(Index k);
@@ -225,6 +229,8 @@ class Riccati final : public KktSolver {
   bool factored_ = false;
   bool dependent_rows_ = false;
   bool relax_ = false;
+  // D of the stages' exact rows and of their pinned states, if relax_.
+  Eigen::VectorXd relaxed_d_, relaxed_pin_d_;
   bool met_exact_rows_ = false;  // Whether a stage had any, so far.
   // The largest diagonal entries of the stages' own Hessians so far, and of the
   // costs to go relative to them.
@@ -366,7 +372,7 @@ absl::Status Riccati::Analyze(const KktSystem& system) {
     doubles += 2 * (nx * nx + 1) + 2 * (nx * nz + 2 * nz * nz + 3) + (nx + 1) +
                Elimination::MaxFactors(nx, nz, nz, 0);
     vectors += 2 * (2 * nx + nz + 2) + Elimination::MaxVectors(nx, nz, 0);
-    indices += Elimination::MaxIndices(nx, 0) + 2 * (nx + 1);
+    indices += Elimination::MaxIndices(nx, 0) + nx + 1;
     max_n = std::max({max_n, s.nu + nz, nx + nz});
     max_nz = std::max(max_nz, nz);
     max_exact = std::max({max_exact, exact, nz});
@@ -380,6 +386,8 @@ absl::Status Riccati::Analyze(const KktSystem& system) {
   arenas_.indices.Reserve(indices);
   tape_.Reserve(taped_numbers, taped_indices);
   tape_d_.resize(system.num_rows());
+  relaxed_d_.resize(system.num_rows());
+  relaxed_pin_d_.resize(system.num_steps());
 
   m_.resize(std::max(max_n * max_n, max_plain));
   m2_.resize(max_n * max_n);
@@ -471,6 +479,7 @@ PivotStatus Riccati::FactorStages(bool relax, bool same_rows) {
   tape_has_d_ = keep && tape_has_d_;
   tape_d_ = system_->d;
   tape_relax_ = relax_ = relax;
+  if (relax) MeasureRelaxation();
   measured_stage_ = -1;
   met_exact_rows_ = false;
   largest_hessian_ = growth_ = 0.0;
@@ -487,6 +496,83 @@ PivotStatus Riccati::FactorStages(bool relax, bool same_rows) {
     if (status != PivotStatus::kOk) return status;
   }
   return PivotStatus::kOk;
+}
+
+// The Schur complement J H^-1 J' has the units of D. Its entry for a row is the
+// variance of J z if z has covariance H^-1. That is a Kalman filter over the
+// stages: the controls are noise of covariance R^-1, and the costs of the
+// states before are measurements. An estimate will do, so only the diagonal of
+// H counts, parameters do not vary, and the other rows are left out.
+void Riccati::MeasureRelaxation() {
+  const auto curvature = [&](Index k, Index j) {
+    const double diagonal = system_->diagonal[ocp_.stages[k].x + j];
+    if (system_->hessian == nullptr) return diagonal;
+    return diagonal + system_->hessian->stage(k)(j, j);
+  };
+  const auto inverse = [](double h) { return h != 0.0 ? 1.0 / h : 0.0; };
+  // `other` is for what the controls cannot move.
+  const auto relaxation = [](double variance, double other) {
+    return kRelaxation * (variance > 0.0 ? variance : other);
+  };
+  for (Index k = 0; k < num_stages_; ++k) {
+    const StageOffsets& s = ocp_.stages[k];
+    const Index nx = s.nx;
+    const Index n = nx + s.nu;
+    // Of [x, u].
+    MatrixMap covariance = Mat(m_.data(), n, n);
+    covariance.setZero();
+    if (k > 0) {
+      covariance.topLeftCorner(nx, nx) = Mat(m2_.data(), nx, nx);
+    }
+    const bool is_free = k == 0 && ocp_.num_initial_rows < nx;
+    for (Index j = is_free ? 0 : nx; j < n; ++j) {
+      if (system_->is_pinned(s.x + j)) continue;
+      covariance(j, j) = inverse(std::abs(curvature(k, j)));
+    }
+
+    const auto rows = system_->jacobian->stage(k).middleRows(s.num_dynamics,
+                                                             s.num_constraints);
+    VectorMap moved(column_size_.data(), n);
+    for (Index j = 0; j < nx; ++j) {
+      relaxed_pin_d_[s.x + j] = relaxation(covariance(j, j), 1.0);
+    }
+    for (Index i = 0; i < s.num_constraints; ++i) {
+      const auto row = rows.row(i);
+      moved.noalias() = covariance * row.head(n).transpose();
+      const double size = row.squaredNorm();
+      relaxed_d_[s.constraints + i] =
+          relaxation(row.head(n).dot(moved), size > 0.0 ? size : 1.0);
+    }
+    if (k + 1 == num_stages_) return;
+
+    for (Index j = 0; j < nx; ++j) {
+      const double h = curvature(k, j);
+      if (h <= 0.0) continue;
+      moved = covariance.col(j);
+      riccati::SymmetricUpdate(-1.0 / (1.0 / h + moved[j]),
+                               Mat(moved.data(), n, 1), covariance);
+      riccati::Mirror(covariance);
+    }
+
+    const Index next_nx = s.num_dynamics;
+    MatrixMap f = Mat(sparse_value_.data(), next_nx, n);
+    if (IsMinusIdentity(k)) {
+      f = Block(Dynamics(k), 0, 0, next_nx, n);
+    } else {
+      MatrixMap t_to_x = Mat(m2_.data(), next_nx, next_nx);
+      if (!InvertNext(k, t_to_x)) return;  // So does Link().
+      f.setZero();
+      riccati::MultiplyAdd(1.0, t_to_x, Block(Dynamics(k), 0, 0, next_nx, n),
+                           f);
+    }
+    MatrixMap f_covariance = Mat(w_.data(), next_nx, n);
+    f_covariance.setZero();
+    riccati::MultiplyAdd(1.0, f, covariance, f_covariance);
+    MatrixMap next = Mat(m2_.data(), next_nx, next_nx);
+    next.setZero();
+    riccati::MultiplyTransposedAddLower(1.0, f_covariance, f, next, m_.data());
+    riccati::Mirror(next);
+  }
 }
 
 PivotStatus Riccati::FactorAll(bool relax, bool same_rows) {
@@ -804,8 +890,8 @@ PivotStatus Riccati::FactorStage(Index k) {
   stage.pinned_u = ListPinned(s.u, nu);
   if (relax_) {  // Adds J' D^-1 J of the rows dx = 0.
     for (Index i = 0; i < stage.pinned_x.size; ++i) {
-      const Index j = nu + stage.pinned_x[i];
-      m(j, j) += 1.0 / kRelaxation;
+      const Index j = stage.pinned_x[i];
+      m(nu + j, nu + j) += 1.0 / relaxed_pin_d_[s.x + j];
     }
     stage.pinned_x = IndexList();
   }
@@ -827,8 +913,7 @@ PivotStatus Riccati::FactorStage(Index k) {
   CopyRows(k, stage.relaxed, c);
   stage.d_relaxed = arenas_.factors.Take(stage.relaxed.size);
   for (Index i = 0; i < stage.relaxed.size; ++i) {
-    const double size = c.row(i).lpNorm<Eigen::Infinity>();
-    stage.d_relaxed[i] = size > 0.0 ? kRelaxation * size * size : 1.0;
+    stage.d_relaxed[i] = relaxed_d_[s.constraints + stage.relaxed[i]];
   }
 
   // A pinned control is zero here. Decouple it; the multiplier of du = 0
@@ -1007,6 +1092,22 @@ void Riccati::ReduceByLeftover(const SizedRows& rows, MatrixMap p,
   }
 }
 
+bool Riccati::InvertNext(Index k, MatrixMap inverse) {
+  const auto next = system_->jacobian->next_state(k);
+  if (!next.allFinite()) return false;
+  // T (-N) S = I, with column swaps S, so the inverse is S T.
+  const Index nx = next.rows();
+  MatrixMap reduced = Mat(w_.data(), nx, nx);
+  reduced = -next;
+  inverse.setIdentity();
+  int* swaps = sparse_start_.data();
+  if (riccati::GaussJordan(reduced, inverse, swaps) < nx) return false;
+  for (Index r = nx - 1; r >= 0; --r) {
+    if (swaps[r] != r) inverse.row(r).swap(inverse.row(swaps[r]));
+  }
+  return true;
+}
+
 PivotStatus Riccati::Link(Index k) {
   Stage& stage = stages_[k];
   const Index nx = ocp_.stages[k].nx;
@@ -1034,24 +1135,12 @@ PivotStatus Riccati::Link(Index k) {
     g_size.row(i) = leftover_size.row(i);
   }
 
-  const auto next = system_->jacobian->next_state(k - 1);
   stage.t_to_x = nullptr;
   if (IsMinusIdentity(k - 1)) return Smooth(k);
 
   stage.t_to_x = arenas_.factors.Take(nx * nx);
   MatrixMap t_to_x = Mat(stage.t_to_x, nx, nx);
-  if (!next.allFinite()) return PivotStatus::kNotFinite;
-  // T (-N) S = I, with column swaps S, so the inverse is S T.
-  MatrixMap reduced = Mat(w_.data(), nx, nx);
-  reduced = -next;
-  t_to_x.setIdentity();
-  int* swaps = arenas_.indices.Take(nx);
-  if (riccati::GaussJordan(reduced, t_to_x, swaps) < nx) {
-    return PivotStatus::kNotFinite;
-  }
-  for (Index r = nx - 1; r >= 0; --r) {
-    if (swaps[r] != r) t_to_x.row(r).swap(t_to_x.row(swaps[r]));
-  }
+  if (!InvertNext(k - 1, t_to_x)) return PivotStatus::kNotFinite;
 
   MatrixMap w = Mat(w_.data(), nx, nx);
   w.setZero();

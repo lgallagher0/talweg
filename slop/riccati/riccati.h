@@ -26,7 +26,8 @@ namespace slop {
 //   factored again with a small D on the exact rows and pinned states of
 //   stages. Refinement removes its effect.
 // - Provides gains(), also for pinned states: how the controls react if the
-//   state is not where it is pinned.
+//   state is not where it is pinned. After a second factorization they are
+//   those of the system with the small D.
 std::unique_ptr<KktSolver> MakeRiccati();
 
 }  // namespace slop

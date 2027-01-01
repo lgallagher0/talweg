@@ -1,10 +1,10 @@
 // Hostile systems, compared with sparse LDL: what real control problems do to
 // the recursion that random blocks of size 1 do not.
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -106,20 +106,41 @@ TEST(RiccatiReviewTest, FineGridsKeepTheirRank) {
   }
 }
 
-// The last state of a chain of integrators is given, by rows in some unit or
-// because it is pinned. Met exactly by the last controls that can, it takes
-// enormous ones, and the cost of the states before grows until nothing else is
-// left of it in floating point. With dt = 0.1 a pivot shows that, with dt =
-// 0.01 only the solution.
-void TestFarTerminalStates(int nx, double dt, bool pinned, double unit) {
+struct Chain {
+  int nx = 2;
+  double dt = 0.1;
+  bool pinned = false;
+  double row_unit = 1.0;
+  double state_unit = 1.0;  // The states are this times the variables.
+  double cost = 1.0;
+  double state_weight = 0.1;
+  double barrier = 0.0;         // On the first state of a few stages.
+  double pinned_control = 0.0;  // Coefficient of one in the rows at the end.
+  double idle_control = 0.0;    // Cost of a second one, without any effect.
+  bool mixed_dynamics = false;  // Their rows are combined.
+};
+
+// The last state of a chain of integrators is given, by rows or because it is
+// pinned. Met exactly by the last controls that can, it takes enormous ones,
+// and the cost of the states before grows until nothing else is left of it in
+// floating point. With dt = 0.1 a pivot shows that, with dt = 0.01 only the
+// solution. No unit should matter.
+void TestFarTerminalStates(const Chain& chain) {
+  const int nx = chain.nx;
+  const double dt = chain.dt, unit = chain.state_unit;
+  const bool with_control = chain.pinned_control != 0.0;
+  const bool with_idle = chain.idle_control != 0.0;
   const int num_stages = 201;
   OcpLayout layout;
   layout.num_initial_rows = nx;
   for (int k = 0; k < num_stages; ++k) {
     const bool last = k + 1 == num_stages;
-    layout.stages.push_back({.num_states = nx,
-                             .num_controls = last ? 0 : 1,
-                             .num_constraints = last && !pinned ? nx : 0});
+    layout.stages.push_back(
+        {.num_states = nx,
+         .num_controls = last        ? with_control
+                         : with_idle ? 2
+                                     : 1,
+         .num_constraints = last && !chain.pinned ? nx : 0});
   }
   const auto offsets = std::make_shared<const OcpOffsets>(layout);
   StoredMatrix hessian = StoredMatrix::OcpHessian(offsets);
@@ -134,30 +155,38 @@ void TestFarTerminalStates(int nx, double dt, bool pinned, double unit) {
     auto j = jacobian.stage(k);
     auto h = hessian.stage(k);
     for (int i = 0; i < nx; ++i) {
-      if (!last || !pinned) j(i, i) = unit;
-      h(i, i) = 0.1 * dt;
+      if (!last || !chain.pinned) j(i, i) = chain.row_unit * unit;
+      h(i, i) = chain.state_weight * dt * chain.cost * unit * unit;
+    }
+    if (k % 50 == 10) h(0, 0) += chain.barrier;
+    if (last && with_control) {
+      j.col(nx).setConstant(chain.pinned_control);
+      h(nx, nx) = 1.0;
     }
     if (last) continue;
     Eigen::MatrixXd a = Eigen::MatrixXd::Identity(nx, nx);
     for (int i = 0; i + 1 < nx; ++i) a(i, i + 1) = dt;
     j.topLeftCorner(nx, nx) = mix * a * mix.transpose();
-    j.col(nx).head(nx) = dt * mix.col(nx - 1);
-    h(nx, nx) = dt;
+    j.col(nx).head(nx) = dt / unit * mix.col(nx - 1);
+    h(nx, nx) = dt * chain.cost;
+    if (with_idle) h(nx + 1, nx + 1) = chain.idle_control;
     jacobian.next_state(k) = -Eigen::MatrixXd::Identity(nx, nx);
+    if (chain.mixed_dynamics) {
+      j.topRows(nx) = (3.0 * mix * j.topRows(nx)).eval();
+      jacobian.next_state(k) = -3.0 * mix;
+    }
   }
   KktSystem system;
   system.hessian = &hessian;
   system.jacobian = &jacobian;
   system.Reset();
-  if (pinned) {
-    system.pinned.assign(system.num_steps(), 0);
-    for (int i = 0; i < nx; ++i) {
-      system.pinned[offsets->stages.back().x + i] = 1;
-    }
-  }
+  system.pinned.assign(system.num_steps(), 0);
+  const StageOffsets& end = offsets->stages.back();
+  if (chain.pinned) std::fill_n(system.pinned.begin() + end.x, nx, 1);
+  if (with_control) system.pinned[end.u] = 1;
   Eigen::MatrixXd rhs =
       Eigen::MatrixXd::Zero(system.num_steps() + system.num_rows(), 1);
-  rhs(system.num_steps()) = 1.0;
+  rhs(system.num_steps()) = 1.0 / unit;
 
   auto solver = MakeRiccati();
   ASSERT_TRUE(solver->Analyze(system).ok());
@@ -172,14 +201,18 @@ void TestFarTerminalStates(int nx, double dt, bool pinned, double unit) {
   ASSERT_EQ((*ldl)->Factor(system).status, FactorStatus::kOk);
   Eigen::MatrixXd expected(rhs.rows(), 1);
   ASSERT_TRUE((*ldl)->Solve(rhs, expected).accurate);
+  for (const StageOffsets& s : offsets->stages) {
+    actual.middleRows(s.x, nx) *= unit;
+    expected.middleRows(s.x, nx) *= unit;
+  }
   const Index n = system.num_steps();
   // The error that refinement stops at counts rows in their own unit.
   EXPECT_LT((actual - expected).topRows(n).norm(),
-            1e-6 / unit * expected.topRows(n).norm());
+            1e-6 / chain.row_unit * expected.topRows(n).norm());
 
   // More curvature needs no second try, which treats the rows differently.
   // So nothing may be kept from that.
-  system.diagonal.setConstant(10.0);
+  system.diagonal.setConstant(10.0 * chain.cost * std::max(1.0, unit * unit));
   system.same_rows = true;
   ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
   solver->Solve(rhs, actual);
@@ -197,11 +230,30 @@ TEST(RiccatiReviewTest, TerminalStatesFarFromTheirControls) {
       // Too hard for any solver.
       if (nx == 8 && dt == 0.01) continue;
       SCOPED_TRACE(testing::Message() << nx << " states, dt " << dt);
-      TestFarTerminalStates(nx, dt, /*pinned=*/false, 1.0);
-      TestFarTerminalStates(nx, dt, /*pinned=*/false, 1e-4);
-      TestFarTerminalStates(nx, dt, /*pinned=*/true, 1.0);
+      TestFarTerminalStates({.nx = nx, .dt = dt});
+      TestFarTerminalStates({.nx = nx, .dt = dt, .row_unit = 1e-3});
+      TestFarTerminalStates({.nx = nx, .dt = dt, .pinned = true});
     }
   }
+}
+
+TEST(RiccatiReviewTest, UnitsOfFarTerminalStates) {
+  for (const bool pinned : {false, true}) {
+    for (const double unit : {1e-6, 1e-3, 1e3, 1e6}) {
+      SCOPED_TRACE(testing::Message() << "pinned " << pinned << ", " << unit);
+      TestFarTerminalStates({.nx = 8, .pinned = pinned, .cost = unit});
+      if (unit < 1e-3) continue;  // Only 1e-12 of the cost is on states then.
+      TestFarTerminalStates({.nx = 8, .pinned = pinned, .state_unit = unit});
+    }
+    TestFarTerminalStates({.nx = 8, .pinned = pinned, .barrier = 1e10});
+    TestFarTerminalStates({.nx = 8, .pinned = pinned, .idle_control = 1e8});
+    TestFarTerminalStates({.nx = 8, .pinned = pinned, .mixed_dynamics = true});
+    for (const double weight : {0.0, 1e-12}) {
+      TestFarTerminalStates(
+          {.nx = 6, .dt = 0.03, .pinned = pinned, .state_weight = weight});
+    }
+  }
+  TestFarTerminalStates({.nx = 8, .pinned_control = 1e6});
 }
 
 // A row on the last state, ten stages from the control that has to meet it,
