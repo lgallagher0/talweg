@@ -20,6 +20,7 @@
 #include "slop/algorithms/sqp/sqp.h"
 #include "slop/qp/qp_backend.h"
 #include "slop/solver/convergence.h"
+#include "slop/solver/infeasibility.h"
 #include "slop/solver/newton.h"
 
 namespace slop {
@@ -120,6 +121,7 @@ class L1Relaxation final : public RelaxationMethod {
             outer.formulation->UpdateSlacks(current.values, &current.iterate);
             current.measures =
                 outer.formulation->Measure(current.iterate, current.values);
+            outer.residuals = UpdateResiduals(current, &outer);
             return without_objective_->Run(outer);
           }
           current = std::move(outcome.point);

@@ -2,16 +2,19 @@
 
 #include "slop/algorithms/sqp/sqp.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
 #include <numbers>
+#include <random>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "slop/core/random_test_util.h"
 #include "slop/problem/autodiff.h"
 #include "slop/problem/nlp_builder.h"
 #include "slop/problem/ocp_problem.h"
@@ -314,6 +317,47 @@ TEST(FilterSqpTest, ElasticDropsTheObjectiveInTheEnd) {
       SolveWith(std::move(p), Eigen::Vector2d(0.1, 0.2), config);
   EXPECT_EQ(result.status, SolveStatus::kConverged);
   EXPECT_NEAR(result.solution.x[0], 1e5, 1.0);
+}
+
+// Also where the iteration limit ends the search for the least violation.
+TEST(FilterSqpTest, ElasticReportsTheViolationWhereItStops) {
+  int stopped = 0;
+  for (const int seed : {6, 42, 44, 190}) {
+    for (int limit = 1; limit < 16; ++limit) {
+      std::mt19937 random = SeededRandom(seed);
+      auto uniform = UniformReal(-1.0, 1.0);
+      const Index n = 2 + seed % 3;
+      auto p = std::make_unique<QuadraticNlp>(n);
+      p->Q.setIdentity();
+      for (double& q : p->q) q = 3.0 * uniform(random);
+      for (Index i = 0; i < 2 + seed % 4; ++i) {
+        Vector a(n);
+        for (double& v : a) v = uniform(random) * (seed % 2 ? 1.0 : 1e-4);
+        const double curvature = uniform(random), lower = uniform(random);
+        p->AddRow(a, i % 2 ? curvature : 0.0, lower,
+                  seed % 5 == 0 ? lower : kInfinity);
+      }
+      const QuadraticNlp problem = *p;
+      SolverConfig config = presets::FilterSqp();
+      config.relaxation = Elastic{};
+      config.scaling = NoScaling{};
+      config.max_iterations = limit;
+      const SolveResult result =
+          SolveWith(std::move(p), Vector::Ones(n), config);
+      stopped += result.status == SolveStatus::kMaxIterations;
+      const Vector& x = result.solution.x;
+      double violation = 0.0;
+      for (Index i = 0; i < problem.A.rows(); ++i) {
+        const double c =
+            problem.A.row(i).dot(x) + 0.5 * problem.b[i] * x.squaredNorm();
+        const auto& row = problem.s.constraints[i];
+        violation = std::max({violation, row.lower[0] - c, c - row.upper[0]});
+      }
+      EXPECT_NEAR(result.residuals.primal, violation, 1e-9)
+          << seed << ", " << limit;
+    }
+  }
+  EXPECT_GT(stopped, 0);
 }
 
 // x' = x + u from x = 0, in 60 stages.
