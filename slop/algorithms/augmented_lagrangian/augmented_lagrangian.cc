@@ -157,6 +157,8 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
     bound_plan_.resize(bounds_.size());
   }
 
+  bool is_empty() const { return rows_.empty() && bounds_.empty(); }
+
   void SetWeights(const std::vector<RowTreatment>& treatments) override {
     for (Row& row : rows_) {
       row.fixed_penalty = treatments[row.index].fixed_penalty;
@@ -736,7 +738,10 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
 std::unique_ptr<ConstraintHandler> MakeAugmentedLagrangianHandler(
     const SolverConfig& config, const ProblemInfo& info,
     const std::vector<RowTreatment>& treatments) {
-  return std::make_unique<AugmentedLagrangianHandler>(config, info, treatments);
+  auto handler =
+      std::make_unique<AugmentedLagrangianHandler>(config, info, treatments);
+  if (handler->is_empty()) return nullptr;
+  return handler;
 }
 
 }  // namespace slop
