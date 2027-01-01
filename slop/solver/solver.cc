@@ -72,15 +72,7 @@ absl::StatusOr<std::unique_ptr<KktSolver>> MakeKktSolver(
   } else if (std::holds_alternative<Riccati>(config.subproblem)) {
     solver = MakeRiccati();
   } else {
-    // QP and LP methods solve linear systems for the equality step, and to
-    // test whether the Hessian is positive definite.
-    const auto* qp = std::get_if<QpSolver>(&config.subproblem);
-    const auto* lp = std::get_if<LpSolver>(&config.subproblem);
-    if (!(qp != nullptr && qp->equality_step) &&
-        !(lp != nullptr && lp->equality_step) &&
-        std::holds_alternative<NoConvexification>(config.convexification)) {
-      return nullptr;
-    }
+    if (!QpNeedsKktSolver(config, layout)) return nullptr;
     if (std::holds_alternative<OcpLayout>(layout)) {
       solver = MakeRiccati();
     } else {

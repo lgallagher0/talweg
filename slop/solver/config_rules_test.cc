@@ -338,6 +338,15 @@ TEST(ConfigRulesTest, SettingsThatDoNotApplyAreIgnored) {
   ProblemTraits sparse = Constrained();
   sparse.layout = SparseLayout{};
   EXPECT_THAT(Issues(sparse, config), ::testing::IsEmpty());
+  // PIQP alone needs no linear solver, so any number of steps will do.
+  config = presets::FilterSqp();
+  config.curvature = LBfgs{};
+  config.convexification = NoConvexification{};
+  config.subproblem =
+      QpSolver{.backend = QpBackendType::kPiqp, .equality_step = false};
+  ProblemTraits stages = Ocp();
+  stages.num_steps = 101;
+  EXPECT_THAT(Issues(stages, config), ::testing::IsEmpty());
   config = presets::InteriorPoint();
   // A filter without constraints accepts any descent step in the end.
   config.relaxation = NoRelaxation{};

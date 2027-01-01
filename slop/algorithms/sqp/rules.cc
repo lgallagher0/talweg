@@ -27,15 +27,16 @@ void CheckSqpRules(const ConfigCheck& check) {
   const auto* qp = std::get_if<QpSolver>(&config.subproblem);
   if (qp != nullptr && std::holds_alternative<LBfgs>(config.curvature) &&
       !std::holds_alternative<DenseLayout>(layout) &&
-      (!UsesDenseQp(layout, check.problem.num_steps) ||
+      ((!UsesDenseQp(layout, check.problem.num_steps) &&
+        QpNeedsKktSolver(config, layout)) ||
        (check.problem.has_ocp_layout() &&
         qp->backend == QpBackendType::kInterior))) {
     check.NotSupported(
         "curvature",
-        "LBfgs fills the Hessian of a QP, and solvers for sparse or OCP "
-        "matrices cannot use that. They are chosen above 100 step coordinates "
-        "and by kInterior. Use QuasiNewton for control problems, or "
-        "InteriorPoint");
+        "LBfgs fills the Hessian of a QP, and linear solvers for sparse or OCP "
+        "matrices cannot use that. QPs need one above 100 step coordinates, "
+        "for the equality_step and the Shift, and for kInterior with stages. "
+        "Use QuasiNewton for control problems, or InteriorPoint");
   }
 }
 

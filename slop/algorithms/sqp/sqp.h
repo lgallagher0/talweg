@@ -19,6 +19,11 @@ namespace slop {
 absl::StatusOr<std::unique_ptr<StepSolver>> MakeQpStepSolver(
     const SolverConfig& config, const Evaluator& evaluator);
 
+// Whether that takes linear systems with the matrices of the problem: for the
+// equality step, and to test whether the Hessian is positive definite. With
+// stages, kInterior has no other way to shift it.
+bool QpNeedsKktSolver(const SolverConfig& config, const MatrixLayout& layout);
+
 // Whether QPs of this size are solved with dense matrices.
 bool UsesDenseQp(const MatrixLayout& layout, Index num_steps);
 

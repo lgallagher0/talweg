@@ -336,6 +336,16 @@ bool UsesDenseQp(const MatrixLayout& layout, Index num_steps) {
   return num_steps <= (std::holds_alternative<DenseLayout>(layout) ? 300 : 100);
 }
 
+bool QpNeedsKktSolver(const SolverConfig& config, const MatrixLayout& layout) {
+  const auto* qp = std::get_if<QpSolver>(&config.subproblem);
+  const auto* lp = std::get_if<LpSolver>(&config.subproblem);
+  return (qp != nullptr && qp->equality_step) ||
+         (lp != nullptr && lp->equality_step) ||
+         !std::holds_alternative<NoConvexification>(config.convexification) ||
+         (qp != nullptr && qp->backend == QpBackendType::kInterior &&
+          std::holds_alternative<OcpLayout>(layout));
+}
+
 absl::StatusOr<std::unique_ptr<StepSolver>> MakeQpStepSolver(
     const SolverConfig& config, const Evaluator& evaluator) {
   const ProblemInfo& info = evaluator.info();

@@ -439,6 +439,22 @@ TEST(FilterSqpTest, MultipliersOfTheRadiusLetItGrow) {
   EXPECT_NEAR(result.solution.state(60)[0], 10.0, 1e-2);
 }
 
+// Convexity is assumed here, but the interior method still needs Riccati.
+TEST(FilterSqpTest, InteriorQpWithStagesAndNoConvexification) {
+  StageBuilder running(Euclidean(1), 1);
+  const auto cost = Autodiff(1, [](auto&& x, auto&& u, auto&& out) {
+    out[0] = 0.5 * (x[0] - 1.0) * (x[0] - 1.0) + 0.5 * u[0] * u[0];
+  });
+  running.AddCost("cost", cost);
+  StageBuilder last(Euclidean(1), 0);
+  SolverConfig config = presets::FilterSqp();
+  config.convexification = NoConvexification{};
+  config.subproblem =
+      QpSolver{.backend = QpBackendType::kInterior, .equality_step = false};
+  const SolveResult result = SolveFromRest(Integrator(running, last), config);
+  EXPECT_EQ(result.status, SolveStatus::kConverged) << result.message;
+}
+
 // A pendulum swung up with weak torque, in 200 steps, as a sparse NLP: angles,
 // speeds, torques. It is upright at the end, by its bounds.
 class SwingUp final : public Nlp {

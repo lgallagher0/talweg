@@ -87,7 +87,8 @@ after accepted steps. Use them when second derivatives are expensive.
   stages, so use an LDL factorization in place of Riccati. `FilterSqp` and
   `FunnelSqp` expand the low-rank update into a dense matrix for the QP. They
   accept it for dense NLPs, and for other problems with at most 100 step
-  variables, unless `kInterior` solves the QP of a control problem.
+  variables, unless `kInterior` solves the QP of a control problem. Above that
+  size, they need `NoConvexification` and a `QpSolver` without `equality_step`.
 
 ```cpp
 auto stagewise = slop::presets::InteriorPoint();
