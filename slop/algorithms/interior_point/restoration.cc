@@ -343,6 +343,8 @@ class BarrierRestoration final : public RelaxationMethod {
       if (IsHard(rows[i])) trial.iterate.slack[i] = found.slack[i];
     }
     soft_rows.Initialize(&outer.parameters, trial.values, &trial.iterate);
+    // The point may lie on a bound that restoration moved for itself.
+    outer.formulation->StepAccepted(trial.values, &trial.iterate);
     outer.formulation->UpdateSlacks(trial.values, &trial.iterate);
     trial.measures = outer.formulation->Measure(trial.iterate, trial.values);
     return trial.measures.infeasibility <=
