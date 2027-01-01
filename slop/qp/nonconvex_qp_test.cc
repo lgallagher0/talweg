@@ -106,16 +106,21 @@ TEST(NonconvexQpTest, RedundantEqualities) {
   }
 }
 
-// Other units of d do not change which minimum it finds.
-TEST(NonconvexQpTest, TypicalSizesAreUnits) {
+// The added curvature is the same in other units of d. The active-set method
+// stays out of this: its rules depend on the units, which can lead it to
+// another local minimum.
+TEST(NonconvexQpTest, AddsCurvatureInUnitsOfTypicalSizes) {
   std::mt19937 random = SeededRandom(8);
+  // Enough curvature for the convex solver to be accurate.
+  const NonconvexQpOptions options{.equality_step = false,
+                                   .min_curvature = 0.1};
   for (int k = 0; k < 60; ++k) {
     RandomQp problem;
     Generate(random, {.n = 6, .m = 3, .indefinite = true}, &problem);
     QpProblem qp = problem.qp;
     qp.lower = qp.lower.cwiseMax(-10.0);
     qp.upper = qp.upper.cwiseMin(10.0);
-    auto solver = MakeNonconvexQp({});
+    auto solver = MakeNonconvexQp(options);
     ASSERT_TRUE(solver->Setup(qp).ok());
     QpResult expected, result;
     solver->Solve(qp, 1e-9, nullptr, &expected);
@@ -135,11 +140,12 @@ TEST(NonconvexQpTest, TypicalSizesAreUnits) {
     qp.gradient.array() *= inverse.array();
     qp.lower.array() *= sizes.array();
     qp.upper.array() *= sizes.array();
-    auto other = MakeNonconvexQp({});
+    auto other = MakeNonconvexQp(options);
     ASSERT_TRUE(other->Setup(qp).ok());
     other->Solve(qp, 1e-9, nullptr, &result);
     ASSERT_EQ(result.status, expected.status) << k;
-    EXPECT_LT((result.d.cwiseProduct(inverse) - expected.d).norm(), 1e-5) << k;
+    EXPECT_NEAR(other->shift(), solver->shift(), 1e-9) << k;
+    EXPECT_LT((result.d.cwiseProduct(inverse) - expected.d).norm(), 1e-7) << k;
   }
 }
 
