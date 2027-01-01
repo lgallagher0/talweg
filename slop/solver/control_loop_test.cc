@@ -143,15 +143,15 @@ TEST_P(ControlLoopTest, SolutionsDoNotDependOnGains) {
 // Counts evaluations and not time, which other programs can stretch.
 TEST_P(ControlLoopTest, StopsNearTheTimeLimit) {
   SolverConfig config = GetParam()();
-  config.max_seconds = 0.15;
-  // Never good enough.
+  config.max_seconds = 0.1;
+  // Never good enough in that time. Later, all errors can be exactly 0.
   config.tolerances = {.primal = 1e-300, .dual = 1e-300};
   int in_time = 0;
   int late = 0;
   Clock::time_point limit;
   const Options slow{.on_dynamics = [&] {
     // The solver's limit is earlier: its clock started before the first call.
-    if (in_time == 0) limit = Clock::now() + std::chrono::milliseconds(150);
+    if (in_time == 0) limit = Clock::now() + std::chrono::milliseconds(100);
     ++(Clock::now() < limit ? in_time : late);
     std::this_thread::sleep_for(std::chrono::microseconds(300));
   }};
