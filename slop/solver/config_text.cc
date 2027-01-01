@@ -1,8 +1,9 @@
 // Configs as text. The visitor in config_visit.h lists the settings of every
 // type; writing and reading both go through it.
 
+#include <charconv>
 #include <cmath>
-#include <cstdio>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -39,12 +40,15 @@ using ConstraintSizes = std::map<std::string, double>;
 
 // ---- Writing ----
 
-// The shortest text that reads back as the same number.
+// The shortest text that reads back as the same number, in any locale.
 std::string ToText(double value) {
   if (std::isinf(value)) return value > 0.0 ? "inf" : "-inf";
-  char text[32];
+  std::string text;
   for (int digits = 6; digits <= 17; ++digits) {
-    std::snprintf(text, sizeof(text), "%.*g", digits, value);
+    char buffer[32];
+    const auto [end, error] = std::to_chars(buffer, std::end(buffer), value,
+                                            std::chars_format::general, digits);
+    text.assign(buffer, end);
     double back = 0.0;
     if (absl::SimpleAtod(text, &back) && back == value) break;
   }

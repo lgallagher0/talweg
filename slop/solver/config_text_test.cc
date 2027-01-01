@@ -1,3 +1,4 @@
+#include <clocale>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -53,6 +54,16 @@ TEST(ConfigTextTest, ValuesThatNoPresetUsesRoundTrip) {
   config.scaling = UserScaling{};
   config.curvature = QuasiNewton{SecantUpdate::kSr1};
   ExpectRoundTrip(config);
+}
+
+TEST(ConfigTextTest, LocalesDoNotMatter) {
+  const std::string text = ToText(presets::InteriorPoint());
+  const std::string before = std::setlocale(LC_NUMERIC, nullptr);
+  if (std::setlocale(LC_NUMERIC, "de_DE.UTF-8") == nullptr) {
+    GTEST_SKIP() << "needs a locale with decimal commas";
+  }
+  EXPECT_EQ(ToText(presets::InteriorPoint()), text);
+  std::setlocale(LC_NUMERIC, before.c_str());
 }
 
 TEST(ConfigTextTest, MissingLinesMeanDefaultsAndOrderDoesNotMatter) {
