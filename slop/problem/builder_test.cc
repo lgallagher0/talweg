@@ -207,6 +207,20 @@ TEST(DocExamplesTest, ArmSharesItsKinematics) {
 }
 
 TEST(StageBuilderTest, SharedValuesBelongToOneBuilder) {
+  struct Number {
+    void Compute(const StagePoint&) {}
+    double value = 1.0;
+  };
+  struct Text {
+    void Compute(const StagePoint&) {}
+    std::string value = "one";
+  };
+  SharedValues numbers, texts;
+  const Shared<Number> number = numbers.Share(Number());
+  texts.Share(Text());
+  EXPECT_EQ(number(numbers).value, 1.0);
+  EXPECT_THROW((void)number(texts), std::logic_error);
+
   StageBuilder one(Euclidean(4), 2), other(Euclidean(4), 2);
   one.Share(ForwardKinematics());
   other.AddConstraint(

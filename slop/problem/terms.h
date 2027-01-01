@@ -57,6 +57,9 @@ class SharedValues {
   Shared<T> Share(T value);
 
   std::vector<std::unique_ptr<Slot>> slots;
+
+ private:
+  static inline std::atomic<int64_t> next_id_ = 0;  // For values of any type.
 };
 
 // A handle to a value given to StageBuilder::Share or Phase::Share. Call it
@@ -88,9 +91,8 @@ class Shared {
 
 template <typename T>
 Shared<T> SharedValues::Share(T value) {
-  static std::atomic<int64_t> next_id = 0;
   slots.push_back(std::make_unique<TypedSlot<T>>(std::move(value)));
-  slots.back()->id = next_id++;
+  slots.back()->id = next_id_++;
   return Shared<T>(static_cast<Index>(slots.size()) - 1, slots.back()->id);
 }
 
