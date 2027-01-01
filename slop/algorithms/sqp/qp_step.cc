@@ -280,6 +280,10 @@ class QpStepSolver final : public StepSolver {
     state.formulation->CompleteStep(it, values, state.evaluator->derivatives(),
                                     view_, step);
     step->at_radius = false;
+    // Interior solutions stay a little away from the radius. After a polish,
+    // only those of a shifted Hessian do. If they raise the radius too,
+    // `glider` can take a thousand iterations more.
+    const double slack = active_set_ == nullptr ? 1e-4 : 1e-8;
     for (Index j = 0; j < info.num_steps; ++j) {
       double z = info.fixed[j] ? 0.0 : result_.z[j];
       // The trust region is no constraint of the problem.
@@ -287,7 +291,7 @@ class QpStepSolver final : public StepSolver {
           (z < 0.0 && -room_below_[j] > radius_[j])) {
         z = 0.0;
       }
-      if (std::abs(step->dx[j]) >= (1.0 - 1e-8) * radius_[j]) {
+      if (std::abs(step->dx[j]) >= (1.0 - slack) * radius_[j]) {
         step->at_radius = true;
       }
       step->z_upper[j] = std::max(0.0, z) - it.z_upper[j];

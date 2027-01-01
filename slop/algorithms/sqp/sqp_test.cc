@@ -352,6 +352,26 @@ TEST(FilterSqpTest, InactiveRowsDoNotHideInfeasibility) {
   EXPECT_LT(result.stats.iterations, 30);
 }
 
+// The minimum is 1e4 away, so a radius of 10 has to double 10 times. Without
+// the equality step, no step reaches the radius exactly.
+TEST(FilterSqpTest, RadiusGrowsWithoutEqualityStep) {
+  const auto goal = Autodiff(1, [](auto&& x, auto&&, auto&& out) {
+    out[0] = 5e-8 * (x[0] - 1e4) * (x[0] - 1e4);
+  });
+  StageBuilder running(Euclidean(1), 1);
+  running.AddCost("goal", goal);
+  running.AddCost("u", Autodiff(1, [](auto&&, auto&& u, auto&& out) {
+                    out[0] = 5e-8 * u[0] * u[0];
+                  }));
+  StageBuilder last(Euclidean(1), 0);
+  last.AddCost("goal", goal);
+  SolverConfig config = presets::FilterSqp();
+  config.subproblem = QpSolver{.equality_step = false};
+  const SolveResult result = SolveFromRest(Integrator(running, last), config);
+  EXPECT_LT(result.stats.iterations, 40);
+  EXPECT_NEAR(result.solution.state(60)[0], 1e4, 1.0);
+}
+
 // A pendulum swung up with weak torque, in 200 steps, as a sparse NLP: angles,
 // speeds, torques. It is upright at the end, by its bounds.
 class SwingUp final : public Nlp {
