@@ -494,7 +494,8 @@ TEST(OcpEvaluatorSetupTest, GaussNewtonOfSmallAndLargeStages) {
 }
 
 TEST(OcpEvaluatorSetupTest, ProbesStayInsideBoundsAndAreCounted) {
-  // Undefined outside of [0, 1], and evaluated on the edges.
+  // Undefined outside of [0, 1], and evaluated on the edges. The other control
+  // is fixed, which does not keep probes away.
   class Edge final : public Stage {
    public:
     Edge() {
@@ -508,11 +509,10 @@ TEST(OcpEvaluatorSetupTest, ProbesStayInsideBoundsAndAreCounted) {
     }
     const StageStructure& structure() const override { return structure_; }
     double Cost(const StagePoint& at, VectorRef*) override {
-      if (at.u[0] < 0.0 || at.u[0] > 1.0 || at.u[1] != 0.3 ||
-          at.parameters[0] < 2.0) {
+      if (at.u[0] < 0.0 || at.u[0] > 1.0 || at.parameters[0] < 2.0) {
         return std::numeric_limits<double>::quiet_NaN();
       }
-      return at.u[0] * at.u[0] * at.parameters[0] + at.x[0];
+      return at.u[0] * at.u[0] * at.parameters[0] + at.x[0] + 3.0 * at.u[1];
     }
     std::unique_ptr<Stage> Clone() const override {
       return std::make_unique<Edge>(*this);
@@ -529,11 +529,11 @@ TEST(OcpEvaluatorSetupTest, ProbesStayInsideBoundsAndAreCounted) {
     const Eigen::Vector4d x(0.0, u, 0.3, 2.0);
     const int before = evaluator->counts().finite_difference_probes;
     ASSERT_TRUE(evaluator->EvaluateDerivatives(x)) << u;
-    // Two for x, one or two for u, none for the fixed control, one for p.
+    // Two for x, one or two for u, two for the fixed control, one for p.
     EXPECT_EQ(evaluator->counts().finite_difference_probes - before,
-              u == 0.5 ? 5 : 4);
+              u == 0.5 ? 7 : 6);
     EXPECT_LT((evaluator->derivatives().gradient -
-               Eigen::Vector4d(1.0, 4.0 * u, 0.0, u * u))
+               Eigen::Vector4d(1.0, 4.0 * u, 3.0, u * u))
                   .norm(),
               1e-6);
     ASSERT_TRUE(evaluator->EvaluateHessian({}, Eigen::VectorXd::Zero(1)));

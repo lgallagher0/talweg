@@ -49,6 +49,12 @@ class StageEvaluator {
   // Reads the stage's bounds again, for probing, and forgets the point.
   void Restart(const Bounds& parameters);
 
+  // Typical sizes of steps, for probing. All 1 unless this is called.
+  void SetStepSizes(const ConstVectorRef& xu,
+                    const ConstVectorRef& parameters) {
+    space_.scale << xu, parameters;
+  }
+
   void ForgetPoint() {
     has_point_ = false;
     has_prediction_ = false;

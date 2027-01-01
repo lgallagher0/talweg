@@ -67,6 +67,15 @@ class OcpEvaluator final : public Evaluator {
     }
   }
 
+  void SetStepSizes(const ConstVectorRef& sizes) override {
+    Evaluator::SetStepSizes(sizes);
+    for (size_t k = 0; k < stages_.size(); ++k) {
+      const StageOffsets& s = info_.ocp->stages[k];
+      stages_[k].stage.SetStepSizes(sizes.segment(s.x, s.nx + s.nu),
+                                    sizes.tail(info_.ocp->num_parameters));
+    }
+  }
+
   void Integrate(const ConstVectorRef& x, const ConstVectorRef& dx,
                  VectorRef result) const override {
     if (flat_.manifold == nullptr) {

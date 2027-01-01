@@ -13,8 +13,10 @@
 #include "slop/core/random_test_util.h"
 #include "slop/core/stored_matrix.h"
 #include "slop/problem/evaluator.h"
+#include "slop/problem/nlp_builder.h"
 #include "slop/problem/nlp_view.h"
 #include "slop/problem/ocp_test_problems_test_util.h"
+#include "slop/problem/stage_builder.h"
 #include "slop/problem/test_problems_test_util.h"
 
 namespace slop {
@@ -325,6 +327,30 @@ TEST(NlpDifferencesTest, ProbesGoInwardsFromJustOutside) {
   EXPECT_NEAR((*evaluator)->derivatives().gradient[0], 4 * x * x * x + x, 1e-6);
   ASSERT_TRUE((*evaluator)->EvaluateHessian({}, Eigen::VectorXd(0)));
   EXPECT_EQ(user.largest, x);
+}
+
+// The domain of this function is much smaller than a usual probe.
+TEST(NlpDifferencesTest, ProbesHaveTheSizeOfAVariable) {
+  const auto f = [](double x) { return 1e6 * x - std::log(1e6 * x); };
+  NlpBuilder builder(1);
+  builder.SetObjective([f](const ConstVectorRef& x) { return f(x[0]); },
+                       FiniteDifference{});
+  StageBuilder stage(Euclidean(1), 0);
+  stage.AddCost(
+      "cost", [f](const StagePoint& at, VectorRef out) { out[0] = f(at.x[0]); },
+      FiniteDifference{});
+  const Eigen::VectorXd x = Eigen::VectorXd::Constant(1, 2e-6);
+  OcpProblem ocp(x);
+  ocp.AddStage(stage.Build());
+  absl::StatusOr<std::unique_ptr<Evaluator>> evaluators[] = {
+      MakeEvaluator(builder.Build(), {}), MakeEvaluator(std::move(ocp), {})};
+  for (auto& evaluator : evaluators) {
+    ASSERT_TRUE(evaluator.ok()) << evaluator.status();
+    (*evaluator)->SetStepSizes(Eigen::VectorXd::Constant(1, 1e-6));
+    (*evaluator)->StartSolve();
+    ASSERT_TRUE((*evaluator)->EvaluateDerivatives(x));
+    EXPECT_NEAR((*evaluator)->derivatives().gradient[0], 5e5, 1.0);
+  }
 }
 
 TEST(NlpDifferencesTest, HessiansOfAnalyticGradientsUseSmallSteps) {

@@ -22,7 +22,7 @@ inline constexpr double kNestedStep = 1e-4;
 
 // How far to move each step coordinate forward and backward. Either may be 0. A
 // derivative is the change between the two points over plus + minus. If both
-// are 0 the variable is fixed, and its derivatives are taken to be 0.
+// are 0 there is no room to move, and derivatives are taken to be 0.
 struct ProbeSteps {
   Eigen::VectorXd plus;
   Eigen::VectorXd minus;
@@ -52,6 +52,8 @@ class ProbeSpace {
   // room, otherwise to the side with more room. Steps are relative to the size
   // of the variable. No probe crosses a bound. From just outside of one, probes
   // go inwards. Where the violation is larger than a probe, bounds are ignored.
+  // So are equal bounds, which leave no room, while multipliers and gains need
+  // the derivatives.
   void ChooseSteps(const Eigen::VectorXd& z, double central, double one_sided,
                    ProbeSteps* steps) const;
 

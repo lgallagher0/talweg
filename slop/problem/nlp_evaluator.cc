@@ -93,6 +93,11 @@ class NlpEvaluator final : public Evaluator {
     SetProbeBounds();
   }
 
+  void SetStepSizes(const ConstVectorRef& sizes) override {
+    Evaluator::SetStepSizes(sizes);
+    space_.scale = sizes;
+  }
+
   void Integrate(const ConstVectorRef& x, const ConstVectorRef& dx,
                  VectorRef result) const override {
     if (structure_.manifold == nullptr) {
@@ -246,7 +251,6 @@ class NlpEvaluator final : public Evaluator {
   void SetProbeBounds() {
     space_.lower = info_.lower;
     space_.upper = info_.upper;
-    space_.scale = info_.step_size;
   }
 
   // Fills in the outputs for `parts` at the current point, which must be where

@@ -114,8 +114,9 @@ class Evaluator {
   // change. Positive, and one value per row group.
   void SetScaling(double objective, const ConstVectorRef& groups);
 
-  // Sets info().step_size. Positive, one value per step coordinate.
-  void SetStepSizes(const ConstVectorRef& sizes);
+  // Sets info().step_size, which finite differences also use. Positive, one
+  // value per step coordinate.
+  virtual void SetStepSizes(const ConstVectorRef& sizes);
 
   // result = x (+) dx. `result` may be `x`.
   virtual void Integrate(const ConstVectorRef& x, const ConstVectorRef& dx,

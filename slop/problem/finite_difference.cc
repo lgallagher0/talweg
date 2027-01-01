@@ -44,8 +44,9 @@ void ProbeSpace::ChooseSteps(const Eigen::VectorXd& z, double central,
     double above = upper[j] - z[i];
     double below = z[i] - lower[j];
     const double reach = std::max(central, one_sided) * size;
-    if (above < -reach || below < -reach) {
-      // The function is already used further outside than a probe goes.
+    if (lower[j] == upper[j] || above < -reach || below < -reach) {
+      // Equal bounds leave no room. Otherwise, the function is already used
+      // further outside than a probe goes.
       above = below = kInfinity;
     } else {
       // Rounding alone can put a point just outside. Probe inwards from there.
