@@ -34,7 +34,8 @@ BarrierHandler::BarrierHandler(const Barrier& options,
       weights_(info.num_rows, 0.0),
       is_exact_(info.num_rows, 0),
       is_elastic_(info.num_rows, 0),
-      mu_(options.mu0) {
+      mu_(options.mu0),
+      push_(options.bound_push) {
   const auto add = [](Index index, Index point, bool lower, bool upper,
                       std::vector<Bound>& bounds) {
     if (!lower && !upper) return;
@@ -378,8 +379,9 @@ void BarrierHandler::StepAccepted(const Values&, Iterate* it) {
     // Gaps the size of roundoff get room too. Without it, the CUTEst problems
     // EIGMAXC, EIGMINC, OPTCNTRL, SPANHYD and GPP fail.
     if (gap >= smallest) return 0.0;
-    return std::min(std::max(mu_ / z, smallest) - gap,
-                    kLargestMove * std::max(1.0, std::abs(bound)));
+    return std::min(std::max(mu_ / z, smallest),
+                    kLargestMove * std::max(1.0, std::abs(bound))) -
+           gap;
   };
   for (Bound& b : variables_) {
     const double x = it->x[b.point];

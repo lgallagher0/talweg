@@ -79,6 +79,7 @@ recover the state Jacobian. Start a new chart at the next step.
 5. `StepMechanism` controls retries, such as shortening the step or shrinking
    a trust region. If the main step cannot make progress, a configured
    restoration procedure can search for a point with lower constraint error.
+   It ignores soft constraints, whose violation is part of the objective.
 6. The solver updates the accepted iterate and reports progress to observers.
    The [stopping tests](methods.md#when-a-solve-ends) use the original
    problem's residuals. A final [`SolveResult`](../slop/solver/results.h)

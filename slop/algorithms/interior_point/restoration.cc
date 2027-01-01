@@ -4,7 +4,11 @@
 //   minimize    weight * sum (above + below) + zeta / 2 * |D (x - x_R)|^2
 //   subject to  c(x) - slack - above + below = 0, and the original bounds
 //
-// with the same barrier. Dynamics stay hard at first. Where that gets stuck,
+// with the same barrier. Here c(x) has the hard rows only. Soft rows cannot be
+// violated, so they are free, as in the restoration of SQP. When the original
+// method goes on, their slacks and elastics start again from the new x.
+//
+// Dynamics stay hard at first. Where that gets stuck,
 // often because they are what is violated, a second attempt from the same point
 // relaxes them too. The given initial state is never relaxed. If the second one
 // does not work out either, but the first found a minimum of the violation
@@ -27,6 +31,12 @@ namespace slop {
 namespace {
 
 constexpr double kViolationWeight = 1000.0;
+
+// Restoration works on these rows, and leaves all others to the original
+// method.
+bool IsHard(const RowTreatment& row) {
+  return row.method == RowMethod::kExact && !row.elastic;
+}
 
 // The barrier with the objective of restoration in place of f.
 class RestorationHandler final : public BarrierHandler {
@@ -193,7 +203,7 @@ class BarrierRestoration final : public RelaxationMethod {
     const double outer_mu = outer.parameters.barrier;
 
     // Everything here depends on the point, or on the scaling.
-    std::vector<RowTreatment> rows = Treatments(outer, relax_all);
+    std::vector<RowTreatment> rows = HardRows(outer, relax_all);
     // Equations alone need no barrier, but their violations do.
     const auto* given = std::get_if<Barrier>(&outer.config->inequalities);
     const Barrier barrier = given != nullptr ? *given : Barrier{};
@@ -201,6 +211,8 @@ class BarrierRestoration final : public RelaxationMethod {
         barrier, config_.tolerances, info, *outer.evaluator, rows,
         options_.proximity, outer.current.iterate.x);
     RestorationHandler* handler = owned.get();
+    BarrierHandler soft_rows(barrier, config_.tolerances, info,
+                             SoftRows(outer));
     std::vector<std::unique_ptr<ConstraintHandler>> handlers;
     handlers.push_back(std::move(owned));
     Formulation formulation(&info, std::move(rows), std::move(handlers));
@@ -233,7 +245,7 @@ class BarrierRestoration final : public RelaxationMethod {
     bool too_long = false;
     const LoopStatus status = RunLoop(inner, [&](SolverState& state) {
       if (state.stats->iterations == first) return false;
-      if (MayReturn(outer, state)) return true;
+      if (MayReturn(soft_rows, outer, state)) return true;
       converged =
           handler->Converged(state.lagrangian_gradient, state.current.values,
                              state.current.iterate);
@@ -261,15 +273,14 @@ class BarrierRestoration final : public RelaxationMethod {
     return RelaxationStatus::kFailed;
   }
 
-  std::vector<RowTreatment> Treatments(const SolverState& outer,
-                                       bool relax_all) const {
+  // Restoration's own treatments.
+  static std::vector<RowTreatment> HardRows(const SolverState& outer,
+                                            bool relax_all) {
     const ProblemInfo& info = outer.evaluator->info();
     std::vector<RowTreatment> rows = outer.formulation->treatments();
     for (Index i = 0; i < info.num_rows; ++i) {
       RowTreatment& row = rows[i];
-      if (row.method == RowMethod::kFree || row.elastic) continue;
-      if (row.method != RowMethod::kExact) {
-        // Soft rows cannot be violated.
+      if (!IsHard(row)) {
         row = {.method = RowMethod::kFree};
         continue;
       }
@@ -277,6 +288,15 @@ class BarrierRestoration final : public RelaxationMethod {
       if (!relax_all && info.role(i) == RowRole::kDynamics) continue;
       row.elastic = true;
       row.weight = kViolationWeight;
+    }
+    return rows;
+  }
+
+  // The treatments of the original method for all other rows.
+  static std::vector<RowTreatment> SoftRows(const SolverState& outer) {
+    std::vector<RowTreatment> rows = outer.formulation->treatments();
+    for (RowTreatment& row : rows) {
+      if (IsHard(row)) row = {.method = RowMethod::kFree};
     }
     return rows;
   }
@@ -309,8 +329,10 @@ class BarrierRestoration final : public RelaxationMethod {
   }
 
   // Whether the original method can go on from restoration's point. Leaves the
-  // point in outer.trial.
-  bool MayReturn(SolverState& outer, const SolverState& inner) const {
+  // point in outer.trial. Hard rows keep the slacks that restoration found, and
+  // soft rows start again from x.
+  bool MayReturn(BarrierHandler& soft_rows, SolverState& outer,
+                 const SolverState& inner) const {
     Point& trial = outer.trial;
     const Iterate& found = inner.current.iterate;
     trial.iterate = outer.current.iterate;
@@ -318,14 +340,9 @@ class BarrierRestoration final : public RelaxationMethod {
     trial.values = inner.current.values;
     const auto& rows = outer.formulation->treatments();
     for (size_t i = 0; i < rows.size(); ++i) {
-      if (rows[i].barrier) trial.iterate.slack[i] = found.slack[i];
-      if (rows[i].elastic) {
-        trial.iterate.above[i] = found.above[i];
-        trial.iterate.below[i] = found.below[i];
-        trial.iterate.above_z[i] = found.above_z[i];
-        trial.iterate.below_z[i] = found.below_z[i];
-      }
+      if (IsHard(rows[i])) trial.iterate.slack[i] = found.slack[i];
     }
+    soft_rows.Initialize(&outer.parameters, trial.values, &trial.iterate);
     outer.formulation->UpdateSlacks(trial.values, &trial.iterate);
     trial.measures = outer.formulation->Measure(trial.iterate, trial.values);
     return trial.measures.infeasibility <=

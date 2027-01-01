@@ -106,6 +106,44 @@ TEST(InteriorPointTest, SoftL1RowsGiveWayAtTheirWeight) {
   }
 }
 
+// A circle and a half-space, which some starts only reach by restoration. The
+// soft rows are far from fulfilled everywhere.
+TEST(InteriorPointTest, RestorationReturnsWithSoftRows) {
+  for (const Penalty& soft :
+       {Penalty(L1Penalty{100.0}), Penalty(L2Penalty{1e-4})}) {
+    for (const double upper : {5.0, kInfinity}) {
+      int restorations = 0;
+      for (int k = 0; k < 121; ++k) {
+        SCOPED_TRACE(k);
+        auto p = std::make_unique<Quadratic>(2);
+        p->q << 1.0, 0.5;
+        p->s.x_lower = Vector::Constant(2, -2.0);
+        p->s.x_upper = Vector::Constant(2, 2.0);
+        p->AddRow(Vector::Zero(2), 2.0, 1.0, 1.0);
+        p->AddRow(Vector::Ones(2), 0.0, 1.0, kInfinity);
+        p->AddRow(Vector::Unit(2, 0), 0.0, 5.0, upper, soft);
+        const Eigen::Vector2d start(-1.9 + 0.38 * (k / 11),
+                                    -1.9 + 0.38 * (k % 11));
+        const SolveResult result = SolveWith(std::move(p), start);
+        EXPECT_EQ(result.status, SolveStatus::kConverged);
+        restorations += result.stats.restoration_iterations > 0;
+      }
+      EXPECT_GT(restorations, 5);
+    }
+  }
+}
+
+// x^2 <= -1 is violated least at 0. The soft row pulls elsewhere, but
+// kLocallyInfeasible is about the violation of hard rows alone.
+TEST(InteriorPointTest, InfeasiblePointsIgnoreSoftRows) {
+  auto p = std::make_unique<Quadratic>(1);
+  p->AddRow(Vector::Zero(1), 2.0, -kInfinity, -1.0);
+  p->AddRow(Vector::Ones(1), 0.0, 1.0, kInfinity, L1Penalty{500.0});
+  const SolveResult result = SolveWith(std::move(p), Vector::Constant(1, 0.3));
+  EXPECT_EQ(result.status, SolveStatus::kLocallyInfeasible);
+  EXPECT_NEAR(result.solution.x[0], 0.0, 1e-3);
+}
+
 // x' x <= 1 and x_0 >= 3. Between them, the sum of violations rises by x_0 and
 // falls by 1 per unit, so (1, 0) is best.
 TEST(InteriorPointTest, ReportsInfeasibleProblems) {
@@ -382,6 +420,29 @@ TEST(BarrierHandlerTest, MakesRoomWhereMultipliersExplode) {
   EXPECT_NEAR(first[1], 0.1 / 1e10, 1e-13);
   handler.set_mu(1e4);  // Now it would like to move by 1e-6.
   EXPECT_NEAR(gaps({1e9, 1e12})[1], 1e-8, 1e-12);
+}
+
+// Restoration starts where another handler stands, which may have moved its
+// bounds by more than this one would on its own.
+TEST(BarrierHandlerTest, MovesBoundsToContainAPoint) {
+  auto problem = std::make_unique<Quadratic>(1);
+  problem->s.x_lower = Vector::Zero(1);
+  problem->s.x_upper = Vector::Constant(1, kInfinity);
+  const auto evaluator = *MakeEvaluator(std::move(problem), {});
+  evaluator->StartSolve();
+  const ProblemInfo& info = evaluator->info();
+  BarrierHandler handler({}, {}, info,
+                         AssignTreatments(info, presets::InteriorPoint()));
+  Iterate it;
+  it.Resize(info);
+  it.x[0] = -1e-9;
+  it.z_lower[0] = 1.0;
+  Values values;
+  handler.StepAccepted(values, &it);
+  Measures measures;
+  handler.AddMeasures(it, values, &measures);
+  EXPECT_TRUE(std::isfinite(measures.objective));
+  EXPECT_GT(it.z_lower[0], 0.0);
 }
 
 // What it may move by there can be less than an ulp of the bound. The gap would

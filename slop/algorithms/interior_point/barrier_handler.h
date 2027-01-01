@@ -55,6 +55,9 @@ class BarrierHandler : public ConstraintHandler {
   // if a gap has shrunk to the size of roundoff. If the multiplier has exceeded
   // 1e10, a bound b moves by up to 1% of the primal tolerance times
   // max(1, |b|), but at most 10% of the tolerance. This changes phi.
+  //
+  // `iterate` may come from another handler that has moved its bounds. Those
+  // here then move too, so that they contain it.
   void StepAccepted(const Values& values, Iterate* iterate) override;
   // Lowers mu once Error() is at most subproblem_tolerance * mu.
   bool Update(const ConstVectorRef& gradient, const Values& values,
@@ -125,8 +128,8 @@ class BarrierHandler : public ConstraintHandler {
   std::vector<double> weights_;          // By row.
   std::vector<unsigned char> is_exact_;  // By row.
   std::vector<unsigned char> is_elastic_;
-  double mu_ = 0.1;
-  double push_ = 0.0;  // Relative to the size of the bound.
+  double mu_;
+  double push_;  // Relative to the size of the bound.
 };
 
 }  // namespace slop
