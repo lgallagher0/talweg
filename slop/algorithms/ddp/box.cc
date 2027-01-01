@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace slop {
 BoxSweep::BoxSweep(const ProblemInfo& info) : info_(info) {
@@ -17,15 +18,18 @@ BoxSweep::BoxSweep(const ProblemInfo& info) : info_(info) {
     a.slope.resize(s.nx);
     a.offset.resize(s.num_dynamics);
     a.work.resize(s.num_dynamics);
-    for (auto* v : {&a.lower, &a.upper, &a.feed, &a.grad, &a.delta, &a.trial})
+    for (auto* v : {&a.lower, &a.upper, &a.feed, &a.grad, &a.delta})
       v->resize(s.nu);
     a.free.resize(s.nu);
     gains_.state.emplace_back(s.nu, s.nx);
   }
 }
 
-// Projected Newton on the control block (Tassa, Mansard & Todorov, 2014).
-// Reuse the final free Cholesky factor for every column of feedback.
+// Minimizes over the controls inside of their bounds: an active-set method that
+// starts from the unconstrained minimum, clipped. Newton's method with
+// projections, as in Tassa, Mansard and Todorov (2014), stalls where a penalty
+// couples the controls. The final Cholesky factor of the free controls also
+// gives their feedback.
 bool BoxSweep::Stage::Policy(Eigen::MatrixXd& gain) {
   const Index m = gain.rows(), n = gain.cols();
   if (!m) return true;
@@ -38,43 +42,6 @@ bool BoxSweep::Stage::Policy(Eigen::MatrixXd& gain) {
     feed[0] = std::clamp(k, lower[0], upper[0]);
     if (lower[0] < k && k < upper[0]) gain = -G / H(0, 0);
     return true;
-  }
-  // Two controls need no iterations: test the unconstrained point, then the
-  // four edges of the box.
-  if (m == 2) {
-    const double a = H(0, 0), b = H(1, 0), c = H(1, 1);
-    if (!(a > 0)) return false;
-    const double t = b / a, pivot = c - b * t;
-    if (!(pivot > 0)) return false;
-    feed[1] = (t * g[n] - g[n + 1]) / pivot;
-    feed[0] = -g[n] / a - t * feed[1];
-    if ((feed.array() > lower.array()).all() &&
-        (feed.array() < upper.array()).all()) {
-      gain.row(1) = (t * G.row(0) - G.row(1)) / pivot;
-      gain.row(0) = -G.row(0) / a - t * gain.row(1);
-      return true;
-    }
-    // The edge minimizer is optimal if its normal force points outward.
-    // At a corner both feedback rows vanish.
-    for (Index i = 0; i < 2; ++i) {
-      const Index j = 1 - i;
-      for (double bound : {lower[i], upper[i]}) {
-        if (!std::isfinite(bound)) continue;
-        double other =
-            std::clamp(-(g[n + j] + b * bound) / H(j, j), lower[j], upper[j]);
-        double normal = g[n + i] + H(i, i) * bound + b * other;
-        if ((bound == lower[i] && normal >= 0) ||
-            (bound == upper[i] && normal <= 0)) {
-          feed[i] = bound;
-          feed[j] = other;
-          if (lower[j] < other && other < upper[j])
-            gain.row(j) = -G.row(j) / H(j, j);
-          return true;
-        }
-      }
-    }
-    // Roundoff can reject every edge where the active set is about to change.
-    // The loop below has a tolerance for that.
   }
   // Factor on the free indices. Store inverse pivots on the diagonal.
   auto factorize = [&](Index count) {
@@ -106,55 +73,72 @@ bool BoxSweep::Stage::Policy(Eigen::MatrixXd& gain) {
   if (!factorize(m)) return false;
   feed = -g.tail(m);
   solve(m, feed);
+  const bool inside = (feed.array() >= lower.array()).all() &&
+                      (feed.array() <= upper.array()).all();
   feed = feed.cwiseMax(lower).cwiseMin(upper);
-  Index previous = m;
-  for (int iter = 0; iter < 64; ++iter) {
-    grad.noalias() = H * feed;
-    grad += g.tail(m);
-    Index count = 0;
+
+  // Frees every control but those that the gradient holds at a bound. Returns
+  // whether that changes anything.
+  Index count = inside ? m : 0;
+  const auto update_free = [&] {
+    const Index previous = count;
     bool same = true;
-    double error = 0;
+    count = 0;
     for (Index i = 0; i < m; ++i) {
-      if ((feed[i] <= lower[i] && grad[i] >= 0) ||
-          (feed[i] >= upper[i] && grad[i] <= 0))
-        continue;
-      same &= free[count] == i;
-      free[count++] = i;
-      error = std::max(error, std::abs(grad[i]));
-    }
-    if ((!same || previous != count) && !factorize(count)) return false;
-    previous = count;
-    if (error <= 1e-11 * (1 + g.tail(m).lpNorm<Eigen::Infinity>())) {
-      for (Index j = 0; j < n; ++j) {
-        auto col = gain.col(j);
-        for (Index i = 0; i < count; ++i) col[free[i]] = -G(free[i], j);
-        solve(count, col);
-      }
-      return true;
-    }
-    delta.setZero();
-    for (Index i = 0; i < count; ++i) delta[free[i]] = -grad[free[i]];
-    solve(count, delta);
-    // Test actual model reduction along the projected path. When the
-    // Newton direction points out of the box, try steepest descent.
-    bool moved = false;
-    for (int pass = 0; pass < 2 && !moved; ++pass) {
-      if (pass) delta = -grad / H.diagonal().maxCoeff();
-      for (double alpha = 1; alpha > 1e-12; alpha *= 0.5) {
-        trial = (feed + alpha * delta).cwiseMax(lower).cwiseMin(upper) - feed;
-        double slope = grad.dot(trial);
-        double curve = 0;
-        for (Index i = 0; i < m; ++i) curve += trial[i] * H.col(i).dot(trial);
-        if (slope < 0 && 0.5 * curve <= -0.9 * slope) {
-          feed = (feed + alpha * delta).cwiseMax(lower).cwiseMin(upper);
-          moved = true;
-          break;
+      const bool at_lower = feed[i] <= lower[i], at_upper = feed[i] >= upper[i];
+      if (at_lower || at_upper) {
+        // A bound on what the roundoff of feed and of these sums does to
+        // grad[i]. Where the multiplier is zero, roundoff alone could otherwise
+        // free a control again and again.
+        const double error =
+            static_cast<double>(2 * (m + 1)) *
+            std::numeric_limits<double>::epsilon() *
+            (std::abs(g[n + i]) + H.col(i).cwiseAbs().dot(feed.cwiseAbs()));
+        if ((at_lower && grad[i] >= -error) || (at_upper && grad[i] <= error)) {
+          continue;
         }
       }
+      same &= free[count] == i;
+      free[count++] = i;
     }
-    if (!moved) return false;
+    return !same || count != previous;
+  };
+  // Every step ends at the minimum over the free controls, or stops at the
+  // first bound on the way there and holds that control. Each of these minima
+  // is lower than the last one, so few are needed.
+  bool stopped = false;
+  for (Index step = 0;; ++step) {
+    grad = g.tail(m);
+    grad.noalias() += H * feed;
+    if (!stopped && !update_free()) break;
+    if (step == 10 * m || !factorize(count)) return false;
+    delta = -grad;
+    solve(count, delta);
+    double length = 1.0;
+    Index first = count;
+    for (Index i = 0; i < count; ++i) {
+      const Index j = free[i];
+      const double room = (delta[j] > 0 ? upper[j] : lower[j]) - feed[j];
+      if (std::abs(room) < length * std::abs(delta[j])) {
+        length = room / delta[j];
+        first = i;
+      }
+    }
+    for (Index i = 0; i < count; ++i) feed[free[i]] += length * delta[free[i]];
+    stopped = first < count;
+    if (stopped) {
+      const Index j = free[first];
+      feed[j] = delta[j] > 0 ? upper[j] : lower[j];
+      --count;
+      for (Index i = first; i < count; ++i) free[i] = free[i + 1];
+    }
   }
-  return false;
+  for (Index j = 0; j < n; ++j) {
+    auto col = gain.col(j);
+    for (Index i = 0; i < count; ++i) col[free[i]] = -G(free[i], j);
+    solve(count, col);
+  }
+  return true;
 }
 
 bool BoxSweep::Solve(const KktSystem& system, const Eigen::VectorXd& rhs,

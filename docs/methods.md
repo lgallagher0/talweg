@@ -163,10 +163,9 @@ auto config = slop::presets::Ddp();
 config.step = slop::NonlinearRollout{.box_controls = true};
 ```
 
-For one control the solver clips the scalar optimum. For two controls it
-checks the interior and edges of the box. For larger blocks it uses
-[projected Newton](https://roboti.us/lab/papers/TassaICRA14.pdf). When one
-control saturates, the backward pass can adjust the others to compensate.
+As in [Tassa et al.](https://roboti.us/lab/papers/TassaICRA14.pdf), each stage
+minimizes its quadratic model inside the box. When one control saturates, the
+backward pass can adjust the others to compensate.
 
 In Python, use `config.step = slop.NonlinearRollout(box_controls=True)`.
 The solver projects the initial controls and each rollout command, including

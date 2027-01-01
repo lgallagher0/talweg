@@ -1,10 +1,12 @@
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "slop/core/allocation_test_util.h"
+#include "slop/core/random_test_util.h"
 #include "slop/problem/autodiff.h"
 #include "slop/problem/stage_builder.h"
 #include "slop/solver/presets.h"
@@ -81,7 +83,7 @@ TEST(BoxDdp, MixWithAugmentedLagrangian) {
   EXPECT_NEAR(result.solution.constraint_multipliers(0)[0], 0.5, 1e-5);
 }
 
-// The projected Newton branch. The sum residual couples all inputs.
+// Three inputs. The sum residual couples all inputs.
 // At (1, 0.5, -1) the residual of the sum is -0.5, so the only
 // free coordinate is stationary and the other two point out of the box.
 TEST(BoxDdp, ThreeInputsAndFixedCoordinate) {
@@ -110,6 +112,54 @@ TEST(BoxDdp, ThreeInputsAndFixedCoordinate) {
     solver.Solve(guess, &result);
     AllowEigenAllocation(true);
     EXPECT_EQ(result.status, SolveStatus::kConverged);
+  }
+}
+
+// min |u - c|^2 / 2 + rho (sum(u) - t)^2 / 2 over a box has u = c - y, clipped,
+// where y = rho (sum(u) - t). The stage is convex, so it needs no shift,
+// however stiff the sum is.
+TEST(BoxDdp, StiffSumOfInputs) {
+  std::mt19937 random = SeededRandom(1);
+  for (const int m : {2, 3, 5, 8, 12}) {
+    for (const double rho : {1., 1e4, 1e8}) {
+      for (int trial = 0; trial < 10; ++trial) {
+        SCOPED_TRACE(testing::Message()
+                     << m << " inputs, rho " << rho << ", trial " << trial);
+        Eigen::VectorXd c(m);
+        for (double& v : c) v = UniformReal(-0.5, 1.5)(random);
+        const double t = UniformReal(0.2, 0.9)(random) * m;
+        double low = -1e9, high = 1e9;
+        const auto inputs = [&](double y) {
+          return (c.array() - y).cwiseMax(0.).cwiseMin(1.).matrix().eval();
+        };
+        for (int i = 0; i < 200; ++i) {
+          const double y = 0.5 * (low + high);
+          (y < rho * (inputs(y).sum() - t) ? low : high) = y;
+        }
+        StageBuilder stage(Euclidean(1), m);
+        stage.AddResidual("near", Autodiff(m, [=](auto&&, auto&& u, auto&& r) {
+                            for (int i = 0; i < m; ++i) r[i] = u[i] - c[i];
+                          }));
+        stage.AddResidual("sum",
+                          Autodiff(1,
+                                   [=](auto&&, auto&& u, auto&& r) {
+                                     r[0] = u[0] - t;
+                                     for (int i = 1; i < m; ++i) r[0] += u[i];
+                                   }),
+                          LeastSquares{.weight = rho});
+        stage.SetControlBounds({.lower = 0., .upper = 1.});
+        OcpProblem p(Eigen::VectorXd::Zero(1));
+        p.AddStages(*stage.Build(), 1);
+        auto solver = Solver::Create(std::move(p), Box()).value();
+        auto guess = solver.MakeTrajectory();
+        guess.control(0).setConstant(t / m);
+        const auto result = solver.Solve(guess);
+        EXPECT_EQ(result.status, SolveStatus::kConverged);
+        EXPECT_EQ(result.stats.max_regularization, 0.);
+        EXPECT_LE(result.stats.iterations, 3);
+        EXPECT_LT((result.solution.control(0) - inputs(low)).norm(), 1e-6);
+      }
+    }
   }
 }
 

@@ -27,8 +27,7 @@ class BoxSweep {
  private:
   struct Stage {
     Eigen::MatrixXd h, value, dynamics, product, factor;
-    Eigen::VectorXd g, slope, offset, work, lower, upper, feed, grad, delta,
-        trial;
+    Eigen::VectorXd g, slope, offset, work, lower, upper, feed, grad, delta;
     std::vector<Index> free;
     bool Policy(Eigen::MatrixXd& gain);
   };
