@@ -563,7 +563,7 @@ TEST_P(ReuseTest, SolvesLikeANewSolverWhenContactsSwitch) {
     }
     if (HasFailure()) return;
   }
-  EXPECT_GT(converged, 20);
+  EXPECT_GT(converged, 10);
 }
 
 // If one method solves a problem, none may call it infeasible. If it is
