@@ -115,6 +115,16 @@ TEST(OcpProblemTest, ValidateExplainsMistakes) {
   problem = Make();
   problem.SetParameterBounds({.lower = Eigen::VectorXd(Eigen::Vector2d(1, 2))});
   EXPECT_FALSE(problem.Validate().ok());
+
+  TestStage half(2, 0, 0);
+  half.structure_.constraints = {{.name = "row",
+                                  .lower = Eigen::VectorXd::Zero(1),
+                                  .upper = Eigen::VectorXd::Zero(1),
+                                  .soft = {},
+                                  .hessian = DerivativeSource::kAnalytic}};
+  OcpProblem no_source(Eigen::Vector2d(0.0, 0.0));
+  no_source.AddStages(half, 1);
+  EXPECT_THAT(no_source.Validate().message(), HasSubstr("constraint_hessian"));
 }
 
 }  // namespace

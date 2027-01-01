@@ -263,6 +263,12 @@ absl::Status Evaluator::SetUpRows(const NlpStructure& structure) {
       return absl::InvalidArgumentError(absl::StrCat(
           "Constraint ", group.name, ": bounds have different sizes"));
     }
+    if (group.hessian.has_value() && !structure.hessian.has_value()) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("Constraint ", group.name,
+                       " has a source for its Hessian, but the problem's "
+                       "`hessian` is empty"));
+    }
     if (group.soft.has_value() && !(PenaltyWeight(*group.soft) > 0.0)) {
       return absl::InvalidArgumentError(
           absl::StrCat("Constraint ", group.name,

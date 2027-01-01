@@ -27,8 +27,8 @@ struct ConstraintGroup {
 
   // Replace the source given for the whole problem or stage, for these rows.
   // With finite differences, whatever user code writes to them is ignored.
-  // `hessian` has no effect if the problem's `hessian`, or the stage's
-  // `constraint_hessian`, is empty.
+  // `hessian` needs the problem's `hessian`, or the stage's
+  // `constraint_hessian`, which it replaces.
   std::optional<DerivativeSource> jacobian = std::nullopt;
   std::optional<DerivativeSource> hessian = std::nullopt;
 };

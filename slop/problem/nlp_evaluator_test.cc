@@ -308,6 +308,13 @@ TEST(NlpEvaluatorTest, RejectsWrongStructure) {
   problem->mutable_structure().constraints[0].lower[0] = 3.0;
   EXPECT_FALSE(MakeEvaluator(std::move(problem), {}).ok());
 
+  // Nobody would evaluate it.
+  problem = std::make_unique<DiskRosenbrock>();
+  problem->mutable_structure().hessian.reset();
+  problem->mutable_structure().constraints[0].hessian =
+      DerivativeSource::kAnalytic;
+  EXPECT_FALSE(MakeEvaluator(std::move(problem), {}).ok());
+
   problem = std::make_unique<DiskRosenbrock>(OcpLayout{.stages = {{2, 1}}});
   EXPECT_FALSE(MakeEvaluator(std::move(problem), {}).ok());
 }

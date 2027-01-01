@@ -73,6 +73,12 @@ absl::Status CheckStage(const std::string& what, const StageStructure& s) {
       return absl::InvalidArgumentError(absl::StrCat(
           what, ", ", group.name, ": bounds have different sizes"));
     }
+    if (group.hessian.has_value() && !s.constraint_hessian.has_value()) {
+      return absl::InvalidArgumentError(
+          absl::StrCat(what, ", ", group.name,
+                       ": there is a source for its Hessian, but the stage's "
+                       "`constraint_hessian` is empty"));
+    }
     if (absl::Status status =
             CheckBounds(absl::StrCat(what, ", ", group.name), group.lower,
                         group.upper, group.lower.size());
