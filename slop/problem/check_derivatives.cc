@@ -9,6 +9,7 @@
 #include <variant>
 #include <vector>
 
+#include "absl/algorithm/container.h"
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "slop/core/stored_matrix.h"
@@ -24,6 +25,9 @@ constexpr DerivativeSource kDifference = DerivativeSource::kFiniteDifference;
 constexpr double kRoughTolerance = 1e-3;
 // Moves away from the point and back, to find entries that are not rewritten.
 constexpr double kDetour = 1e-2;
+
+// Relative error of a function that adds up many terms.
+constexpr double kRoundoff = 1e-13;
 
 // Rows that are reported under one name.
 struct NamedRows {
@@ -68,6 +72,23 @@ class Report {
     return errors_.size() == before;
   }
 
+  // Checks the loss of a group whose residuals have this squared norm. Those of
+  // the library have their own tests.
+  void CheckLoss(const ResidualGroup& group, double squared_norm) {
+    const auto* custom = std::get_if<CustomLoss>(&group.loss);
+    if (custom == nullptr || squared_norm == 0.0) return;
+    const double step = kCentralStep * squared_norm;
+    const LossValue at = custom->function->Evaluate(squared_norm);
+    const LossValue plus = custom->function->Evaluate(squared_norm + step);
+    const LossValue minus = custom->function->Evaluate(squared_norm - step);
+    const std::string name = absl::StrCat("loss of residual ", group.name);
+    CompareNumbers(name, 0, 0, "|r|^2", at.first,
+                   (plus.value - minus.value) / (2.0 * step), tolerance_, 1.0);
+    CompareNumbers(absl::StrCat("slope of the ", name), 0, 0, "|r|^2",
+                   at.second, (plus.first - minus.first) / (2.0 * step),
+                   tolerance_, 1.0 / squared_norm);
+  }
+
   void Drop(size_t size) { errors_.resize(size); }
   size_t size() const { return errors_.size(); }
   std::vector<DerivativeError>& errors() { return errors_; }
@@ -75,7 +96,14 @@ class Report {
  private:
   void Compare(const std::string& name, Index row, Index col, double analytic,
                double numeric, double tolerance) {
-    const double size = std::max({1.0, std::abs(analytic), std::abs(numeric)});
+    CompareNumbers(name, row, col, variables_[col], analytic, numeric,
+                   tolerance, 1.0);
+  }
+  // `unit` is the size below which errors are absolute.
+  void CompareNumbers(const std::string& name, Index row, Index col,
+                      const std::string& variable, double analytic,
+                      double numeric, double tolerance, double unit) {
+    const double size = std::max({unit, std::abs(analytic), std::abs(numeric)});
     // What is undefined agrees with nothing.
     if (std::isfinite(analytic) && std::isfinite(numeric) &&
         std::abs(analytic - numeric) <= tolerance * size) {
@@ -85,8 +113,7 @@ class Report {
     for (const DerivativeError& e : errors_) {
       if (e.row == row && e.col == col && e.function == name) return;
     }
-    errors_.push_back(
-        {name, stage_, row, col, variables_[col], analytic, numeric});
+    errors_.push_back({name, stage_, row, col, variable, analytic, numeric});
   }
 
   double tolerance_;
@@ -108,10 +135,12 @@ Eigen::VectorXd Detour(const ProbeSpace& space, const Eigen::VectorXd& z) {
   return result;
 }
 
-// The derivatives of f(z), a vector, by each step coordinate.
+// The derivatives of f(z), a vector, by each step coordinate. `lengths` gets the
+// distances between the two points of each.
 template <typename F>
 Eigen::MatrixXd Differences(ProbeSpace& space, const Eigen::VectorXd& z,
-                            double central, double one_sided, const F& f) {
+                            double central, double one_sided, const F& f,
+                            Eigen::VectorXd* lengths = nullptr) {
   const Index n = space.num_steps();
   ProbeSteps steps{Eigen::VectorXd::Zero(n), Eigen::VectorXd::Zero(n)};
   space.ChooseSteps(z, central, one_sided, &steps);
@@ -132,6 +161,7 @@ Eigen::MatrixXd Differences(ProbeSpace& space, const Eigen::VectorXd& z,
     if (difference(j)) continue;
     space.TryEachSide(z, j, one_sided, &steps, [&] { return difference(j); });
   }
+  if (lengths != nullptr) *lengths = steps.plus + steps.minus;
   return result;
 }
 
@@ -254,22 +284,32 @@ class NlpChecker {
     return matrix.ToDense();
   }
 
-  // Rows: the objective, residuals, constraints.
+  // The objective, residuals and constraints.
+  Eigen::VectorXd Values(const Eigen::VectorXd& x) {
+    Eigen::VectorXd values =
+        Eigen::VectorXd::Zero(1 + num_residuals_ + info().num_rows);
+    problem_.NewPoint(x);
+    values[0] = problem_.Objective(x, nullptr);
+    if (num_residuals_ > 0) {
+      problem_.Residuals(x, values.segment(1, num_residuals_), nullptr);
+    }
+    if (info().num_rows > 0) {
+      problem_.Constraints(x, values.tail(info().num_rows), nullptr);
+    }
+    return values;
+  }
+  // Their derivatives, one row each.
   Eigen::MatrixXd Numeric(const Eigen::VectorXd& x) {
-    const auto evaluate = [&](const Eigen::VectorXd& z) {
-      Eigen::VectorXd values =
-          Eigen::VectorXd::Zero(1 + num_residuals_ + info().num_rows);
-      problem_.NewPoint(z);
-      values[0] = problem_.Objective(z, nullptr);
-      if (num_residuals_ > 0) {
-        problem_.Residuals(z, values.segment(1, num_residuals_), nullptr);
-      }
-      if (info().num_rows > 0) {
-        problem_.Constraints(z, values.tail(info().num_rows), nullptr);
-      }
-      return values;
-    };
-    return Differences(space_, x, kCentralStep, kOneSidedStep, evaluate);
+    return Differences(space_, x, kCentralStep, kOneSidedStep,
+                       [&](const Eigen::VectorXd& z) { return Values(z); });
+  }
+  Eigen::MatrixXd Analytic(const Eigen::VectorXd& x, NlpMatrices* matrices) {
+    CallAnalytic(x, matrices);
+    Eigen::MatrixXd rows(1 + num_residuals_ + info().num_rows,
+                         info().num_steps);
+    rows << matrices->gradient.transpose(),
+        matrices->residual_jacobian.ToDense(), matrices->jacobian.ToDense();
+    return rows;
   }
 
   std::vector<NamedRows> Residuals() const {
@@ -445,6 +485,12 @@ void CheckStage(Stage& stage, Index k, const StageOffsets& s,
     report.CompareRows(constraints, found.constraints, expected.constraints);
   }
 
+  Index first = 0;
+  for (const ResidualGroup& g : structure.residuals) {
+    report.CheckLoss(g, own.residuals().segment(first, g.size).squaredNorm());
+    first += g.size;
+  }
+
   // Compares what add(evaluator, hessian) adds for the stage's own second
   // derivatives with what it adds for differences.
   const auto check = [&](const std::string& name, bool rough, const auto& add) {
@@ -563,10 +609,7 @@ absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
   NlpMatrices found = checker.MakeMatrices();
   for (bool again : {false, true}) {
     if (again) checker.CallAnalytic(other, &found);
-    checker.CallAnalytic(point, &found);
-    Eigen::MatrixXd analytic(numeric.rows(), numeric.cols());
-    analytic << found.gradient.transpose(), found.residual_jacobian.ToDense(),
-        found.jacobian.ToDense();
+    const Eigen::MatrixXd analytic = checker.Analytic(point, &found);
     report.CompareRows(objective, analytic.topRows(1), numeric.topRows(1));
     report.CompareRows(checker.Residuals(), analytic.middleRows(1, r),
                        numeric.middleRows(1, r));
@@ -576,8 +619,10 @@ absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
   }
   Index first = 0;
   const std::vector<NamedRows> residuals = checker.Residuals();
+  const Eigen::VectorXd values = checker.Values(point).segment(1, r);
   for (size_t g = 0; g < residuals.size(); ++g) {
     const ResidualGroup& group = structure.residuals[g];
+    report.CheckLoss(group, values.segment(first, group.size).squaredNorm());
     const std::optional<DerivativeSource> source =
         group.hessian.has_value() ? group.hessian : structure.residual_hessian;
     if (source == DerivativeSource::kAnalytic) {
@@ -645,6 +690,21 @@ absl::StatusOr<std::vector<DerivativeError>> CheckDerivatives(
   return errors;
 }
 
+namespace {
+
+// First derivatives and their errors, one row per function.
+struct Slopes {
+  Eigen::MatrixXd values;
+  Eigen::MatrixXd noise;
+};
+
+// What is undefined counts as not zero.
+bool IsNonzero(double value, double noise) {
+  return !(std::abs(value) <= noise);
+}
+
+}  // namespace
+
 absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
                                             const ConstVectorRef& x0) {
   if (!std::holds_alternative<DenseLayout>(problem.structure().layout)) {
@@ -656,9 +716,75 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
   if (absl::Status status = checker.CheckPoint(x0); !status.ok()) return status;
   const ProblemInfo& info = checker.info();
   const Index n = info.num_steps;
-  Eigen::MatrixXd jacobian = Eigen::MatrixXd::Zero(info.num_rows, n);
-  Eigen::MatrixXd residuals = Eigen::MatrixXd::Zero(checker.num_residuals(), n);
+  const Index num_rows = info.num_rows;
+  // Rows: the objective, residuals, constraints.
+  Eigen::MatrixXd jacobian =
+      Eigen::MatrixXd::Zero(1 + checker.num_residuals() + num_rows, n);
   Eigen::MatrixXd hessian = Eigen::MatrixXd::Zero(n, n);
+
+  const NlpStructure& s = problem.structure();
+  bool exact = s.hessian.has_value() && *s.hessian != kDifference &&
+               s.objective_hessian != kDifference;
+  for (const ConstraintGroup& group : s.constraints) {
+    exact = exact && group.hessian != kDifference;
+  }
+  std::vector<bool> is_analytic = {s.gradient != kDifference};
+  for (const auto& groups : {checker.Residuals(), checker.Constraints()}) {
+    for (const NamedRows& group : groups) {
+      is_analytic.insert(is_analytic.end(), group.size, group.analytic);
+    }
+  }
+  // Of the rows in the Lagrangian. Residuals are not part of its Hessian.
+  Eigen::VectorXd weights = Eigen::VectorXd::Zero(jacobian.rows());
+  weights[0] = 1.0;
+  weights.tail(num_rows) = SomeWeights(num_rows);
+
+  // First derivatives of all rows. Those the problem does not write are
+  // differences over long steps. They are not accurate, but show whether a
+  // function depends on a variable, which they do best far above the roundoff.
+  NlpMatrices matrices = checker.MakeMatrices();
+  const auto find_slopes = [&](const Eigen::VectorXd& x) {
+    Slopes slopes;
+    slopes.values = checker.Analytic(x, &matrices);
+    slopes.noise = Eigen::MatrixXd::Zero(jacobian.rows(), n);
+    if (absl::c_all_of(is_analytic, [](bool b) { return b; })) return slopes;
+    Eigen::VectorXd lengths;
+    const Eigen::MatrixXd differences = Differences(
+        checker.space(), x, kDetour, kDetour,
+        [&](const Eigen::VectorXd& z) { return checker.Values(z); }, &lengths);
+    const Eigen::VectorXd values = checker.Values(x).cwiseAbs();
+    for (Index i = 0; i < jacobian.rows(); ++i) {
+      if (is_analytic[i]) continue;
+      slopes.values.row(i) = differences.row(i);
+      slopes.noise.row(i) =
+          kRoundoff * values[i] * lengths.cwiseInverse().transpose();
+    }
+    return slopes;
+  };
+  // The lower triangle of the Lagrangian's Hessian in the same way, with zeros
+  // for what may be roundoff.
+  const auto curvature = [&](const Eigen::VectorXd& x) {
+    Eigen::VectorXd lengths;
+    const Eigen::MatrixXd differences = Differences(
+        checker.space(), x, kDetour, kDetour,
+        [&](const Eigen::VectorXd& z) -> Eigen::VectorXd {
+          return find_slopes(z).values.transpose() * weights;
+        },
+        &lengths);
+    const Slopes slopes = find_slopes(x);
+    const Eigen::VectorXd noise =
+        2.0 * (slopes.noise + kRoundoff * slopes.values.cwiseAbs()).transpose() *
+        weights.cwiseAbs();
+    Eigen::MatrixXd h = Eigen::MatrixXd::Zero(n, n);
+    for (Index j = 0; j < n; ++j) {
+      for (Index i = 0; i < n; ++i) {
+        if (IsNonzero(differences(i, j), noise[i] / lengths[j])) {
+          h(std::max(i, j), std::min(i, j)) = 1.0;
+        }
+      }
+    }
+    return h;
+  };
 
   std::mt19937 random(1);
   std::uniform_real_distribution<double> uniform(-1.0, 1.0);
@@ -677,57 +803,31 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
     }
     Eigen::VectorXd x = x0;
     checker.evaluator().Integrate(x0, dx, x);
-    const Eigen::MatrixXd numeric = checker.Numeric(x);
-    if (!numeric.allFinite()) continue;
-    NlpMatrices analytic = checker.MakeMatrices();
-    checker.CallAnalytic(x, &analytic);
-    checker.evaluator().StartSolve();
-    if (!checker.evaluator().EvaluateDerivatives(x) ||
-        !checker.evaluator().EvaluateHessian({}, SomeWeights(info.num_rows))) {
-      continue;
+    if (!checker.Values(x).allFinite()) continue;
+    Eigen::MatrixXd h;
+    if (exact) {
+      checker.evaluator().StartSolve();
+      if (!checker.evaluator().EvaluateDerivatives(x) ||
+          !checker.evaluator().EvaluateHessian({}, weights.tail(num_rows))) {
+        continue;
+      }
+      h = checker.evaluator().hessian().ToDense();
+    } else {
+      h = curvature(x);
     }
     ++num_points;
-    // Exact zeros count as zeros in what the user writes. Differences have
-    // noise.
-    const auto merge = [&](const std::vector<NamedRows>& groups,
-                           const Eigen::MatrixXd& own,
-                           const Eigen::MatrixXd& differences,
-                           Eigen::MatrixXd* found) {
-      Index first = 0;
-      for (const NamedRows& group : groups) {
-        for (Index i = first; i < first + group.size; ++i) {
-          const double noise =
-              1e-7 * std::max(1e-3, differences.row(i).cwiseAbs().maxCoeff());
-          for (Index j = 0; j < n; ++j) {
-            // At the one value of a fixed variable, an entry can be zero that
-            // is not when the bounds change.
-            const bool nonzero =
-                group.analytic
-                    ? own(i, j) != 0.0
-                    : info.fixed[j] || std::abs(differences(i, j)) > noise;
-            if (nonzero) (*found)(i, j) = 1.0;
-          }
-        }
-        first += group.size;
-      }
-    };
-    merge(checker.Constraints(), analytic.jacobian.ToDense(),
-          numeric.bottomRows(info.num_rows), &jacobian);
-    merge(checker.Residuals(), analytic.residual_jacobian.ToDense(),
-          numeric.middleRows(1, checker.num_residuals()), &residuals);
-    const Eigen::MatrixXd h = checker.evaluator().hessian().ToDense();
-    const NlpStructure& s = problem.structure();
-    bool exact = s.hessian.has_value() && *s.hessian != kDifference &&
-                 s.objective_hessian != kDifference;
-    for (const ConstraintGroup& group : s.constraints) {
-      exact = exact && group.hessian != kDifference;
-    }
-    const double noise =
-        exact ? 0.0 : 1e-3 * std::max(1e-3, h.cwiseAbs().maxCoeff());
+    const Slopes slopes = find_slopes(x);
     for (Index j = 0; j < n; ++j) {
+      // At the one value of a fixed variable, an entry can be zero that is not
+      // when the bounds change.
+      for (Index i = 0; i < slopes.values.rows(); ++i) {
+        if (IsNonzero(slopes.values(i, j), slopes.noise(i, j)) ||
+            (!is_analytic[i] && info.fixed[j])) {
+          jacobian(i, j) = 1.0;
+        }
+      }
       for (Index i = j; i < n; ++i) {
-        const bool unknown = !exact && (info.fixed[i] || info.fixed[j]);
-        if (std::abs(h(i, j)) > noise || unknown) {
+        if (h(i, j) != 0.0 || (!exact && (info.fixed[i] || info.fixed[j]))) {
           hessian(i, j) = 1.0;
         }
       }
@@ -748,20 +848,21 @@ absl::StatusOr<SparseLayout> DetectSparsity(Nlp& problem,
   };
   // Any two variables of a residual may have a second derivative. Looking for
   // exact zeros would save little: the solver stores these entries anyway.
-  Eigen::MatrixXd curvature = Eigen::MatrixXd::Zero(n, n);
+  const Eigen::MatrixXd residuals =
+      jacobian.middleRows(1, checker.num_residuals());
+  Eigen::MatrixXd residual_hessian = Eigen::MatrixXd::Zero(n, n);
   Index row = 0;
-  for (const ResidualGroup& group : problem.structure().residuals) {
-    if (group.hessian.has_value() ||
-        problem.structure().residual_hessian.has_value()) {
+  for (const ResidualGroup& group : s.residuals) {
+    if (group.hessian.has_value() || s.residual_hessian.has_value()) {
       const auto rows = residuals.middleRows(row, group.size);
-      curvature += (rows.transpose() * rows).triangularView<Eigen::Lower>();
+      residual_hessian += (rows.transpose() * rows).triangularView<Eigen::Lower>();
     }
     row += group.size;
   }
-  return SparseLayout{.jacobian = pattern(jacobian),
+  return SparseLayout{.jacobian = pattern(jacobian.bottomRows(num_rows)),
                       .residual_jacobian = pattern(residuals),
                       .hessian = pattern(hessian),
-                      .residual_hessian = pattern(curvature)};
+                      .residual_hessian = pattern(residual_hessian)};
 }
 
 }  // namespace slop

@@ -3,13 +3,16 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "slop/problem/autodiff.h"
 #include "slop/problem/nlp_builder.h"
 #include "slop/problem/ocp_test_problems_test_util.h"
+#include "slop/problem/stage_builder.h"
 #include "slop/problem/test_problems_test_util.h"
 
 namespace slop {
@@ -230,6 +233,52 @@ TEST(CheckDerivativesTest, AnUndefinedHessianIsWrong) {
               HasSubstr("objective Hessian, row 1, d/d x[1]: nan, but"));
 }
 
+TEST(CheckDerivativesTest, ChecksCustomLosses) {
+  // log(1 + s / b), with a wrong first or second derivative.
+  class Logarithm final : public LossFunction {
+   public:
+    Logarithm(double b, int wrong) : b_(b), wrong_(wrong) {}
+    LossValue Evaluate(double s) const override {
+      const double first = 1.0 / (1.0 + s / b_);
+      return {b_ * std::log1p(s / b_), wrong_ == 1 ? 2.0 * first : first,
+              (wrong_ == 2 ? 1.0 : -1.0) * first * first / b_};
+    }
+
+   private:
+    double b_;
+    int wrong_;
+  };
+  const auto names = [](const auto& errors) {
+    std::vector<std::string> names;
+    for (const DerivativeError& e : errors.value()) names.push_back(e.function);
+    return names;
+  };
+  for (const double size : {1e-4, 1.0, 1e4}) {
+    for (const int wrong : {0, 1, 2}) {
+      const CustomLoss loss{.function = std::make_shared<Logarithm>(
+                                size * size, wrong)};
+      NlpBuilder builder;
+      const BlockId x = builder.AddVariables(1);
+      builder.AddResidual(
+          "r", Autodiff(1, [](auto&& x, auto&& out) { out[0] = x[0]; }), loss,
+          {x});
+      StageBuilder stage(Euclidean(1), 0);
+      stage.AddResidual(
+          "r", Autodiff(1, [](auto&& x, auto&&, auto&& out) { out[0] = x[0]; }),
+          loss);
+      OcpProblem ocp(Eigen::VectorXd::Constant(1, size));
+      ocp.AddStage(stage.Build());
+      std::vector<std::string> expected;
+      if (wrong == 1) expected = {"loss of residual r"};
+      if (wrong > 0) expected.push_back("slope of the loss of residual r");
+      EXPECT_EQ(names(CheckDerivatives(
+                    *builder.Build(), Eigen::VectorXd::Constant(1, size))),
+                expected);
+      EXPECT_EQ(names(CheckDerivatives(ocp, ocp.MakeTrajectory())), expected);
+    }
+  }
+}
+
 TEST(CheckDerivativesTest, NamesTheStage) {
   OcpProblem problem = MakeIrregularProblem({.rotations = false});
   // Claims that its dynamics do not depend on the last control.
@@ -316,6 +365,38 @@ TEST(DetectSparsityTest, FindsThePattern) {
   }
   Wrong sparse(Mistake::kNone);
   EXPECT_FALSE(DetectSparsity(sparse, Eigen::Vector2d(0.0, 0.0)).ok());
+}
+
+// Entries count by what they do, however large others in their row are.
+TEST(DetectSparsityTest, KeepsSmallEntries) {
+  for (const bool gradient : {true, false}) {
+    NlpBuilder builder(3);
+    const auto f = [](const ConstVectorRef& x) {
+      return 1e4 * (x[0] * x[0] + x[1] * x[1]) + 0.1 * x[0] * x[1] + x[2];
+    };
+    if (gradient) {
+      builder.SetObjective(f, [](const ConstVectorRef& x, VectorRef g) {
+        g[0] = 2e4 * x[0] + 0.1 * x[1];
+        g[1] = 2e4 * x[1] + 0.1 * x[0];
+        g[2] = 1.0;
+      });
+    } else {
+      builder.SetObjective(f, FiniteDifference{});
+    }
+    builder.AddConstraint("c", 2,
+                          [](const ConstVectorRef& x, VectorRef c) {
+                            c[0] = 1e6 * x[0] + 1e-3 * x[1];
+                            c[1] = 1e7 * x[1];
+                          },
+                          FiniteDifference{}, {.upper = 1.0});
+    auto problem = builder.Build();
+    const auto layout = DetectSparsity(*problem, Eigen::Vector3d(0.5, 0.5, 9));
+    ASSERT_TRUE(layout.ok()) << layout.status();
+    EXPECT_THAT(layout->jacobian.nonzeros,
+                UnorderedElementsAre(Pair(0, 0), Pair(0, 1), Pair(1, 1)));
+    EXPECT_THAT(layout->hessian.nonzeros,
+                ElementsAre(Pair(0, 0), Pair(1, 0), Pair(1, 1)));
+  }
 }
 
 }  // namespace
