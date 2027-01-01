@@ -191,6 +191,10 @@ bool BoxSweep::Solve(const KktSystem& system, const Eigen::VectorXd& rhs,
     if (nu) {
       auto cross = a.h.topRightCorner(nx, nu);
       a.value.noalias() += cross * K;
+      // It is symmetric but for roundoff, which would grow from stage to stage.
+      for (Index j = 1; j < nx; ++j) {
+        a.value.col(j).head(j) = a.value.row(j).head(j).transpose();
+      }
       a.slope.noalias() += cross * a.feed;
     }
   }

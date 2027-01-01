@@ -1,5 +1,8 @@
+#include "slop/algorithms/ddp/box.h"
+
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <random>
 #include <utility>
 #include <vector>
@@ -9,6 +12,7 @@
 #include "slop/core/random_test_util.h"
 #include "slop/problem/autodiff.h"
 #include "slop/problem/stage_builder.h"
+#include "slop/riccati/riccati.h"
 #include "slop/solver/presets.h"
 #include "slop/solver/solver.h"
 
@@ -160,6 +164,60 @@ TEST(BoxDdp, StiffSumOfInputs) {
         EXPECT_LT((result.solution.control(0) - inputs(low)).norm(), 1e-6);
       }
     }
+  }
+}
+
+// Without active bounds this is a Riccati recursion. Two unstable states over
+// many stages: roundoff that is not symmetric in the cost to go would double
+// with every stage.
+TEST(BoxDdp, UnstableDynamics) {
+  OcpLayout layout;
+  layout.num_initial_rows = 2;
+  for (int k = 0; k <= 60; ++k) {
+    layout.stages.push_back({.num_states = 2, .num_controls = k < 60 ? 2 : 0});
+  }
+  const auto offsets = std::make_shared<const OcpOffsets>(layout);
+  StoredMatrix hessian = StoredMatrix::OcpHessian(offsets);
+  StoredMatrix jacobian = StoredMatrix::OcpJacobian(offsets);
+  jacobian.initial().setIdentity();
+  for (int k = 0; k <= 60; ++k) {
+    hessian.stage(k).setIdentity();
+    hessian.stage(k)(1, 0) = 0.3;
+    if (k == 60) break;
+    jacobian.stage(k) << 2.0, 0.3, 1.0, 0.1, 0.1, 2.0, 0.0, 1.0;
+    jacobian.next_state(k) = -Eigen::MatrixXd::Identity(2, 2);
+  }
+  KktSystem system;
+  system.hessian = &hessian;
+  system.jacobian = &jacobian;
+  system.Reset();
+  Eigen::VectorXd rhs = Eigen::VectorXd::Zero(system.num_steps() + 122);
+  rhs[system.num_steps()] = 1.0;
+
+  ProblemInfo info;
+  info.ocp = offsets;
+  info.num_steps = system.num_steps();
+  info.num_rows = system.num_rows();
+  info.lower.setConstant(info.num_steps, -kInfinity);
+  info.upper.setConstant(info.num_steps, kInfinity);
+  info.row_scale.setOnes(info.num_rows);
+  for (const StageOffsets& s : offsets->stages) {
+    info.stage_points.push_back({.x = s.x, .nx = s.nx, .u = s.u, .nu = s.nu});
+  }
+  BoxSweep sweep(info);
+  Eigen::VectorXd actual = rhs;
+  ASSERT_TRUE(
+      sweep.Solve(system, rhs, Eigen::VectorXd::Zero(info.num_steps), actual));
+
+  auto riccati = MakeRiccati();
+  ASSERT_TRUE(riccati->Analyze(system).ok());
+  ASSERT_EQ(riccati->Factor(system).status, FactorStatus::kOk);
+  Eigen::MatrixXd expected(rhs.size(), 1);
+  ASSERT_TRUE(riccati->Solve(rhs, expected).accurate);
+  EXPECT_LT((actual - expected).norm(), 1e-9 * expected.norm());
+  for (size_t k = 0; k < 60; ++k) {
+    EXPECT_LT((sweep.gains().state[k] - riccati->gains()->state[k]).norm(),
+              1e-9);
   }
 }
 
