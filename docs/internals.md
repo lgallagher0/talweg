@@ -104,9 +104,9 @@ pass leaves the first state and shared parameters for a final small system.
 Freeing the first state removes initial equations from that system and
 leaves the stage recursion intact. A forward pass recovers the trajectory.
 For fixed stage dimensions, the work grows linearly with the number of stages.
-If exact rows need controls so large that roundoff makes the inertia look wrong,
-the solver factors again with a small regularization on those rows. Iterative
-refinement removes its effect.
+If exact rows or pinned states need controls so large that roundoff makes the
+inertia look wrong or the solution inaccurate, the solver factors again with a
+small regularization on them. Iterative refinement removes its effect.
 
 A Riccati solve can also return feedback gains. Each matrix has one row per
 control and one column per state step coordinate. Inspect `result.gains`
@@ -120,6 +120,8 @@ either holds in the gains or has no effect. It holds if its bounds are equal or
 if it is active, unless it is a soft row that is violated at a constant price.
 If more rows hold than later controls can satisfy from another state, a soft row
 would have to give way there. The gains do not know which one, and can be wrong.
+A pinned state has a column like any other, because the state that a controller
+measures need not equal the planned one.
 
 ### Control-limited sweep
 

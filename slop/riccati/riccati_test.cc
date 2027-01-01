@@ -534,6 +534,73 @@ TEST(RiccatiTest, FeedbackGains) {
   EXPECT_GT(ok, 100);
 }
 
+// The state that a controller measures need not be where a pinned one should
+// be. So its column of the gains is that of the row dx = 0, not zero.
+TEST(RiccatiTest, FeedbackGainsOfPinnedStates) {
+  RandomOcpOptions options;
+  options.uniform = true;
+  options.max_constraints = 1;
+  options.max_parameters = 1;
+  options.fixed_initial = 0.5;
+  for (int seed = 0; seed < 50; ++seed) {
+    SCOPED_TRACE(seed);
+    RandomOcp ocp(options, seed);
+    const int pinned = 1 + seed % 3;  // The stage.
+    const StageOffsets& s = ocp.offsets->stages[pinned];
+    ocp.system.kinds[s.constraints] = RowKind::kExact;
+    ocp.system.d[s.constraints] = 0.0;
+    ocp.jacobian.stage(pinned).row(s.num_dynamics).setZero();
+    ocp.jacobian.stage(pinned)(s.num_dynamics, 1) = 1.0;
+    auto by_row = MakeRiccati();
+    ASSERT_TRUE(by_row->Analyze(ocp.system).ok());
+    ASSERT_EQ(by_row->Factor(ocp.system).status, FactorStatus::kOk);
+    const FeedbackGains expected = *by_row->gains();
+
+    ocp.system.kinds[s.constraints] = RowKind::kInactive;
+    ocp.system.pinned.assign(ocp.system.num_steps(), 0);
+    ocp.system.pinned[s.x + 1] = 1;
+    auto by_pin = MakeRiccati();
+    ASSERT_TRUE(by_pin->Analyze(ocp.system).ok());
+    ASSERT_EQ(by_pin->Factor(ocp.system).status, FactorStatus::kOk);
+    const FeedbackGains& actual = *by_pin->gains();
+    for (size_t k = 0; k < expected.state.size(); ++k) {
+      EXPECT_LT((actual.state[k] - expected.state[k]).norm(), 1e-9);
+      EXPECT_LT((actual.parameters[k] - expected.parameters[k]).norm(), 1e-9);
+    }
+    EXPECT_GT(actual.state[pinned].col(1).norm(), 1e-3);
+  }
+}
+
+// x+ = x + u with costs (x^2 + u^2) / 2 and x = 0 at stage 1. From any other
+// state there, u = -x / 2 is best.
+TEST(RiccatiTest, GainReactsToAPinnedState) {
+  OcpLayout layout;
+  layout.num_initial_rows = 1;
+  for (const int nu : {1, 1, 0}) {
+    layout.stages.push_back({.num_states = 1, .num_controls = nu});
+  }
+  const auto offsets = std::make_shared<const OcpOffsets>(layout);
+  StoredMatrix hessian = StoredMatrix::OcpHessian(offsets);
+  StoredMatrix jacobian = StoredMatrix::OcpJacobian(offsets);
+  jacobian.initial().setIdentity();
+  for (int k = 0; k < 3; ++k) hessian.stage(k).setIdentity();
+  for (int k = 0; k < 2; ++k) {
+    jacobian.stage(k).setOnes();
+    jacobian.next_state(k)(0, 0) = -1.0;
+  }
+  KktSystem system;
+  system.hessian = &hessian;
+  system.jacobian = &jacobian;
+  system.Reset();
+  system.pinned.assign(system.num_steps(), 0);
+  system.pinned[offsets->stages[1].x] = 1;
+  auto solver = MakeRiccati();
+  ASSERT_TRUE(solver->Analyze(system).ok());
+  ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
+  EXPECT_NEAR(solver->gains()->state[0](0, 0), -1.0, 1e-14);
+  EXPECT_NEAR(solver->gains()->state[1](0, 0), -0.5, 1e-14);
+}
+
 // One solver, many factorizations with other kinds and values, no allocation.
 TEST(RiccatiTest, ReusesItsMemory) {
   RandomOcpOptions options;

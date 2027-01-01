@@ -26,8 +26,9 @@
 // Rows that many stages have to meet together, such as a given last state, are
 // met here by the last controls that can. Those may be enormous, and then P is
 // too, and drowns the Hessian of the stages before. If a pivot is then not
-// positive, everything is factored again with a small D on the stages' exact
-// rows, which spreads them over all controls. Refinement removes its effect.
+// positive, or the solution inaccurate, everything is factored again with a
+// small D on the stages' exact rows, which spreads them over all controls.
+// Refinement removes its effect. A pinned state counts as the exact row dx = 0.
 //
 // Every step is an Elimination: stages eliminate u, regularized dynamics v, the
 // first state x_0, and the end p.
@@ -138,9 +139,12 @@ uint64_t RowsDigest(const KktSystem& system) {
 }
 #endif
 
-// Smallest D of the stages' exact rows in the second factorization.
-constexpr double kRelaxation = 1e-8;
-// Growth of the cost to go from which a wrong inertia may be roundoff. Without
+// D of the stages' exact rows in the second factorization, for rows whose
+// largest entry is 1. If it is much larger, the rows are too soft for
+// refinement. If it is smaller, J' D^-1 J drowns the Hessian. Of 525 random
+// chains of integrators, 1e-11 solves all but 1, 1e-8 and 1e-13 about 90%.
+constexpr double kRelaxation = 1e-11;
+// Growth of the cost to go from which trouble may be roundoff. Without
 // a second try, InteriorPoint fails on linear chains of 6 to 8 integrators with
 // given ends (see TerminalStatesFarFromTheirControls).
 constexpr double kSuspiciousGrowth = 1e10;
@@ -153,13 +157,15 @@ class Riccati final : public KktSolver {
  protected:
   FactorResult DoFactor(const KktSystem& system) override;
   void SolveFactored(Eigen::Ref<Eigen::MatrixXd> rhs) override;
+  bool ImproveFactors(const KktSystem& system) override;
 
  private:
-  // Whether a pivot that is not positive may be so because of roundoff.
+  // Whether roundoff may be why a pivot is not positive, or a solution poor.
   bool is_suspicious() const {
     return met_exact_rows_ && growth_ > kSuspiciousGrowth;
   }
-  // Exact rows of stages get a small D if `relax`. See KktSystem::same_rows.
+  // Exact rows and pinned states of stages get a small D if `relax`. See
+  // KktSystem::same_rows.
   PivotStatus FactorStages(bool relax, bool same_rows);
   PivotStatus FactorAll(bool relax, bool same_rows);
   bool IsPlain(Index k) const;
@@ -448,6 +454,15 @@ FactorResult Riccati::DoFactor(const KktSystem& system) {
     return {FactorStatus::kSingular, std::nullopt};
   }
   return {FactorStatus::kOk, std::nullopt};
+}
+
+// The same roundoff can leave all pivots positive, and only the solution shows
+// that they were useless.
+bool Riccati::ImproveFactors(const KktSystem&) {
+  if (relax_ || !is_suspicious()) return false;
+  if (FactorAll(true, false) == PivotStatus::kOk) return true;
+  FactorAll(false, false);  // Those of the solution that is kept.
+  return false;
 }
 
 PivotStatus Riccati::FactorStages(bool relax, bool same_rows) {
@@ -787,6 +802,13 @@ PivotStatus Riccati::FactorStage(Index k) {
       ListRows(s.constraints, s.num_constraints, RowKind::kRegularized);
   stage.pinned_x = ListPinned(s.x, nx);
   stage.pinned_u = ListPinned(s.u, nu);
+  if (relax_) {  // Adds J' D^-1 J of the rows dx = 0.
+    for (Index i = 0; i < stage.pinned_x.size; ++i) {
+      const Index j = nu + stage.pinned_x[i];
+      m(j, j) += 1.0 / kRelaxation;
+    }
+    stage.pinned_x = IndexList();
+  }
   AddCondensedRows(k, m);
 
   const Index num_exact = stage.exact.size + cost.ng;
@@ -804,24 +826,21 @@ PivotStatus Riccati::FactorStage(Index k) {
   MatrixMap c = Mat(c_.data(), stage.relaxed.size, n);
   CopyRows(k, stage.relaxed, c);
   stage.d_relaxed = arenas_.factors.Take(stage.relaxed.size);
-  std::fill_n(stage.d_relaxed, stage.relaxed.size,
-              std::max(system_->dual_regularization, kRelaxation));
+  for (Index i = 0; i < stage.relaxed.size; ++i) {
+    const double size = c.row(i).lpNorm<Eigen::Infinity>();
+    stage.d_relaxed[i] = size > 0.0 ? kRelaxation * size * size : 1.0;
+  }
 
-  // A pinned variable is zero here. Decouple it; the multiplier of dx = 0
-  // absorbs its equation.
-  const auto decouple = [&](Index j, double diagonal) {
+  // A pinned control is zero here. Decouple it; the multiplier of du = 0
+  // absorbs its equation. Pinned states are rows, see ReduceByLeftover().
+  for (Index i = 0; i < stage.pinned_u.size; ++i) {
+    const Index j = stage.pinned_u[i];
     m.row(j).setZero();
     m.col(j).setZero();
-    m(j, j) = diagonal;
+    m(j, j) = 1.0;
     e.col(j).setZero();
     e_size.col(j).setZero();
     c.col(j).setZero();
-  };
-  for (Index i = 0; i < stage.pinned_u.size; ++i) {
-    decouple(stage.pinned_u[i], 1.0);
-  }
-  for (Index i = 0; i < stage.pinned_x.size; ++i) {
-    decouple(nu + stage.pinned_x[i], 0.0);
   }
 
   const PivotStatus status =
@@ -1174,7 +1193,7 @@ PivotStatus Riccati::FactorFirstState() {
     c.row(i).head(nx) = initial.row(initial_regularized_[i]);
     initial_d_[i] = system_->d[initial_regularized_[i]];
   }
-  // Rows dx = 0 are among the leftover ones, and P is decoupled already.
+  // Rows dx = 0 are among the leftover ones, and P is without them already.
   for (Index i = 0; i < stage.pinned_x.size; ++i) {
     e.col(stage.pinned_x[i]).head(num_exact).setZero();
     e_size.col(stage.pinned_x[i]).head(num_exact).setZero();
@@ -1368,7 +1387,6 @@ void Riccati::BackwardStage(Index k, const double* v) {
                            h_.data(), r_u.data());
   riccati::ApplyTransposed(1.0, Block(rows_by_z, 0, nx + nu, num_rows, np_),
                            h_.data(), gamma_.data());
-  for (Index i = 0; i < stage.pinned_x.size; ++i) r_x[stage.pinned_x[i]] = 0.0;
   for (Index i = 0; i < stage.pinned_u.size; ++i) r_u[stage.pinned_u[i]] = 0.0;
   for (Index i = 0; i < stage.exact.size; ++i) e_rhs_[i] = c[stage.exact[i]];
   for (Index i = 0; i < stage.relaxed.size; ++i) {

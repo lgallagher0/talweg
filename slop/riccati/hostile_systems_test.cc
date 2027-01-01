@@ -106,80 +106,100 @@ TEST(RiccatiReviewTest, FineGridsKeepTheirRank) {
   }
 }
 
-// The last state of a chain of integrators is given. Met exactly by the last
-// controls that can, it takes enormous ones, and the cost of the states before
-// grows until nothing else is left of it in floating point.
+// The last state of a chain of integrators is given, by rows in some unit or
+// because it is pinned. Met exactly by the last controls that can, it takes
+// enormous ones, and the cost of the states before grows until nothing else is
+// left of it in floating point. With dt = 0.1 a pivot shows that, with dt =
+// 0.01 only the solution.
+void TestFarTerminalStates(int nx, double dt, bool pinned, double unit) {
+  const int num_stages = 201;
+  OcpLayout layout;
+  layout.num_initial_rows = nx;
+  for (int k = 0; k < num_stages; ++k) {
+    const bool last = k + 1 == num_stages;
+    layout.stages.push_back({.num_states = nx,
+                             .num_controls = last ? 0 : 1,
+                             .num_constraints = last && !pinned ? nx : 0});
+  }
+  const auto offsets = std::make_shared<const OcpOffsets>(layout);
+  StoredMatrix hessian = StoredMatrix::OcpHessian(offsets);
+  StoredMatrix jacobian = StoredMatrix::OcpJacobian(offsets);
+  jacobian.initial().setIdentity();
+  // Mixes the states, since those of a chain are graded, which hides it.
+  const Eigen::VectorXd v = Eigen::VectorXd::LinSpaced(nx, 1.0, 2.0);
+  const Eigen::MatrixXd mix = Eigen::MatrixXd::Identity(nx, nx) -
+                              2.0 / v.squaredNorm() * v * v.transpose();
+  for (int k = 0; k < num_stages; ++k) {
+    const bool last = k + 1 == num_stages;
+    auto j = jacobian.stage(k);
+    auto h = hessian.stage(k);
+    for (int i = 0; i < nx; ++i) {
+      if (!last || !pinned) j(i, i) = unit;
+      h(i, i) = 0.1 * dt;
+    }
+    if (last) continue;
+    Eigen::MatrixXd a = Eigen::MatrixXd::Identity(nx, nx);
+    for (int i = 0; i + 1 < nx; ++i) a(i, i + 1) = dt;
+    j.topLeftCorner(nx, nx) = mix * a * mix.transpose();
+    j.col(nx).head(nx) = dt * mix.col(nx - 1);
+    h(nx, nx) = dt;
+    jacobian.next_state(k) = -Eigen::MatrixXd::Identity(nx, nx);
+  }
+  KktSystem system;
+  system.hessian = &hessian;
+  system.jacobian = &jacobian;
+  system.Reset();
+  if (pinned) {
+    system.pinned.assign(system.num_steps(), 0);
+    for (int i = 0; i < nx; ++i) {
+      system.pinned[offsets->stages.back().x + i] = 1;
+    }
+  }
+  Eigen::MatrixXd rhs =
+      Eigen::MatrixXd::Zero(system.num_steps() + system.num_rows(), 1);
+  rhs(system.num_steps()) = 1.0;
+
+  auto solver = MakeRiccati();
+  ASSERT_TRUE(solver->Analyze(system).ok());
+  ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
+  Eigen::MatrixXd actual(rhs.rows(), 1);
+  const SolveQuality quality = solver->Solve(rhs, actual);
+  EXPECT_TRUE(quality.accurate) << quality.error;
+
+  auto ldl = MakeLdl(LdlBackend::kMumps);
+  ASSERT_TRUE(ldl.ok());
+  ASSERT_TRUE((*ldl)->Analyze(system).ok());
+  ASSERT_EQ((*ldl)->Factor(system).status, FactorStatus::kOk);
+  Eigen::MatrixXd expected(rhs.rows(), 1);
+  ASSERT_TRUE((*ldl)->Solve(rhs, expected).accurate);
+  const Index n = system.num_steps();
+  // The error that refinement stops at counts rows in their own unit.
+  EXPECT_LT((actual - expected).topRows(n).norm(),
+            1e-6 / unit * expected.topRows(n).norm());
+
+  // More curvature needs no second try, which treats the rows differently.
+  // So nothing may be kept from that.
+  system.diagonal.setConstant(10.0);
+  system.same_rows = true;
+  ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
+  solver->Solve(rhs, actual);
+  system.same_rows = false;
+  auto fresh = MakeRiccati();
+  ASSERT_TRUE(fresh->Analyze(system).ok());
+  ASSERT_EQ(fresh->Factor(system).status, FactorStatus::kOk);
+  fresh->Solve(rhs, expected);
+  EXPECT_EQ(actual, expected);
+}
+
 TEST(RiccatiReviewTest, TerminalStatesFarFromTheirControls) {
   for (const int nx : {2, 4, 6, 8}) {
-    for (const double dt : {0.1, 0.03}) {
+    for (const double dt : {0.1, 0.03, 0.01}) {
+      // Too hard for any solver.
+      if (nx == 8 && dt == 0.01) continue;
       SCOPED_TRACE(testing::Message() << nx << " states, dt " << dt);
-      const int num_stages = 201;
-      OcpLayout layout;
-      layout.num_initial_rows = nx;
-      for (int k = 0; k < num_stages; ++k) {
-        const bool last = k + 1 == num_stages;
-        layout.stages.push_back({.num_states = nx,
-                                 .num_controls = last ? 0 : 1,
-                                 .num_constraints = last ? nx : 0});
-      }
-      const auto offsets = std::make_shared<const OcpOffsets>(layout);
-      StoredMatrix hessian = StoredMatrix::OcpHessian(offsets);
-      StoredMatrix jacobian = StoredMatrix::OcpJacobian(offsets);
-      jacobian.initial().setIdentity();
-      // Mixes the states, since those of a chain are graded, which hides it.
-      const Eigen::VectorXd v = Eigen::VectorXd::LinSpaced(nx, 1.0, 2.0);
-      const Eigen::MatrixXd mix = Eigen::MatrixXd::Identity(nx, nx) -
-                                  2.0 / v.squaredNorm() * v * v.transpose();
-      for (int k = 0; k < num_stages; ++k) {
-        auto j = jacobian.stage(k);
-        auto h = hessian.stage(k);
-        for (int i = 0; i < nx; ++i) {
-          j(i, i) = 1.0;
-          h(i, i) = 0.1 * dt;
-        }
-        if (k + 1 == num_stages) continue;
-        Eigen::MatrixXd a = Eigen::MatrixXd::Identity(nx, nx);
-        for (int i = 0; i + 1 < nx; ++i) a(i, i + 1) = dt;
-        j.topLeftCorner(nx, nx) = mix * a * mix.transpose();
-        j.col(nx).head(nx) = dt * mix.col(nx - 1);
-        h(nx, nx) = dt;
-        jacobian.next_state(k) = -Eigen::MatrixXd::Identity(nx, nx);
-      }
-      KktSystem system;
-      system.hessian = &hessian;
-      system.jacobian = &jacobian;
-      system.Reset();
-      Eigen::MatrixXd rhs =
-          Eigen::MatrixXd::Zero(system.num_steps() + system.num_rows(), 1);
-      rhs(system.num_steps()) = 1.0;
-
-      auto solver = MakeRiccati();
-      ASSERT_TRUE(solver->Analyze(system).ok());
-      ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
-      Eigen::MatrixXd actual(rhs.rows(), 1);
-      const SolveQuality quality = solver->Solve(rhs, actual);
-      EXPECT_TRUE(quality.accurate) << quality.error;
-
-      auto ldl = MakeLdl(LdlBackend::kMumps);
-      ASSERT_TRUE(ldl.ok());
-      ASSERT_TRUE((*ldl)->Analyze(system).ok());
-      ASSERT_EQ((*ldl)->Factor(system).status, FactorStatus::kOk);
-      Eigen::MatrixXd expected(rhs.rows(), 1);
-      ASSERT_TRUE((*ldl)->Solve(rhs, expected).accurate);
-      EXPECT_LT((actual - expected).norm(), 1e-6 * expected.norm());
-
-      // More curvature needs no second try, which treats the rows differently.
-      // So nothing may be kept from that.
-      system.diagonal.setConstant(10.0);
-      system.same_rows = true;
-      ASSERT_EQ(solver->Factor(system).status, FactorStatus::kOk);
-      solver->Solve(rhs, actual);
-      system.same_rows = false;
-      auto fresh = MakeRiccati();
-      ASSERT_TRUE(fresh->Analyze(system).ok());
-      ASSERT_EQ(fresh->Factor(system).status, FactorStatus::kOk);
-      fresh->Solve(rhs, expected);
-      EXPECT_EQ(actual, expected);
+      TestFarTerminalStates(nx, dt, /*pinned=*/false, 1.0);
+      TestFarTerminalStates(nx, dt, /*pinned=*/false, 1e-4);
+      TestFarTerminalStates(nx, dt, /*pinned=*/true, 1.0);
     }
   }
 }

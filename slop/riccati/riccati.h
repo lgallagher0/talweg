@@ -20,11 +20,13 @@ namespace slop {
 //   dual_regularization. Either way they are left out, which solves consistent
 //   systems accurately whatever its value. If rows contradict each other,
 //   SolveQuality::accurate is false.
-// - Exact rows that need enormous controls can make the inertia look wrong
-//   through roundoff. If it looks wrong and the cost to go has grown by more
-//   than 1e10, the system is factored again with a small D on the exact rows of
+// - Exact rows and pinned states that need enormous controls can make the
+//   inertia look wrong through roundoff, or the solution inaccurate. If either
+//   happens and the cost to go has grown by more than 1e10, the system is
+//   factored again with a small D on the exact rows and pinned states of
 //   stages. Refinement removes its effect.
-// - Provides gains().
+// - Provides gains(), also for pinned states: how the controls react if the
+//   state is not where it is pinned.
 std::unique_ptr<KktSolver> MakeRiccati();
 
 }  // namespace slop
