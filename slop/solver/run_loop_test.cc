@@ -24,7 +24,9 @@ class FailingStepSolver final : public StepSolver {
   FailIn where = FailIn::kCompute;
   int fail_at = 0;
   int calls = 0;
+  int steps = 0;
   double shift = 0.0;  // The last one asked for.
+  bool can_shift = true;
 
   StepStatus Prepare(SolverState&) override {
     return calls++ == fail_at && where == FailIn::kPrepare ? StepStatus::kFailed
@@ -37,6 +39,8 @@ class FailingStepSolver final : public StepSolver {
       return StepStatus::kFailed;
     }
     step->dx << 1.0, 0.0;
+    step->shift = can_shift ? shift : 0.0;
+    ++steps;
     return StepStatus::kOk;
   }
   StepStatus Correct(const ConstVectorRef&, SolverState&, Step*) override {
@@ -54,18 +58,20 @@ class NoFullSteps final : public StepAcceptance {
   }
 };
 
-// Accepts no step without a shift of 1.
+// Accepts no step without a shift of at least `least`.
 class NeedsShift final : public StepAcceptance {
  public:
-  explicit NeedsShift(const FailingStepSolver* solver) : solver_(solver) {}
+  explicit NeedsShift(const FailingStepSolver* solver, double least = 1.0)
+      : solver_(solver), least_(least) {}
   void Reset(const Measures&) override {}
   Verdict Test(const Measures&, const Measures&, const StepModel&,
                double) const override {
-    return {.accepted = solver_->shift >= 1.0};
+    return {.accepted = solver_->shift >= least_};
   }
 
  private:
   const FailingStepSolver* solver_;
+  double least_;
 };
 
 class CountingRelaxation final : public RelaxationMethod {
@@ -155,6 +161,16 @@ TEST_F(RunLoopTest, HopelessStepsAreComputedAgainWithAShift) {
   EXPECT_EQ(Run(Eigen::Vector2d::Zero(), {}, 1), LoopStatus::kDone);
   EXPECT_DOUBLE_EQ(state_.current.iterate.x[0], 1.0);
   EXPECT_GE(step_solver_.shift, 1.0);
+}
+
+// With NoConvexification, a step asked for with a shift is the same as before.
+TEST_F(RunLoopTest, HopelessStepsAreNotRepeatedIfTheStepSolverCannotShift) {
+  needs_shift_ = true;
+  step_solver_.can_shift = false;
+  step_solver_.fail_at = -5;
+  picky_ = NeedsShift(&step_solver_, kInfinity);
+  EXPECT_EQ(Run(Eigen::Vector2d::Zero(), {}, 1), LoopStatus::kFailed);
+  EXPECT_LE(step_solver_.steps, 2);
 }
 
 TEST_F(RunLoopTest, FailuresGoToTheRelaxationAtInfeasiblePointsOnly) {

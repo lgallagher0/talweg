@@ -62,34 +62,38 @@ class LineSearchMechanism final : public StepMechanism {
         return AdvanceStatus::kFailed;
     }
     state.acceptance->StartStep(state.current.measures, state.step.model);
-    if (state.relaxation != nullptr) return Search(state, kMinStep);
+    if (state.relaxation != nullptr) return Search(state, /*last=*/true);
     // With nothing to fall back on, a short step says that the full one went
     // far along a direction of almost no curvature. A shift turns it.
-    for (double shift = state.step.shift;;) {
-      const bool last = shift >= kLargestShift;
-      const AdvanceStatus status = Search(state, last ? kMinStep : kShortStep);
+    double shift = state.step.shift;
+    for (bool last = shift >= kLargestShift;;) {
+      const AdvanceStatus status = Search(state, last);
       if (status != AdvanceStatus::kNoStep || last) return status;
       shift = std::max(kFirstShift, kShiftGrowth * shift);
       if (state.step_solver->Compute({.min_shift = shift}, state,
                                      &state.step) != StepStatus::kOk) {
         return AdvanceStatus::kFailed;
       }
-      shift = std::max(shift, state.step.shift);
+      // A step solver that does not shift returns the same step again.
+      last = state.step.shift < shift || state.step.shift >= kLargestShift;
+      shift = state.step.shift;
     }
   }
 
-  AdvanceStatus Search(SolverState& state, double min_step) {
+  // Unless this is the `last` search, another shift follows if only short steps
+  // are left.
+  AdvanceStatus Search(SolverState& state, bool last) {
     const Step& step = state.step;
     const Measures& current = state.current.measures;
     // A box policy can switch active sets along the linear rollout. If
     // the resulting direction is uphill with no dynamics gaps to close,
-    // retry with more regularization before simulating any trials, except at
-    // the largest shift.
+    // retry with more regularization before simulating any trials.
     if (step.box_gains && current.infeasibility <= kNegligibleInfeasibility &&
-        step.model.linear > 0 && min_step == kShortStep)
+        step.model.linear > 0 && !last)
       return AdvanceStatus::kNoStep;
     const double smallest =
-        std::max(min_step, state.acceptance->MinStep(current, step.model));
+        std::max(last ? kMinStep : kShortStep,
+                 state.acceptance->MinStep(current, step.model));
     double alpha = step.max_primal;
     for (bool first = true;; first = false) {
       const Verdict verdict = Try(state, step, alpha, step.model, alpha);
