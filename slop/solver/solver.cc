@@ -734,6 +734,7 @@ bool Solver::Impl::HaveGains(SolveStatus status) {
 // After kNumericalFailure: whether the user's functions are to blame, and
 // which.
 std::string Solver::Impl::ExplainFailure() {
+  if (!state.failure.empty()) return state.failure;
   const bool exact = std::holds_alternative<ExactHessian>(config.curvature);
   std::string where = evaluator->FindUndefined(state.current.iterate.x, exact);
   if (!where.empty()) {
@@ -825,6 +826,7 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
                           std::chrono::duration<double>(config.max_seconds));
   }
   state.stop.reset();
+  state.failure.clear();
   state.step_factorization = -1;
   state.start_relaxation = false;
   state.trials = 0;

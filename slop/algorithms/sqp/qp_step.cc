@@ -8,6 +8,7 @@
 #include <variant>
 
 #include "absl/status/status.h"
+#include "absl/strings/str_cat.h"
 #include "slop/algorithms/sqp/sqp.h"
 #include "slop/linalg/solvers.h"
 #include "slop/qp/active_set.h"
@@ -168,7 +169,12 @@ class QpStepSolver final : public StepSolver {
     const TimeLedger::Scope scope(state.ledger, TimeCategory::kLinearAlgebra);
     if (!is_set_up_) {
       backend_->set_kkt_solver(state.kkt_solver);
-      if (!backend_->Setup(qp_).ok()) return StepStatus::kFailed;
+      if (const absl::Status status = backend_->Setup(qp_); !status.ok()) {
+        state.failure =
+            absl::StrCat("the QP solver could not start: ", status.message());
+        return StepStatus::kFailed;
+      }
+      state.failure.clear();
       if (polish_ && state.kkt_solver != nullptr) {
         kkt_step_.set_solver(state.kkt_solver);
         active_set_ = std::make_unique<ActiveSet>(qp_.a->cols(), qp_.a->rows(),

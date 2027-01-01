@@ -3,8 +3,10 @@
 #include <memory>
 #include <vector>
 
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "slop/algorithms/sqp/sqp.h"
+#include "slop/qp/backends.h"
 #include "slop/solver/newton.h"
 #include "slop/solver/presets.h"
 
@@ -128,6 +130,18 @@ TEST_F(QpStepTest, QpSolverSeesMatricesItWasNotAskedAbout) {
   EXPECT_NEAR(dx[1], 0.1, 1e-7);
   EXPECT_NEAR(dx[kPairs], 0.1, 1e-7);
   EXPECT_NEAR(dx[kPairs + 1], 0.25, 1e-7);
+}
+
+// An LP solver does not take the Hessian of this model.
+TEST_F(QpStepTest, SaysWhyTheQpSolverCouldNotStart) {
+  if (!MakeLpBackend().ok()) GTEST_SKIP() << "built without HiGHS";
+  config_.subproblem = LpSolver{.equality_step = false};
+  step_solver_ = *MakeQpStepSolver(config_, *evaluator_);
+  state_.step_solver = step_solver_.get();
+  MoveTo(Vector::Zero(kSize));
+  EXPECT_EQ(step_solver_->Compute({.radius = 1.0}, state_, &state_.step),
+            StepStatus::kFailed);
+  EXPECT_THAT(state_.failure, testing::HasSubstr("HiGHS"));
 }
 
 }  // namespace

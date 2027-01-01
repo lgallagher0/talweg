@@ -208,6 +208,7 @@ class L1Relaxation final : public RelaxationMethod {
       return converged || too_long;
     });
     outer.stop = inner.stop;
+    outer.failure = std::move(inner.failure);
     outer.step_length = inner.step_length;
     outer.radius = inner.radius;
     if (status == LoopStatus::kStopped) return RelaxationStatus::kOutOfBudget;

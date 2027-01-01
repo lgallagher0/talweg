@@ -6,6 +6,7 @@
 #include <chrono>
 #include <functional>
 #include <optional>
+#include <string>
 
 #include "slop/core/stored_matrix.h"
 #include "slop/core/timing.h"
@@ -268,6 +269,8 @@ struct SolverState {
   bool start_relaxation = false;
   // Set when the solve must end, with the status to report.
   std::optional<SolveStatus> stop;
+  // Why a solver of subproblems could not start, for the user.
+  std::string failure;
 
   void Resize();  // From evaluator->info().
 };
