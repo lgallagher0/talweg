@@ -106,6 +106,43 @@ TEST(NonconvexQpTest, RedundantEqualities) {
   }
 }
 
+// Other units of d do not change which minimum it finds.
+TEST(NonconvexQpTest, TypicalSizesAreUnits) {
+  std::mt19937 random = SeededRandom(8);
+  for (int k = 0; k < 60; ++k) {
+    RandomQp problem;
+    Generate(random, {.n = 6, .m = 3, .indefinite = true}, &problem);
+    QpProblem qp = problem.qp;
+    qp.lower = qp.lower.cwiseMax(-10.0);
+    qp.upper = qp.upper.cwiseMin(10.0);
+    auto solver = MakeNonconvexQp({});
+    ASSERT_TRUE(solver->Setup(qp).ok());
+    QpResult expected, result;
+    solver->Solve(qp, 1e-9, nullptr, &expected);
+
+    Eigen::VectorXd sizes(6);
+    sizes << 1024.0, 1.0, 1.0, 0.125, 1.0, 64.0;
+    const Eigen::VectorXd inverse = sizes.cwiseInverse();
+    qp.step_size = sizes;
+    StoredMatrix hessian = StoredMatrix::Dense(6, 6, /*symmetric=*/true);
+    hessian.dense() =
+        inverse.asDiagonal() * qp.hessian->dense() * inverse.asDiagonal();
+    StoredMatrix a = StoredMatrix::Dense(3, 6);
+    a.dense() = qp.a->dense() * inverse.asDiagonal();
+    qp.hessian = &hessian;
+    qp.a = &a;
+    qp.diagonal.array() *= inverse.array().square();
+    qp.gradient.array() *= inverse.array();
+    qp.lower.array() *= sizes.array();
+    qp.upper.array() *= sizes.array();
+    auto other = MakeNonconvexQp({});
+    ASSERT_TRUE(other->Setup(qp).ok());
+    other->Solve(qp, 1e-9, nullptr, &result);
+    ASSERT_EQ(result.status, expected.status) << k;
+    EXPECT_LT((result.d.cwiseProduct(inverse) - expected.d).norm(), 1e-5) << k;
+  }
+}
+
 TEST(NonconvexQpTest, HessianZero) {
   std::mt19937 random = SeededRandom(6);
   for (int k = 0; k < 100; ++k) {

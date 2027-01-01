@@ -227,9 +227,17 @@ void NonconvexQp::Convexify(const QpProblem& qp, double min_curvature) {
     convex_hessian_.dense() = hessian_;
     return;
   }
+  // In units of the typical sizes, which the added curvature depends on.
+  Eigen::VectorXd units = qp.step_size;
+  if (units.size() == 0) units.setOnes(n);
+  const Eigen::MatrixXd hessian =
+      units.asDiagonal() * hessian_ * units.asDiagonal();
+  const double size = std::max(
+      {MaxAbs(hessian), 1e-3 * MaxAbs(qp.gradient.cwiseProduct(units)), 1e-8});
   Eigen::MatrixXd normals;
   Eigen::VectorXd values;
   active_set_->Normals(&normals, &values);
+  normals = units.asDiagonal() * normals;
   const Index k = normals.cols();
   Eigen::MatrixXd q = Eigen::MatrixXd::Identity(n, n);
   if (k > 0) {
@@ -240,12 +248,12 @@ void NonconvexQp::Convexify(const QpProblem& qp, double min_curvature) {
               r.triangularView<Eigen::Upper>().transpose().solve(values);
     if (!center_.allFinite()) center_.setZero();
   }
-  const double least = min_curvature * scale_;
+  const double least = min_curvature * size;
   Eigen::MatrixXd inverse_root;  // Times its transpose: (Z' (H + E) Z)^-1.
   if (k < n) {
     const auto z = q.rightCols(n - k);
     const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eigen(z.transpose() *
-                                                               hessian_ * z);
+                                                               hessian * z);
     const Eigen::VectorXd more =
         (least - eigen.eigenvalues().array()).cwiseMax(0.0);
     shift_ = more.maxCoeff();
@@ -258,16 +266,18 @@ void NonconvexQp::Convexify(const QpProblem& qp, double min_curvature) {
   if (k > 0) {
     // What the Schur complement of the first part lacks to be positive.
     const auto y = q.leftCols(k);
-    Eigen::MatrixXd schur = y.transpose() * hessian_ * y;
+    Eigen::MatrixXd schur = y.transpose() * hessian * y;
     if (k < n) {
-      const Eigen::MatrixXd coupling = y.transpose() * hessian_ * inverse_root;
+      const Eigen::MatrixXd coupling = y.transpose() * hessian * inverse_root;
       schur -= coupling * coupling.transpose();
     }
     const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eigen(
         schur, Eigen::EigenvaluesOnly);
-    const double more = std::max(0.0, 1e-2 * scale_ - eigen.eigenvalues()[0]);
+    const double more = std::max(0.0, 1e-2 * size - eigen.eigenvalues()[0]);
     added_ += more * y * y.transpose();
   }
+  center_.array() *= units.array();
+  added_.array() /= (units * units.transpose()).array();
   convex_hessian_.dense() = hessian_ + added_;
 }
 
