@@ -74,6 +74,10 @@ add_executable(bench_linalg linalg.cc)
 target_link_libraries(bench_linalg PRIVATE slop_linalg_test_util slop
                                            slop_options)
 
+# `tw run bench_box_ddp -p release`
+add_executable(bench_box_ddp box_ddp.cc)
+target_link_libraries(bench_box_ddp PRIVATE slop slop_options)
+
 # `tw bench bundle`
 if(TARGET slop_ceres_test_util)
   add_executable(bench_bundle least_squares/bundle.cc)
@@ -134,6 +138,3 @@ if(CASADI_DIR AND EXISTS "${CASADI_DIR}/libuno${CMAKE_SHARED_LIBRARY_SUFFIX}")
 endif()
 
 bench_nlp_program(run_slop nlp/run_slop.cc bench_slop_config)
-
-add_executable(bench_box_ddp box_ddp.cc)
-target_link_libraries(bench_box_ddp PRIVATE slop slop_options)
