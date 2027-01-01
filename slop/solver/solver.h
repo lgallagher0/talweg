@@ -55,10 +55,9 @@ class Solver {
   void RemoveObserver(const Observer* observer);
 
   // ---- Updating between solves ----
-  // Sizes, sparsity and which bounds are finite must not change, equal bounds
-  // must stay equal, and no bound may be NaN. Otherwise Solve returns
-  // kNumericalFailure. If a lower bound is above its upper bound, it returns
-  // kLocallyInfeasible.
+  // Sizes, sparsity, and which bounds are finite or equal must not change, and
+  // no bound may be NaN. Otherwise Solve returns kNumericalFailure. If a lower
+  // bound is above its upper bound, it returns kLocallyInfeasible.
   // Every user object gets a NewPoint at the start of each solve.
 
   // Your own problem object. T must be its type.
