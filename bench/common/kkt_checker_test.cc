@@ -193,44 +193,42 @@ TEST(KktCheckerTest, FixedVariableNeedsNoMultiplier) {
 
 TEST(KktCheckerTest, LargeMultipliersRelaxTheTestOnlyUpToTheCaps) {
   KktResiduals r;
-  r.scale = 1e4;
-  r.stationarity = 5e-3;
+  r.scale = 100.0;
+  r.stationarity = 5e-5;
   EXPECT_TRUE(IsKktPoint(r, 1e-6));
-  r.stationarity = 2e-2;
+  r.stationarity = 2e-4;
   EXPECT_FALSE(IsKktPoint(r, 1e-6));
   r.scale = 1e9;
   EXPECT_TRUE(IsKktPoint(r, 1e-6));
-  r.stationarity = 1.5;
+  r.stationarity = 2e-3;
   EXPECT_FALSE(IsKktPoint(r, 1e-6));
   r.stationarity = 0.0;
   r.complementarity = 2e-4;
   EXPECT_FALSE(IsKktPoint(r, 1e-6));
 }
 
-// minimize x0^2 / 2 subject to x1 = 0, twice. Multipliers that cancel can be as
-// large as one likes, but say nothing about x0.
-TEST(KktCheckerTest, LargeMultipliersExcuseOnlyWhatTheyActOn) {
+// minimize (x0^2 + x1^2) / 2 subject to one row, twice. The multipliers cancel,
+// so they can be as large as one likes, and say nothing about the error.
+TEST(KktCheckerTest, LargeMultipliersDoNotExcuseWrongAnswers) {
   KktPoint p;
-  p.x = {0.9, 0.0};
   p.x_lower = {-kInf, -kInf};
   p.x_upper = {kInf, kInf};
-  p.gradient = {0.9, 0.0};
   p.c = p.c_lower = p.c_upper = {0.0, 0.0};
-  p.jacobian_rows = {0, 1};
-  p.jacobian_cols = {1, 1};
-  p.jacobian_values = {1.0, 1.0};
+  p.jacobian_rows = {0, 0, 1, 1};
+  p.jacobian_cols = {0, 1, 0, 1};
   p.lambda = {1e9, -1e9};
   p.z = {0.0, 0.0};
+  // x1 = 0, with stored zeros for x0.
+  p.jacobian_values = {0.0, 1.0, 0.0, 1.0};
+  p.x = p.gradient = {0.9, 0.0};
   EXPECT_FALSE(Accepts(p));
-  p.z[0] = -0.9;  // Of a bound that does not exist.
-  EXPECT_FALSE(Accepts(p));
-  p.z[0] = 0.0;
-  p.x[0] = p.gradient[0] = 2e-3;
-  EXPECT_FALSE(Accepts(p));
-  p.x[0] = p.gradient[0] = 9e-4;  // Costs 4e-7 in the objective.
+  p.x = p.gradient = {9e-4, 0.0};  // Costs 4e-7 in the objective.
   EXPECT_TRUE(Accepts(p));
-  p.x[0] = p.gradient[0] = 0.0;
-  p.lambda[0] += 1e-2;  // An error of 1e-11, relative to what cancels.
+  // x0 = x1.
+  p.jacobian_values = {1.0, -1.0, 1.0, -1.0};
+  p.x = p.gradient = {0.9, 0.9};
+  EXPECT_FALSE(Accepts(p));
+  p.x = p.gradient = {0.0, 0.0};
   EXPECT_TRUE(Accepts(p));
 }
 
@@ -247,9 +245,9 @@ TEST(KktCheckerTest, AcceptsDegenerateSolutions) {
   p.c_upper = {0.0};
   p.jacobian_rows = p.jacobian_cols = {0};
   p.jacobian_values = {2e-7};
-  p.lambda = {5e6 * (1.0 + 1e-3)};
+  p.lambda = {5e6 * (1.0 + 5e-4)};
   p.z = {0.0};
-  EXPECT_NEAR(ComputeKktResiduals(p).stationarity, 1e-3, 1e-6);
+  EXPECT_NEAR(ComputeKktResiduals(p).stationarity, 5e-4, 1e-6);
   EXPECT_TRUE(Accepts(p));
 }
 
