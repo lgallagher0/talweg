@@ -56,6 +56,12 @@ class NlpBuilder {
 
   NlpBuilder();
   explicit NlpBuilder(Index num_variables);
+  NlpBuilder(NlpBuilder&&) noexcept;
+  NlpBuilder& operator=(NlpBuilder&&) noexcept;
+  ~NlpBuilder();
+
+  // Entries of x so far.
+  Index num_variables() const;
 
   void SetBounds(Bounds bounds);
   void SetBounds(const Eigen::VectorXd& lower, const Eigen::VectorXd& upper) {
@@ -94,7 +100,7 @@ class NlpBuilder {
 
  private:
   struct Data;
-  std::shared_ptr<Data> data_;
+  std::unique_ptr<Data> data_;
 };
 
 }  // namespace slop

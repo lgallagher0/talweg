@@ -395,11 +395,19 @@ struct NlpBuilder::Data {
   }
 };
 
-NlpBuilder::NlpBuilder() : data_(std::make_shared<Data>()) {}
+NlpBuilder::NlpBuilder() : data_(std::make_unique<Data>()) {}
 
-NlpBuilder::NlpBuilder(Index num_variables) : data_(std::make_shared<Data>()) {
+NlpBuilder::NlpBuilder(Index num_variables) : data_(std::make_unique<Data>()) {
   data_->num_variables = std::max<Index>(num_variables, 0);
   if (num_variables < 0) data_->Fail("The number of variables is negative");
+}
+
+NlpBuilder::NlpBuilder(NlpBuilder&&) noexcept = default;
+NlpBuilder& NlpBuilder::operator=(NlpBuilder&&) noexcept = default;
+NlpBuilder::~NlpBuilder() = default;
+
+Index NlpBuilder::num_variables() const {
+  return data_->num_variables.value_or(data_->blocks_size);
 }
 
 void NlpBuilder::SetBounds(Bounds bounds) {
