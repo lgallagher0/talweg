@@ -18,6 +18,11 @@ namespace {
 // 1e-4 to 1e-10 works about as well.
 constexpr double kMaxResidual = 1e-6;
 
+// Limits of rows from here on count as infinite. PIQP does so from 1e30 on. Up
+// to there it computes with the distance to the limit, and next to 1e20
+// nothing else is left in double precision.
+constexpr double kNoLimit = 1e15;
+
 // What the linear solver of PIQP needs to know about the current solve.
 struct SolveState {
   const QpProblem* qp = nullptr;
@@ -190,7 +195,7 @@ class PiqpBackend final : public QpBackend {
   using Triplets = std::vector<Eigen::Triplet<double>>;
 
   static bool IsFree(const QpProblem& qp, Index i) {
-    return std::isinf(qp.row_lower[i]) && std::isinf(qp.row_upper[i]);
+    return qp.row_lower[i] <= -kNoLimit && qp.row_upper[i] >= kNoLimit;
   }
 
   void SetStructure(const QpProblem& qp) {
@@ -295,8 +300,9 @@ class PiqpBackend final : public QpBackend {
       if (is_equality_[i]) {
         b[place_[i]] = IsFree(qp, i) ? 0.0 : qp.row_lower[i];
       } else {
-        low[place_[i]] = qp.row_lower[i];
-        high[place_[i]] = qp.row_upper[i];
+        const double l = qp.row_lower[i], u = qp.row_upper[i];
+        low[place_[i]] = l <= -kNoLimit ? -kInfinity : l;
+        high[place_[i]] = u >= kNoLimit ? kInfinity : u;
       }
     }
     if (solver != nullptr && qp.same_matrices) {

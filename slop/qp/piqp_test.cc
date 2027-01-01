@@ -114,6 +114,32 @@ TEST(PiqpTest, SoftRowsAreNeverInfeasible) {
   }
 }
 
+// Minimizes |d - 1|^2 / 2 with d0 + d1 <= 1. The lower limit of the row means
+// that there is none, as 1e20 does in other solvers.
+TEST(PiqpTest, HugeLimitsAreInfinite) {
+  for (const bool sparse : {true, false}) {
+    const StoredMatrix hessian = Store(Eigen::MatrixXd::Identity(2, 2), sparse,
+                                       /*symmetric=*/true);
+    const StoredMatrix row = Store(Eigen::RowVector2d(1.0, 1.0), sparse,
+                                   /*symmetric=*/false);
+    QpProblem qp;
+    qp.hessian = &hessian;
+    qp.a = &row;
+    qp.diagonal.setZero(2);
+    qp.gradient.setConstant(2, -1.0);
+    qp.lower.setConstant(2, -10.0);
+    qp.upper.setConstant(2, 10.0);
+    qp.row_lower.setConstant(1, -1e20);
+    qp.row_upper.setConstant(1, 1.0);
+    const std::unique_ptr<QpBackend> solver = MakePiqp();
+    ASSERT_TRUE(solver->Setup(qp).ok());
+    QpResult result;
+    solver->Solve(qp, 1e-9, nullptr, &result);
+    EXPECT_EQ(result.status, QpStatus::kSolved);
+    EXPECT_NEAR(result.d[0], 0.5, 1e-7);
+  }
+}
+
 // Reset() leaves nothing behind: neither the scaling of earlier matrices nor
 // rows that had bounds then.
 TEST(PiqpTest, ResetForgetsEarlierProblems) {
