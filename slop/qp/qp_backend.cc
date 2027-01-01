@@ -3,23 +3,19 @@
 #include <cmath>
 
 namespace slop {
-namespace {
-
-// `multiplier` times the distance of `value` to the bound its sign points to.
-// Where there is no such bound, the multiplier itself is the error.
-double Product(double multiplier, double value, double lower, double upper) {
-  if (multiplier == 0.0) return 0.0;
-  const double bound = multiplier > 0.0 ? upper : lower;
-  if (std::isinf(bound)) return std::abs(multiplier);
-  return std::abs(multiplier * (value - bound));
-}
-
-}  // namespace
 
 double QpProblem::SecondsLeft() const {
   using Clock = std::chrono::steady_clock;
   if (deadline == Clock::time_point::max()) return kInfinity;
   return std::chrono::duration<double>(deadline - Clock::now()).count();
+}
+
+double Complementarity(double multiplier, double value, double lower,
+                       double upper) {
+  if (multiplier == 0.0) return 0.0;
+  const double limit = multiplier > 0.0 ? upper : lower;
+  if (std::isinf(limit)) return std::abs(multiplier);
+  return std::abs(multiplier * (value - limit));
 }
 
 QpError CheckQp(const QpProblem& qp, const QpResult& result) {
@@ -41,13 +37,14 @@ QpError CheckQp(const QpProblem& qp, const QpResult& result) {
     error.dual = std::max(error.dual, std::abs(gradient[j]));
     error.complementarity =
         std::max(error.complementarity,
-                 Product(result.z[j], d[j], qp.lower[j], qp.upper[j]));
+                 Complementarity(result.z[j], d[j], qp.lower[j], qp.upper[j]));
   }
   for (Index i = 0; i < rows.size(); ++i) {
     const double above = rows[i] - qp.row_upper[i];
     const double below = qp.row_lower[i] - rows[i];
     const double y = result.y[i];
-    double product = Product(y, rows[i], qp.row_lower[i], qp.row_upper[i]);
+    double product =
+        Complementarity(y, rows[i], qp.row_lower[i], qp.row_upper[i]);
     if (!qp.is_soft(i)) {
       error.primal = std::max({error.primal, above, below});
     } else {

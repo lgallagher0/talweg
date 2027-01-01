@@ -18,6 +18,7 @@
 
 #include "slop/algorithms/globalization/filter.h"
 #include "slop/algorithms/sqp/sqp.h"
+#include "slop/qp/qp_backend.h"
 #include "slop/solver/convergence.h"
 #include "slop/solver/newton.h"
 
@@ -302,11 +303,9 @@ class L1Relaxation final : public RelaxationMethod {
         return false;
       }
       if (r != 0.0 || info.row_type[i] != RowType::kInequality) continue;
-      const double c = state.current.values.rows[i];
-      const double bound =
-          it.lambda[i] > 0.0 ? info.row_upper[i] : info.row_lower[i];
-      if (it.lambda[i] != 0.0 &&
-          !(std::abs(it.lambda[i] * (c - bound)) <= tolerance)) {
+      if (!(Complementarity(it.lambda[i], state.current.values.rows[i],
+                            info.row_lower[i],
+                            info.row_upper[i]) <= tolerance)) {
         return false;
       }
     }

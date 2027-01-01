@@ -92,10 +92,16 @@ struct QpError {
   double primal = 0.0;           // Bounds and hard rows.
   double dual = 0.0;             // The gradient, and multipliers of soft rows
                                  // beyond their weight.
-  double complementarity = 0.0;  // Multiplier times distance to its bound.
+  double complementarity = 0.0;  // See Complementarity.
   double largest() const { return std::max({primal, dual, complementarity}); }
 };
 QpError CheckQp(const QpProblem& qp, const QpResult& result);
+
+// How far a multiplier is from complementarity: its size times the distance of
+// `value` to the limit that its sign points to. Where that limit is infinite,
+// its size alone.
+double Complementarity(double multiplier, double value, double lower,
+                       double upper);
 
 // Solutions with larger errors are not used.
 inline constexpr double kUsableQpError = 1e-6;

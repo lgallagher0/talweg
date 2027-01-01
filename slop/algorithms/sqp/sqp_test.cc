@@ -265,6 +265,42 @@ TEST(FilterSqpTest, LargeSparseProblem) {
   EXPECT_EQ(result.solution.x[Chain::kN], 0.3);
 }
 
+// x' = x + u from x = 0, in 60 stages.
+OcpProblem Integrator(StageBuilder& running, StageBuilder& last) {
+  running.SetDynamics(Autodiff(
+      1, [](auto&& x, auto&& u, auto&& next) { next[0] = x[0] + u[0]; }));
+  OcpProblem problem(Vector::Zero(1));
+  problem.AddStages(*running.Build(), 60);
+  problem.AddStages(*last.Build(), 1);
+  return problem;
+}
+
+SolveResult SolveFromRest(OcpProblem problem, const SolverConfig& config) {
+  const Trajectory guess = problem.MakeTrajectory();
+  absl::StatusOr<Solver> solver = Solver::Create(std::move(problem), config);
+  EXPECT_TRUE(solver.ok()) << solver.status();
+  return solver->Solve(guess);
+}
+
+// Controls of at most 0.1 reach 6, not 10. The limit on x has no lower side,
+// and the QP leaves it a multiplier of either sign.
+TEST(FilterSqpTest, InactiveRowsDoNotHideInfeasibility) {
+  const auto state =
+      Autodiff(1, [](auto&& x, auto&&, auto&& out) { out[0] = 1.0 * x[0]; });
+  StageBuilder running(Euclidean(1), 1);
+  running.AddCost("u", Autodiff(1, [](auto&&, auto&& u, auto&& out) {
+                    out[0] = 0.5 * u[0] * u[0];
+                  }));
+  running.SetControlBounds({.lower = -0.1, .upper = 0.1});
+  running.AddConstraint("far", state, {.upper = 100.0});
+  StageBuilder last(Euclidean(1), 0);
+  last.AddConstraint("goal", state, Equal(10.0));
+  const SolveResult result =
+      SolveFromRest(Integrator(running, last), presets::FilterSqp());
+  EXPECT_EQ(result.status, SolveStatus::kLocallyInfeasible);
+  EXPECT_LT(result.stats.iterations, 30);
+}
+
 // A pendulum swung up with weak torque, in 200 steps, as a sparse NLP: angles,
 // speeds, torques. It is upright at the end, by its bounds.
 class SwingUp final : public Nlp {
