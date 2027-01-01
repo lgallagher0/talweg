@@ -184,7 +184,7 @@ LoopStatus RunLoop(SolverState& state,
       current.measures =
           state.formulation->Measure(current.iterate, current.values);
       state.acceptance->Reset(current.measures);
-      Gradient(state);
+      Inspect(state);
     }
 
     state.trials = 0;

@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 #include "slop/problem/autodiff.h"
 #include "slop/problem/nlp_builder.h"
+#include "slop/problem/stage_builder.h"
 #include "slop/problem/test_problems_test_util.h"
 #include "slop/solver/presets.h"
 #include "slop/solver/trace_recorder.h"
@@ -393,7 +394,82 @@ TEST(SolverTest, AnUndefinedStartFails) {
             SolveStatus::kNumericalFailure);
 }
 
+// Undefined at every new point after some number of calls, so that steps fail
+// at any moment, also right after an update of the multipliers.
+TEST(SolverTest, ResidualsBelongToTheReturnedMultipliers) {
+  SolverConfig config = presets::ProximalAl();
+  config.mechanism = LevenbergMarquardt{};
+  config.inequalities = AugmentedLagrangian{.initial_penalty = 1.0};
+  int failures = 0;
+  for (int limit = 1; limit < 40; ++limit) {
+    int calls = 0;
+    auto p = std::make_unique<TestNlp>(1, Vector());
+    p->s.x_lower = Vector::Ones(1);
+    p->f = [&](const ConstVectorRef& x, VectorRef* g) {
+      if (g != nullptr) *g = x;
+      return ++calls > limit ? std::nan("") : 0.5 * x[0] * x[0];
+    };
+    p->h = [](const ConstVectorRef&, double scale, const ConstVectorRef&,
+              MatrixRef h) { h(0, 0) = scale; };
+    const SolveResult result = SolveWith(std::move(p), config, Vector::Zero(1));
+    if (!std::isfinite(result.residuals.dual)) continue;
+    failures += result.status != SolveStatus::kConverged;
+    EXPECT_NEAR(result.residuals.dual,
+                std::abs(result.solution.x[0] + result.solution.z[0]), 1e-12)
+        << "limit " << limit;
+  }
+  EXPECT_GT(failures, 3);
+}
+
+// A result can be read by stage, whatever the guess was.
+TEST(SolverTest, ASolutionFromAPlainVectorHasStages) {
+  StageBuilder running(Euclidean(1), 1), last(Euclidean(1), 0);
+  running.SetDynamics(Autodiff(
+      1, [](auto&& x, auto&& u, auto&& next) { next[0] = x[0] + u[0]; }));
+  running.AddResidual("effort", Autodiff(1, [](auto&&, auto&& u, auto&& out) {
+                        out[0] = u[0];
+                      }));
+  last.AddResidual(
+      "goal", Autodiff(1, [](auto&& x, auto&&, auto&& out) { out[0] = x[0]; }));
+  OcpProblem problem(Vector::Ones(1));
+  problem.AddStages(*running.Build(), 2);
+  problem.AddStages(*last.Build(), 1);
+  auto solver = Solver::Create(std::move(problem), presets::InteriorPoint());
+  ASSERT_TRUE(solver.ok()) << solver.status();
+  SolveResult result;
+  result.solution.x = Vector::Zero(5);
+  solver->Solve(result.solution, &result);
+  ASSERT_EQ(result.status, SolveStatus::kConverged);
+  ASSERT_EQ(result.solution.num_stages(), 3);
+  EXPECT_NEAR(result.solution.control(0)[0], -1.0 / 3.0, 1e-6);
+}
+
 // ---- Statistics and observers ----
+
+// The price of x pulls it over the hump of the cubic, from where the violation
+// cannot shrink. The solve then starts again from its guess.
+TEST(SolverTest, StatisticsIncludeWhatWasBeforeARestart) {
+  NlpBuilder builder;
+  const BlockId x = builder.AddVariables(1);
+  builder.AddObjective(
+      "pull", Autodiff(1, [](auto&& x, auto&& out) { out[0] = -200.0 * x[0]; }),
+      {x});
+  builder.AddConstraint("cubic",
+                        Autodiff(1,
+                                 [](auto&& x, auto&& out) {
+                                   out[0] =
+                                       x[0] * x[0] * x[0] - 3.0 * x[0] + 3.0;
+                                 }),
+                        Equal(0.0), {x});
+  SolverConfig config = presets::ProximalAl();
+  config.equalities = AugmentedLagrangian{.initial_penalty = 10.0};
+  auto solver = Solver::Create(builder.Build(), config);
+  ASSERT_TRUE(solver.ok()) << solver.status();
+  const SolveResult result = solver->Solve(Vector::Constant(1, -1.9));
+  ASSERT_EQ(result.status, SolveStatus::kConverged);
+  // Every accepted step ends with a Jacobian at the new point.
+  EXPECT_GE(result.stats.evaluations.jacobian, result.stats.iterations);
+}
 
 TEST(SolverTest, StatisticsAddUp) {
   auto problem = std::make_unique<DiskRosenbrock>();

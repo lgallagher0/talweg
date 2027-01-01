@@ -742,6 +742,22 @@ std::string Solver::Impl::ExplainFailure() {
   return "no step was good enough";
 }
 
+// Lets a solution that came from a plain vector be read by stage.
+void Solver::Impl::GiveShape(Trajectory* trajectory) const {
+  const OcpProblem* problem = evaluator->ocp_problem();
+  if (problem == nullptr || trajectory->num_stages() > 0 ||
+      trajectory->x.size() != evaluator->info().num_points) {
+    return;
+  }
+  Trajectory shaped = problem->MakeTrajectory();
+  shaped.x = std::move(trajectory->x);
+  shaped.lambda = std::move(trajectory->lambda);
+  shaped.z = std::move(trajectory->z);
+  shaped.barrier = trajectory->barrier;
+  shaped.penalties = std::move(trajectory->penalties);
+  *trajectory = std::move(shaped);
+}
+
 void Solver::Impl::Export(SolveResult* result) {
   const ProblemInfo& info = evaluator->info();
   const Iterate& it = state.current.iterate;
@@ -861,6 +877,7 @@ void Solver::Impl::Solve(const Trajectory& guess, SolveResult* result) {
     result->gains.clear();
     if (start_is_infeasible) result->status = SolveStatus::kLocallyInfeasible;
   }
+  GiveShape(&result->solution);
   stats.evaluations = evaluator->counts();
   if (kkt_solver != nullptr) {
     stats.factorizations +=
