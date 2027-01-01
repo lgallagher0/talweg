@@ -3,6 +3,7 @@
 #include <cmath>
 #include <map>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -26,6 +27,15 @@ const std::map<std::string, SolverConfig (*)()>& Presets() {
       {"Ddp", slop::presets::Ddp},
   };
   return *presets;
+}
+
+// Options that say how to run. All others are lines of the config.
+bool IsConfigLine(const std::string& option) {
+  static const auto* others = new std::set<std::string>{
+      "count",    "first",         "iterates", "layout",
+      "manifold", "one_iteration", "perturb",  "perturb_size",
+      "preset",   "shift",         "trace",    "warm"};
+  return others->count(option) == 0;
 }
 
 // Replaces the line "key: ..." or adds it. A new choice for a field drops the
@@ -60,12 +70,7 @@ absl::StatusOr<SolverConfig> MakeSlopConfig(const SolverArgs& args) {
   std::string text = ToText(config);
   bool changed = false;
   for (const auto& [name, value] : args.options) {
-    if (name == "preset" || name == "layout" || name == "trace" ||
-        name == "iterates" || name == "manifold" || name == "perturb" ||
-        name == "warm" || name == "first" || name == "count" ||
-        name == "shift" || name == "perturb_size" || name == "one_iteration") {
-      continue;
-    }
+    if (!IsConfigLine(name)) continue;
     text = SetLine(text, name, value);
     changed = true;
   }
