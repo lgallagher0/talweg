@@ -13,6 +13,7 @@
 #include "slop/problem/autodiff.h"
 #include "slop/problem/nlp_builder.h"
 #include "slop/problem/quadratic_test_util.h"
+#include "slop/problem/stage_builder.h"
 #include "slop/problem/test_problems_test_util.h"
 #include "slop/solver/config_test_util.h"
 #include "slop/solver/presets.h"
@@ -103,6 +104,60 @@ TEST(InteriorPointTest, SoftL1RowsGiveWayAtTheirWeight) {
     EXPECT_EQ(result.status, SolveStatus::kConverged);
     EXPECT_NEAR(result.solution.x[0], weight < 2.0 ? 3.0 - weight : 1.0, 1e-5);
     EXPECT_NEAR(result.solution.lambda[0], std::min(weight, 2.0), 1e-5);
+  }
+}
+
+// min (x - goal)^2 / 2 with a soft x <= 1. Right at the limit the multiplier is
+// zero, and next to it almost.
+TEST(InteriorPointTest, SoftL2RowsAreExactAtTheirLimit) {
+  for (const double weight : {1e-2, 1.0, 1e4, 1e8}) {
+    for (const double goal : {0.5, 1.0, 1.0 + 1e-4, 3.0}) {
+      SCOPED_TRACE(testing::Message() << weight << " " << goal);
+      auto p = std::make_unique<Quadratic>(1);
+      p->Q(0, 0) = 1.0;
+      p->q[0] = -goal;
+      p->AddRow(Vector::Ones(1), 0.0, -kInfinity, 1.0, L2Penalty{weight});
+      const SolveResult result = SolveWith(std::move(p), Vector::Zero(1));
+      const double v = std::max(0.0, goal - 1.0) / (1.0 + weight);
+      EXPECT_EQ(result.status, SolveStatus::kConverged);
+      EXPECT_LT(result.stats.iterations, 10);
+      EXPECT_NEAR(result.solution.x[0], std::min(goal, 1.0) + v, 1e-6);
+      EXPECT_NEAR(result.solution.lambda[0], weight * v, 1e-6);
+    }
+  }
+}
+
+// min x^2 / 2 + y^2 / 2 with y = x + u and a soft u >= limit. Without the row,
+// u = -x / 2. An inactive row must not change the gain.
+TEST(InteriorPointTest, GainsFollowSoftL2Rows) {
+  constexpr double kWeight = 2.0;
+  for (const double limit : {-2.0, -0.6, -0.4, 1.0}) {
+    OcpProblem problem(Vector::Ones(1));
+    StageBuilder first(Euclidean(1), 1);
+    first.SetDynamics(Autodiff(
+        1, [](auto&& x, auto&& u, auto&&, auto&& y) { y[0] = x[0] + u[0]; }));
+    first.AddResidual("u", Autodiff(1, [](auto&&, auto&& u, auto&&, auto&& r) {
+                        r[0] = u[0];
+                      }));
+    first.AddConstraint(
+        "limit",
+        Autodiff(1, [](auto&&, auto&& u, auto&&, auto&& c) { c[0] = u[0]; }),
+        {.lower = limit}, L2Penalty{kWeight});
+    problem.AddStage(first.Build());
+    StageBuilder last(Euclidean(1), 0);
+    last.AddResidual("y", Autodiff(1, [](auto&& x, auto&&, auto&&, auto&& r) {
+                       r[0] = x[0];
+                     }));
+    problem.AddStage(last.Build());
+    SolverConfig config = presets::InteriorPoint();
+    config.feedback_gains = true;
+    auto solver = Solver::Create(std::move(problem), config);
+    ASSERT_TRUE(solver.ok()) << solver.status();
+    const SolveResult result = solver->Solve(solver->MakeTrajectory());
+    ASSERT_EQ(result.status, SolveStatus::kConverged);
+    ASSERT_FALSE(result.gains.empty());
+    EXPECT_NEAR(result.gains[0](0, 0),
+                limit < -0.5 ? -0.5 : -1.0 / (2.0 + kWeight), 1e-6);
   }
 }
 

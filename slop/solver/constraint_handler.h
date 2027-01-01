@@ -38,8 +38,10 @@ struct RowTreatment {
 //   equality, dynamics    their setting; initial rows are always exact
 //   inequality            Barrier: `barrier`, with the method of equalities
 //                         otherwise its own setting
-//   soft L2               kAugmentedLagrangian with a fixed penalty, and
-//                         `barrier` if it is an inequality with a barrier
+//   soft L2               kAugmentedLagrangian with a fixed penalty. Never
+//                         `barrier`: the penalty is smooth, and a slack's gap
+//                         at the final mu would put an error of up to
+//                         sqrt(weight * mu) into the multiplier
 //   soft L1               with a barrier on inequalities: `elastic`
 //                         with exact inequalities: kPenalized
 //                         otherwise: kAugmentedLagrangian with a limit

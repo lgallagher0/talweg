@@ -58,11 +58,11 @@ void AssignTreatments(const ProblemInfo& info, const SolverConfig& config,
     const std::optional<Penalty>& soft = info.soft(i);
     if (!soft.has_value()) continue;
     if (const auto* l2 = std::get_if<L2Penalty>(&*soft)) {
-      row.method = RowMethod::kAugmentedLagrangian;
       // The penalty is on the unscaled violation, in units of the unscaled
       // objective.
-      row.fixed_penalty = l2->weight * info.objective_scale /
-                          (info.row_scale[i] * info.row_scale[i]);
+      row = {.method = RowMethod::kAugmentedLagrangian,
+             .fixed_penalty = l2->weight * info.objective_scale /
+                              (info.row_scale[i] * info.row_scale[i])};
       continue;
     }
     const double weight = std::get<L1Penalty>(*soft).weight *

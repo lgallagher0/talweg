@@ -67,7 +67,8 @@ recover the state Jacobian. Start a new chart at the next step.
 2. [`Formulation`](../slop/solver/formulation.h) combines the model with
    contributions from [constraint handlers](../slop/solver/constraint_handler.h).
    A barrier contributes slack terms. An augmented Lagrangian contributes
-   multiplier and penalty terms.
+   multiplier and penalty terms. A soft L2 constraint is such a penalty term
+   with a fixed weight, also in methods with a barrier.
 3. `HessianModel` supplies curvature. `StepSolver` solves either a
    [KKT system](../slop/linalg/kkt.h) or a
    [quadratic or linear program](../slop/qp/qp_backend.h).
