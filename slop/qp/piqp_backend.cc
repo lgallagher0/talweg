@@ -18,10 +18,15 @@ namespace {
 // 1e-4 to 1e-10 works about as well.
 constexpr double kMaxResidual = 1e-6;
 
-// Limits of rows from here on count as infinite. PIQP does so from 1e30 on. Up
-// to there it computes with the distance to the limit, and next to 1e20
-// nothing else is left in double precision.
+// Limits from here on count as infinite. PIQP does so from 1e30 on. Up to there
+// it computes with the distance to the limit, and next to 1e20 nothing else is
+// left in double precision.
 constexpr double kNoLimit = 1e15;
+
+Eigen::VectorXd WithoutHugeLimits(Eigen::VectorXd limits) {
+  return (limits.array().abs() < kNoLimit)
+      .select(limits, limits.cwiseSign() * kInfinity);
+}
 
 // What the linear solver of PIQP needs to know about the current solve.
 struct SolveState {
@@ -287,8 +292,10 @@ class PiqpBackend final : public QpBackend {
     Eigen::VectorXd c = Eigen::VectorXd::Zero(total_);
     Eigen::VectorXd lower = c, upper = c;
     c.head(n_) = qp.gradient;
-    lower.head(n_) = qp.lower;
-    upper.head(n_) = qp.upper;
+    lower.head(n_) = WithoutHugeLimits(qp.lower);
+    upper.head(n_) = WithoutHugeLimits(qp.upper);
+    const Eigen::VectorXd row_lower = WithoutHugeLimits(qp.row_lower);
+    const Eigen::VectorXd row_upper = WithoutHugeLimits(qp.row_upper);
     for (size_t k = 0; k < 2 * soft_.size(); ++k) {
       c[n_ + k] = qp.row_weight[soft_[k / 2]];
       upper[n_ + k] = kInfinity;
@@ -300,9 +307,8 @@ class PiqpBackend final : public QpBackend {
       if (is_equality_[i]) {
         b[place_[i]] = IsFree(qp, i) ? 0.0 : qp.row_lower[i];
       } else {
-        const double l = qp.row_lower[i], u = qp.row_upper[i];
-        low[place_[i]] = l <= -kNoLimit ? -kInfinity : l;
-        high[place_[i]] = u >= kNoLimit ? kInfinity : u;
+        low[place_[i]] = row_lower[i];
+        high[place_[i]] = row_upper[i];
       }
     }
     if (solver != nullptr && qp.same_matrices) {
