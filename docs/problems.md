@@ -268,6 +268,29 @@ Inside `Evaluate`, the term reads `kinematics_(shared).hand`. Each stage
 has its own copy of the cached data. For continuous dynamics use
 `Phase::Share` to share work at intermediate evaluation points as well.
 
+The [humanoid example](../examples/g1_hurdle/problem.cc) builds each phase of a
+jump with one function. Without the limits on torques, joints and the height of
+the feet, it reads
+
+```cpp
+void AddMotion(const Feet& feet, const slop::Grid& grid,
+               slop::OcpProblem* problem) {
+  slop::Phase phase(States(), kJoints);
+  auto robot = phase.Share(RobotPoint(model, feet, RobotPoint::kMotion));
+  phase.SetRate(std::make_shared<Rate>(robot));
+  phase.AddResidual("tracking", std::make_shared<Tracking>(reference));
+  phase.AddConstraint("clearance", std::make_shared<Clearance>(robot, *model),
+                      {.lower = 0.0});
+  phase.AddConstraint("grip", std::make_shared<Grip>(robot, feet, weight),
+                      {.lower = 0.1});
+  phase.AddStages(grid, problem);
+}
+```
+
+With `.steps = 4`, RK4 computes `RobotPoint` at 16 points of each interval. The
+constraints read it at the start of each step. The tracking cost also counts at
+the end of the interval, which takes one more computation.
+
 ### Dynamics derivatives
 
 `Autodiff` supplies first and second derivatives for discrete transitions

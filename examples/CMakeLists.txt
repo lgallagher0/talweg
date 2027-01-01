@@ -21,3 +21,6 @@ add_test(NAME example_readme
          COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_readme.cmake")
 set_tests_properties(example_readme PROPERTIES LABELS dev TIMEOUT 60)
 set_property(GLOBAL APPEND PROPERTY SLOP_TESTS "example_readme dev")
+
+# A program of several files that also needs Pinocchio.
+add_subdirectory(g1_hurdle)

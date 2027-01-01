@@ -24,6 +24,42 @@ Replace `nlp` with another example name to run it.
 | `swing_up` | Three solvers applied to the same control problem | [C++](swing_up.cc) |
 | `cart_pole` | A cart on a short rail swings up one link, then two, with a limit on the force | [C++](cart_pole.cc) |
 | `observer` | Recording cost and distance to the solution at every iteration | [C++](observer.cc) |
+| [`g1_hurdle`](g1_hurdle) | A humanoid jumps over a hurdle. Terms share one call of Pinocchio, and the motion is checked inside each control interval | [C++](g1_hurdle/problem.cc) |
+
+### Humanoid over a hurdle
+
+A Unitree G1 with 23 motors follows a recorded jump of two seconds.
+[`problem.cc`](g1_hurdle/problem.cc) builds the problem from phases with
+different feet on the ground. `AddMotion` builds one phase.
+
+- `Phase::Share` computes the robot's dynamics once at each point. The rate,
+  the grip of the feet and all distances read the result.
+- `.steps = 4` computes and checks the motion every 10 ms or sooner, while the
+  torques change every 40 ms or sooner.
+
+The example needs the headers of Pinocchio 4. Without them it is skipped. See its
+[CMake file](g1_hurdle/CMakeLists.txt) for the installation, then run
+
+```sh
+tools/tw build -p release example_g1_hurdle
+build/release/examples/example_g1_hurdle        # 40 ms, 4 steps
+build/release/examples/example_g1_hurdle 10 1   # 10 ms, 1 step
+```
+
+| Longest interval | Steps | Intervals | Iterations | Seconds | Result |
+| --- | --- | --- | --- | --- | --- |
+| 40 ms | 4 | 55 | 92 | 2.9 | Converged |
+| 10 ms | 1 | 205 | 107 | 5.6 | Acceptable |
+| 40 ms | 1 | 55 | 400 | 6.3 | Iteration limit |
+
+Times are medians of three solves with four threads on an Apple M4.
+With a separate `RobotPoint` for each term, the first row takes 3.8 s.
+"Acceptable" means that the solver stopped short of its tolerances. In a
+simulation with 1 ms steps, the feet keep their grip in the first plan. In the
+second they lose it at the end of some intervals.
+
+The poses in [`jump.txt`](g1_hurdle/support/jump.txt) are made from a recording
+of the Ohio State University, under CC BY 3.0.
 
 The [standalone CMake project](find_package) shows how to link an application
 against an installed copy of slop.

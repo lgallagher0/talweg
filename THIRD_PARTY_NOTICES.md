@@ -19,6 +19,7 @@ notices when redistributing packages or binaries.
 | `bench/ocp/problems/robots.py` | Four problems from [sip_examples](https://github.com/joaospinto/sip_examples), implemented in CasADi. The original formulations trace to [trajax](https://github.com/google/trajax) (Apache-2.0). No trajax source code is included | MIT, [below](#mit) |
 | `bench/nlp/references.json`, sizes in `bench/nlp/cutest/problems.json` | Reference objectives and problem sizes from [nonlinear_optimization_solver_benchmark](https://github.com/cvanaret/nonlinear_optimization_solver_benchmark) | MIT, [below](#mit) |
 | `bench/nlp/opf/problems.json`, `bench/nlp/opf/networks.json` | Names, sizes and objectives of [PGLib-OPF](https://github.com/power-grid-lib/pglib-opf) v23.07 | CC BY 4.0, [below](#pglib-opf) |
+| `examples/g1_hurdle/support/jump.txt` | Motion capture `Female1_C20_RunToJumpToWalk` by the [Advanced Computing Center for the Arts and Design](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) (ACCAD), The Ohio State University. Cut, turned, scaled, smoothed, sampled anew and fitted to the Unitree G1, as its first lines say | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `bench/least_squares/nist.txt` | [NIST Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) | Public domain |
 
 ## Benchmark sources
