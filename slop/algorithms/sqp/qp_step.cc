@@ -32,6 +32,11 @@ constexpr int kMaxPolishSteps = 50;
 // whose Hessians need a shift.
 constexpr int kMaxPolishStepsWithStages = 3;
 
+// Restoration of a control problem keeps curvature below this radius: at a
+// minimum of the violations, a linear model only zigzags. arm6_t05 then took
+// over 500 iterations instead of 29.
+constexpr double kLeastLinearRadius = 0.01;
+
 class QpStepSolver final : public StepSolver {
  public:
   // With `polish`, follows the QP with an active-set method that uses the
@@ -149,6 +154,14 @@ class QpStepSolver final : public StepSolver {
     }
   }
 
+  // Whether restoration has relaxed the dynamics of a control problem too.
+  static bool HasSoftDynamics(const SolverState& state) {
+    const auto& first = state.evaluator->info().ocp->stages.front();
+    return first.num_dynamics > 0 &&
+           state.formulation->treatments()[first.dynamics].method ==
+               RowMethod::kPenalized;
+  }
+
   StepStatus Solve(SolverState& state) {
     const TimeLedger::Scope scope(state.ledger, TimeCategory::kLinearAlgebra);
     if (!is_set_up_) {
@@ -171,10 +184,12 @@ class QpStepSolver final : public StepSolver {
     }
     // In restoration, violated rows have large multipliers. The shift that
     // their second derivatives need would make steps tiny. Control problems
-    // keep it: they lost more without than they gained.
-    const bool simplify = state.formulation->objective_weight() == 0.0
-                              ? !qp_.a->is_ocp()
-                              : falls_back_;
+    // keep them while their dynamics are hard.
+    const bool simplify =
+        state.formulation->objective_weight() == 0.0
+            ? !qp_.a->is_ocp() ||
+                  (HasSoftDynamics(state) && state.radius >= kLeastLinearRadius)
+            : falls_back_;
     if (simplify && !backend_is_current_) {
       auto* shifted = dynamic_cast<ShiftedQp*>(backend_.get());
       if (shifted != nullptr && !shifted->IsConvex(qp_)) {
