@@ -349,14 +349,6 @@ bool QpNeedsKktSolver(const SolverConfig& config, const MatrixLayout& layout) {
 absl::StatusOr<std::unique_ptr<StepSolver>> MakeQpStepSolver(
     const SolverConfig& config, const Evaluator& evaluator) {
   const ProblemInfo& info = evaluator.info();
-  for (Index i = 0; i < info.num_rows; ++i) {
-    if (info.soft(i).has_value() &&
-        std::holds_alternative<L2Penalty>(*info.soft(i))) {
-      return absl::UnimplementedError(
-          "QP and LP solvers do not support soft constraints with an "
-          "L2Penalty. Use an L1Penalty, or a residual");
-    }
-  }
   const bool needs_descent =
       !std::holds_alternative<TrustRegion>(config.mechanism);
   if (const auto* lp = std::get_if<LpSolver>(&config.subproblem)) {

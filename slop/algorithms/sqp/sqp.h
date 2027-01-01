@@ -14,8 +14,8 @@ namespace slop {
 // Solves a QP or LP for each step, then an equality-constrained step if
 // config.subproblem asks for one. Small QPs use NonconvexQp. Larger ones, and
 // kInterior with stages, use a ShiftedQp, followed by an active-set method with
-// state.kkt_solver. Returns an error if the problem has soft constraints with
-// an L2Penalty, or if the solver was left out of the build.
+// state.kkt_solver. Returns an error if the solver was left out of the build.
+// CheckConfig has refused soft constraints with an L2Penalty.
 absl::StatusOr<std::unique_ptr<StepSolver>> MakeQpStepSolver(
     const SolverConfig& config, const Evaluator& evaluator);
 
