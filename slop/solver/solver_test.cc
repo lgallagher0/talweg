@@ -358,6 +358,16 @@ TEST(SolverTest, NoticesThatAProblemIsUnbounded) {
   EXPECT_EQ(result.status, SolveStatus::kUnbounded);
 }
 
+TEST(SolverTest, SqpNoticesThatALinearObjectiveIsUnbounded) {
+  // The step limit must not keep it from getting there.
+  const SolveResult result =
+      SolveWith(OneVariable([](double x) { return -x; },
+                            [](double) { return -1.0; },
+                            [](double) { return 0.0; }),
+                presets::FilterSqp(), Vector::Ones(1));
+  EXPECT_EQ(result.status, SolveStatus::kUnbounded);
+}
+
 TEST(SolverTest, ASoftPenaltyCanBoundTheObjective) {
   // Without the penalty it is below any limit at the first step.
   NlpBuilder builder(1);

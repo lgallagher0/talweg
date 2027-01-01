@@ -89,7 +89,7 @@ struct LineSearch {
 // Limits every entry of the step to the radius.
 struct TrustRegion {
   double initial_radius = 10.0;
-  double max_radius = 1e6;
+  double max_radius = 1e20;
   double shrink = 0.5;
   double grow = 2.0;
   int max_corrections = 1;
