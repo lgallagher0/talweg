@@ -283,6 +283,7 @@ TEST(GainsTest, KnowWhichConstraintsHold) {
       {{.goal_upper = inf}, -0.5, -1.0},
       {{.goal_upper = inf, .goal_by_bounds = true}, -0.5, -1.0},
       {{.goal_lower = -inf}, 0.0, 0.0},
+      {{.goal_lower = -inf, .soft = L2Penalty{.weight = 1.0}}, 0.0, 0.0},
       {{.goal_lower = -inf, .goal_by_bounds = true}, 0.0, 0.0},
       {{.limit = 10.0}, -0.5, -1.0},
       {{.limit = 10.0, .limit_by_row = true}, -0.5, -1.0},
