@@ -138,17 +138,6 @@ class Schur final : public KktSolver {
     return result;
   }
 
-  bool ImproveFactors(const KktSystem& system) override {
-    // Without rows this is a damped least-squares step with hardly any damping
-    // left. It is judged by its cost, and not worth many times the work.
-    if (use_fallback_ || !has_rows_ || !MayFallbackHelp()) return false;
-    use_fallback_ = UseFallback(system).status == FactorStatus::kOk;
-    // Whether solves are accurate now is not known here. Too few tries cost
-    // little: the step is then only good to about 1e-9.
-    ++useless_;
-    return use_fallback_;
-  }
-
   void SolveFactored(Eigen::Ref<Eigen::MatrixXd> rhs) override {
     if (use_fallback_) {
       const Eigen::MatrixXd copy = rhs;
@@ -815,8 +804,8 @@ absl::Status Schur::AnalyzeReduced(bool cholesky,
   } else {
     *solver = MakeMumps();
   }
-  // Solutions are refined here, for the whole system. Without rows, no better
-  // factors are wanted either: see ImproveFactors.
+  // Solutions are refined here, for the whole system. Without rows this is a
+  // least-squares step that is judged by its cost, so its own error is ignored.
   (*solver)->set_refinement(
       {.max_refinements = 0, .tolerance = cholesky ? kInfinity : 1e-10});
   return (*solver)->Analyze(reduced_);
