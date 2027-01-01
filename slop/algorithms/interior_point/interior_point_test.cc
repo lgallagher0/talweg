@@ -61,6 +61,32 @@ TEST(InteriorPointTest, RestorationWorksForEquationsAlone) {
   EXPECT_EQ(result.status, SolveStatus::kLocallyInfeasible);
 }
 
+// Restoration ends at x_0 = 1, where the violation has a minimum, although
+// other points are feasible. There the gradient of f does not vanish.
+TEST(InteriorPointTest, ResidualsAfterRestorationIncludeTheObjective) {
+  NlpBuilder builder;
+  const Eigen::Vector2d size(4.0, 2.0);
+  const BlockId x = builder.AddVariables(2, {.lower = -size, .upper = size});
+  builder.AddObjective(
+      "f", Autodiff(1, [](auto&& x, auto&& out) { out[0] = -x[0]; }), {x});
+  builder.AddConstraint("c",
+                        Autodiff(1,
+                                 [](auto&& x, auto&& out) {
+                                   out[0] = x[0] * x[0] * x[0] - 3.0 * x[0] +
+                                            3.0 + 3.0 * x[1] * x[1];
+                                 }),
+                        {.upper = 0.0}, {x});
+  const SolveResult result = SolveWith(
+      builder.Build(), size.cwiseProduct(Eigen::Vector2d(-0.75, 1.0)));
+  ASSERT_EQ(result.status, SolveStatus::kNumericalFailure);
+  ASSERT_NEAR(result.solution.x[0], 1.0, 1e-3);
+  const double slope = 3.0 * std::pow(result.solution.x[0], 2) - 3.0;
+  const double dual =
+      -1.0 + result.solution.lambda[0] * slope + result.solution.z[0];
+  EXPECT_NEAR(result.residuals.dual * result.residuals.scale, std::abs(dual),
+              1e-6);
+}
+
 TEST(InteriorPointTest, StartsOutsideOfBoundsAndStaysInside) {
   auto p = std::make_unique<Quadratic>(3);
   p->Q.setIdentity();

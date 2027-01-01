@@ -597,6 +597,10 @@ SolveStatus Solver::Impl::Finish(LoopStatus status) {
   }
   if (std::isfinite(best_error) && GoToBest()) return SolveStatus::kAcceptable;
   if (status == LoopStatus::kLocallyInfeasible) {
+    // The relaxation leaves the residuals of its own problem, without f.
+    if (evaluator->EvaluateDerivatives(state.current.iterate.x)) {
+      state.residuals = UpdateResiduals(state.current, &state);
+    }
     return SolveStatus::kLocallyInfeasible;
   }
   // The test below takes at least as long as an iteration, so it is left out
