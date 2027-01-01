@@ -130,10 +130,11 @@ bool ShiftedQp::IsPositiveOnNullSpace(const QpProblem& qp, double shift) {
   kkt_.Reset();
   kkt_.diagonal = qp.diagonal.array() + shift / units_.array().square();
   for (Index i = 0; i < qp.a->rows(); ++i) {
-    if (in_e_[i]) continue;
-    // As good as inactive, which Riccati does not allow for dynamics.
-    kkt_.kinds[i] = RowKind::kRegularized;
-    kkt_.d[i] = 1e12;
+    // The others are as good as inactive, which Riccati does not allow for
+    // dynamics. Setting every row, not just those, avoids a compiler bug: for
+    // AVX-512, Clang 18 also overwrites the kinds of rows after them.
+    kkt_.kinds[i] = in_e_[i] ? RowKind::kExact : RowKind::kRegularized;
+    kkt_.d[i] = in_e_[i] ? 0.0 : 1e12;
   }
   FactorStatus status = kkt_solver_->Factor(kkt_).status;
   kkt_.same_rows = true;
