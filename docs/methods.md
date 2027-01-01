@@ -121,22 +121,61 @@ config.curvature = slop::ExactHessian{.dynamics = false};
 See [Dynamics derivatives](problems.md#dynamics-derivatives) for automatic
 differentiation and the matrix layout.
 
-#### DDP and iterative LQR
+### DDP variants
 
-To try iterative LQR on a control problem, change the curvature in `Ddp`.
+Start with `auto config = slop::presets::Ddp();`. The preset uses exact
+curvature, computes feedback gains with Riccati recursion and simulates
+the initial controls. It treats dynamics as exact equations and uses an
+augmented Lagrangian (AL) for control and state bounds, path constraints
+and terminal targets.
+
+| Choice | What changes | When to use it |
+| --- | --- | --- |
+| iLQR | Gauss–Newton curvature | Second derivatives of the dynamics are expensive or unavailable. |
+| FDDP-style rollout | Keep the guessed states and close dynamics gaps gradually | You have a useful state trajectory that the initial controls cannot reproduce. |
+| Box-DDP | Solve a box QP at each stage and clamp after feedback | A control must stay within its limits even when you stop early. |
+| ProxDDP-style method | Start from `slop::presets::ProximalAl()` | You want AL on the dynamics too. This preset takes a linear step. |
+
+Curvature and rollout are independent. For example, combine iLQR with
+gradual gap closure and hard control bounds in one rollout setting.
 
 ```cpp
 auto config = slop::presets::Ddp();
 config.curvature = slop::GaussNewton{};
+config.step = slop::NonlinearRollout{
+    .close_gaps_gradually = true, .box_controls = true};
 ```
 
-By default DDP simulates the initial controls to obtain a consistent sequence
-of states. If the guess includes useful states that disagree with the dynamics,
-let the rollout reduce these gaps over successive iterations.
+### Hard actuator limits in DDP
+
+For componentwise limits set with `SetControlBounds`, try the experimental
+control-limited backward sweep. Start from the DDP preset.
 
 ```cpp
-config.step = slop::NonlinearRollout{.close_gaps_gradually = true};
+auto config = slop::presets::Ddp();
+config.step = slop::NonlinearRollout{.box_controls = true};
 ```
+
+For one control the solver clips the scalar optimum. For two controls it
+checks the interior and edges of the box. For larger blocks it uses
+[projected Newton](https://roboti.us/lab/papers/TassaICRA14.pdf). When one
+control saturates, the backward pass can adjust the others to compensate.
+
+In Python, use `config.step = slop.NonlinearRollout(box_controls=True)`.
+The solver projects the initial controls and each rollout command, including
+feedback, before evaluating the dynamics. A valid iterate therefore respects
+the input limits even at an iteration limit. State bounds, path constraints
+and terminal targets still use the augmented Lagrangian and can be violated
+at an early exit. Check the status and residuals before using a plan.
+Project commands again if applying the returned gains to a different state.
+
+This prototype requires a fully specified initial state, Euclidean states,
+no shared decision parameters and no fixed state bounds. Use an AL equality
+row for a terminal target. Keep the preset's line search without corrections,
+exact dynamics and no restoration. The [lane change](../examples/box_ddp.cc)
+combines input limits with a speed-dependent lateral acceleration limit.
+Run `tools/tw time box_ddp 201` to compare against ordinary DDP on the same
+starts. The argument sets the number of timed solves per case and method.
 
 ### Step computation
 

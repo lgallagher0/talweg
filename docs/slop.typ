@@ -39,7 +39,7 @@
 
 Like #link("https://arxiv.org/pdf/2303.16746")[FATROP], slop uses Riccati recursion to solve the Newton system in an interior-point method. As in #link("https://arxiv.org/pdf/1910.13753")[acados], it can also use that recursion inside the quadratic subproblems of sequential quadratic programming (SQP).
 
-In differential dynamic programming (DDP), slop and #link("https://simple-robotics.github.io/publications/proxddp-tro-2025/")[Aligator’s ProxDDP] use the backward pass to compute feedback gains for a nonlinear rollout.
+Differential dynamic programming (DDP) computes feedback gains for a nonlinear rollout. Our ProximalAl preset follows #link("https://simple-robotics.github.io/publications/proxddp-tro-2025/")[ProxDDP] in applying an augmented Lagrangian to the dynamics. It takes a linear step.
 
 *Changing a preset.* Each preset fills in the six sectors of Figure 1. To try iterative LQR (iLQR), change one DDP setting.
 
@@ -50,11 +50,11 @@ config.curvature = slop::GaussNewton{};
 ```
 ]
 
-The Gauss–Newton approximation drops the second derivatives of the dynamics and keeps the backward Riccati pass and the forward rollout.
+Gauss–Newton drops second derivatives of the dynamics. With either curvature model, an FDDP-style rollout keeps the guessed states and closes dynamics gaps gradually.
 
 On 65 control problems, DDP solved 62 and iLQR solved 49. Keeping exact curvature and replacing the rollout with a linear step gave 54 solves.
 ], [
-#figure(image("pictures/wheel.svg",width:100%,alt:"The six settings of the DDP preset."), caption: [Green marks the DDP preset. Gray shows alternatives across all presets. A nonlinear rollout needs feedback gains from the Riccati pass. Inspired by #link("https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png")[Uno’s solver wheel] \[1\].])
+#figure(image("pictures/wheel.svg",width:100%,alt:"The six settings of the DDP preset."), caption: [Green marks the DDP preset. For hard actuator limits, #link("https://roboti.us/lab/papers/TassaICRA14.pdf")[Box-DDP] solves a box QP at each stage and clamps the control after feedback. State and path constraints still use an augmented Lagrangian. Inspired by #link("https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png")[Uno’s solver wheel] \[1\].])
 ])
 #v(8pt)
 #pair[

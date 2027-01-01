@@ -46,8 +46,10 @@ class Rollout final : public StepApplier {
     const ProblemInfo& info = evaluator.info();
     const OcpProblem& problem = *evaluator.ocp_problem();
     const Iterate& at = current.iterate;
-    const FeedbackGains* gains =
-        step.kkt_solver == nullptr ? nullptr : step.kkt_solver->gains();
+    const FeedbackGains* gains = step.box_gains ? step.box_gains
+                                 : step.kkt_solver == nullptr
+                                     ? nullptr
+                                     : step.kkt_solver->gains();
     if (gains == nullptr) return false;
     Reserve(problem);
     MoveAllButX(at, step, primal, dual, trial);
@@ -81,6 +83,9 @@ class Rollout final : public StepApplier {
             primal * step.dx.segment(s.x + s.nx, s.nu);
         u.noalias() += gains->state[k] * e;
         for (Index i = 0; i < s.nu; ++i) {
+          if (options_.box_controls) {
+            u[i] = std::clamp(u[i], info.lower[s.u + i], info.upper[s.u + i]);
+          }
           if (info.fixed[s.x + s.nx + i]) u[i] = at.x[point.u + i];
         }
       }

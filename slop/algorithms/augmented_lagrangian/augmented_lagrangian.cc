@@ -130,8 +130,16 @@ class AugmentedLagrangianHandler final : public ConstraintHandler {
       rows_.push_back(row);
     }
     if (IsAugmentedLagrangian(config.inequalities)) {
+      std::vector<unsigned char> box;
+      if (UsesBoxControls(config)) {
+        box.resize(info.num_steps);
+        for (const auto& s : info.ocp->stages) {
+          std::fill_n(box.begin() + s.u, s.nu, 1);
+        }
+      }
       for (Index j = 0; j < info.num_steps; ++j) {
-        if (!info.fixed[j] && (info.has_lower(j) || info.has_upper(j))) {
+        if ((box.empty() || !box[j]) && !info.fixed[j] &&
+            (info.has_lower(j) || info.has_upper(j))) {
           bounds_.push_back(j);
         }
       }

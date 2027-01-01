@@ -14,18 +14,36 @@ namespace {
 // on their own long before this.
 constexpr int kMaxUpdates = 20;
 
+// Reconstruct normal forces from the current Lagrangian, including after
+// backtracking and AL updates. A wrong-sign gradient must remain visible.
+void Gradient(SolverState& state) {
+  auto& it = state.current.iterate;
+  auto& g = state.lagrangian_gradient;
+  state.formulation->LagrangianGradient(it, state.evaluator->derivatives(), g);
+  if (!UsesBoxControls(*state.config)) return;
+  const auto& info = state.evaluator->info();
+  for (const auto& s : info.ocp->stages) {
+    for (Index j = s.u; j < s.u + s.nu; ++j) {
+      const double u = it.x[info.point_of_step[j]];
+      const double raw = g[j] + it.z_lower[j] - it.z_upper[j];
+      it.z_lower[j] = u <= info.lower[j] ? std::max(0., raw) : 0.;
+      it.z_upper[j] = u >= info.upper[j] ? std::max(0., -raw) : 0.;
+      g[j] = raw - it.z_lower[j] + it.z_upper[j];
+    }
+  }
+}
+
 // The first part of an iteration: what `done` and observers look at.
 void Inspect(SolverState& state) {
   const Point& at = state.current;
-  state.formulation->LagrangianGradient(
-      at.iterate, state.evaluator->derivatives(), state.lagrangian_gradient);
+  Gradient(state);
   state.residuals =
       ComputeResiduals(state.evaluator->info(), at, state.lagrangian_gradient);
 }
 
 // Factorizations so far, those inside QP solvers included.
 int CountFactorizations(const SolverState& state) {
-  return state.stats->qp_iterations +
+  return state.stats->qp_iterations + state.stats->factorizations +
          (state.kkt_solver == nullptr ? 0
                                       : state.kkt_solver->num_factorizations());
 }
@@ -61,8 +79,9 @@ Action ReportIteration(SolverState& state) {
   view.damping = state.damping;
   view.evaluations = state.evaluator->counts();
   if (state.kkt_solver != nullptr) {
-    view.factorizations =
-        state.kkt_solver->num_factorizations() - state.first_factorization;
+    view.factorizations = state.stats->factorizations +
+                          state.kkt_solver->num_factorizations() -
+                          state.first_factorization;
   }
   view.qp_iterations = state.stats->qp_iterations;
   view.seconds = std::chrono::duration<double>(
@@ -162,9 +181,7 @@ LoopStatus RunLoop(SolverState& state,
       current.measures =
           state.formulation->Measure(current.iterate, current.values);
       state.acceptance->Reset(current.measures);
-      state.formulation->LagrangianGradient(current.iterate,
-                                            state.evaluator->derivatives(),
-                                            state.lagrangian_gradient);
+      Gradient(state);
     }
 
     state.trials = 0;

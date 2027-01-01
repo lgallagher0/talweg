@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     { name: 'DDP', preset: 'Ddp', choices: 'exact rollout line merit al',
       text: 'DDP uses second derivatives of the dynamics. Riccati recursion computes feedback gains for the nonlinear rollout.' },
     { name: 'iLQR', preset: 'Ddp', choices: 'gn rollout line merit al',
-      text: 'Only the curvature model changes from DDP. Gauss–Newton omits second derivatives of the dynamics.' },
+      text: 'iLQR uses Gauss–Newton curvature and skips second derivatives of the dynamics.' },
     { name: 'Filter SQP', preset: 'FilterSqp', choices: 'exact linear trust filter direct',
       text: 'A filter compares cost and constraint violation when deciding whether to accept the QP step.' },
     { name: 'Funnel SQP', preset: 'FunnelSqp', choices: 'exact linear trust funnel direct',
@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     { name: 'Interior point', preset: 'InteriorPoint', choices: 'exact linear line filter barrier',
       text: 'A barrier handles inequalities. A filter judges trial steps during the line search.' },
     { name: 'Proximal AL', preset: 'ProximalAl', choices: 'exact linear line merit al',
-      text: 'An augmented Lagrangian handles constraints. A line search chooses the step length.' },
+      text: 'On a staged problem this ProxDDP-style preset applies an augmented Lagrangian to dynamics as well as other constraints and takes a linear step.' },
     { name: 'Levenberg–Marquardt', preset: 'LevenbergMarquardt', choices: 'gn linear damping merit al',
       text: 'Levenberg–Marquardt damps the Gauss–Newton step. An augmented Lagrangian handles constraints.' }
   ];
@@ -38,6 +38,10 @@ document.addEventListener('DOMContentLoaded', () => {
     for (const e of examples) e.button.setAttribute('aria-pressed', e === current);
 
     const {name, preset, choices, text} = current;
+    const ddp = preset === 'Ddp';
+    find('#rollout-options').hidden = !ddp;
+    const gradual = ddp && find('#gradual').checked;
+    const boxes = ddp && find('#boxes').checked;
     const sqp = preset.endsWith('Sqp');
     const denseQP = n <= (dense ? 300 : 100);
     const denseLdl = dense || n <= 50;
@@ -45,6 +49,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const linear = ocp ? 'Riccati recursion' : denseLdl ? 'Dense LDLᵀ' : 'Sparse LDLᵀ (MUMPS)';
     choice('qp').textContent = 'QP → ' + (denseQP ? 'DAQP' : ocp ? 'Riccati' : 'PIQP');
     choice('ldl').textContent = ocp ? 'LDLᵀ' : denseLdl ? 'Dense LDLᵀ' : 'Sparse LDLᵀ';
+    choice('rollout').textContent = gradual ? 'Gradual rollout' : 'Nonlinear rollout';
+    choice('al').textContent = boxes ? 'AL + box QP' : 'Augmented Lagrangian';
     const selected = new Set(choices.split(' '));
     selected.add(sqp ? 'qp' : ocp ? 'riccati' : 'ldl');
     for (const option of root.querySelectorAll('[data-choice]')) {
@@ -53,12 +59,13 @@ document.addEventListener('DOMContentLoaded', () => {
       option.classList.toggle('unavailable', (!ocp && ['riccati', 'rollout'].includes(key)) ||
                             (layout === 'sparse' && key === 'bfgs'));
     }
-    const label = name === 'Levenberg–Marquardt' ? 'LM' : name;
+    const variant = (boxes ? 'Box-' : '') + (gradual && name === 'DDP' ? 'FDDP' : name);
+    const label = name === 'Levenberg–Marquardt' ? 'LM' : variant;
     find('#wheel-name').textContent = label;
-    find('#wheel-name').setAttribute('font-size', label.length > 10 ? 20 : 27);
+    find('#wheel-name').setAttribute('font-size', label.length > 8 ? 20 : 27);
     const settings = Array.from(root.querySelectorAll('.chosen text'), el => el.textContent);
-    find('#wheel-title').textContent = [name, ...settings].join(', ');
-    find('#route').textContent = name + ' → ' + (sqp ? qp : linear);
+    find('#wheel-title').textContent = [variant, ...settings].join(', ');
+    find('#route').textContent = variant + ' → ' + (sqp ? qp : linear);
     let note;
     if (sqp) {
       if (denseQP) note = 'The QP is small enough for a dense solve.';
@@ -74,7 +81,19 @@ document.addEventListener('DOMContentLoaded', () => {
     find('#note').textContent = note;
     find('pre').textContent = `auto c = slop::presets::${preset}();` +
         (name === 'iLQR' ? '\nc.curvature = slop::GaussNewton{};' : '');
+    const flags = [];
     let description = text;
+    if (gradual) {
+      flags.push('.close_gaps_gradually = true');
+      description += ' Keep the guessed states and close dynamics gaps gradually.';
+    }
+    if (boxes) {
+      flags.push('.box_controls = true');
+      description += ' A box QP limits controls in the backward pass. The rollout clamps after feedback. An augmented Lagrangian still handles state and path constraints.';
+    }
+    if (flags.length) {
+      find('pre').textContent += '\nc.step = slop::NonlinearRollout{\n    ' + flags.join(',\n    ') + '};';
+    }
     if (label === 'LM' && layout === 'sparse' && !denseLdl) {
       description += ' This example assumes at most 60% of the step variables can be eliminated independently. Above that share, slop selects a Schur complement solver.';
     }

@@ -97,6 +97,31 @@ A Riccati solve can also return feedback gains. Each matrix has one row per
 control and one column per state step coordinate. Inspect `result.gains`
 before relying on them, since other linear solvers leave this collection empty.
 
+### Control-limited sweep
+
+With `NonlinearRollout::box_controls`, [BoxSweep](../slop/algorithms/ddp/box.cc)
+builds each value Hessian and gradient together. The active set depends on
+the gradient, so a linear KKT factorization cannot be reused for arbitrary
+right-hand sides. The step solver still handles regularization, curvature
+fallback and changes of AL activity. Each sweep counts as one factorization,
+including failed attempts. The stage subproblems do not pass through the
+generic QP backend or the linear subproblem observer.
+
+The control step lies between the actuator limits minus the current control.
+For one input use scalar projection, for two check the interior and edges,
+and for larger blocks use projected Newton with a reduced Cholesky factor,
+as in [Tassa et al.](https://roboti.us/lab/papers/TassaICRA14.pdf).
+Active controls have zero gain but their displacement enters the value
+gradient. Clamp the linear prediction and correct it for nonlinear feedback
+during rollout. If a change of activity makes the direction uphill at a
+dynamically feasible point, retry with more regularization. This local policy
+does not in general solve a whole horizon box QP in one sweep.
+
+The AL handler excludes these bounds. Recover the signed bound multipliers
+from the Lagrangian gradient at each accepted point and after AL updates.
+An inward descent direction must still contribute to the dual residual.
+As in ordinary DDP, export recomputes gains with active bounds pinned.
+
 ## Extending the solver
 
 Look in [`slop/algorithms`](../slop/algorithms) for the preset and implementation

@@ -144,8 +144,9 @@ void Visit(S& s, V&& v) {
     v("growth", growth);
     v("max_weight", max_weight);
   } else if constexpr (std::is_same_v<T, NonlinearRollout>) {
-    auto& [close_gaps_gradually] = s;
+    auto& [close_gaps_gradually, box_controls] = s;
     v("close_gaps_gradually", close_gaps_gradually);
+    v("box_controls", box_controls);
   } else if constexpr (std::is_same_v<T, Ldl> || std::is_same_v<T, Cholesky>) {
     auto& [backend] = s;
     v("backend", backend);

@@ -80,6 +80,12 @@ class LineSearchMechanism final : public StepMechanism {
   AdvanceStatus Search(SolverState& state, double min_step) {
     const Step& step = state.step;
     const Measures& current = state.current.measures;
+    // A box policy can switch active sets along the linear rollout. If
+    // the resulting direction is uphill with no dynamics gaps to close,
+    // retry with more regularization before simulating any trials.
+    if (step.box_gains && current.infeasibility <= kNegligibleInfeasibility &&
+        step.model.linear > 0 && min_step == kShortStep)
+      return AdvanceStatus::kNoStep;
     const double smallest =
         std::max(min_step, state.acceptance->MinStep(current, step.model));
     double alpha = step.max_primal;
