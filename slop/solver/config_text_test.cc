@@ -57,12 +57,17 @@ TEST(ConfigTextTest, ValuesThatNoPresetUsesRoundTrip) {
 }
 
 TEST(ConfigTextTest, LocalesDoNotMatter) {
-  const std::string text = ToText(presets::InteriorPoint());
+  SolverConfig config = presets::InteriorPoint();
+  config.tolerances.primal = 1.2345678901234567e-300;
+  config.tolerances.dual = 1.2345678901234567e200;
+  config.tolerances.complementarity = 1.2345678901234567e-20;
+  config.max_seconds = 1234567.8901234567;
+  const std::string text = ToText(config);
   const std::string before = std::setlocale(LC_NUMERIC, nullptr);
   if (std::setlocale(LC_NUMERIC, "de_DE.UTF-8") == nullptr) {
     GTEST_SKIP() << "needs a locale with decimal commas";
   }
-  EXPECT_EQ(ToText(presets::InteriorPoint()), text);
+  EXPECT_EQ(ToText(config), text);
   std::setlocale(LC_NUMERIC, before.c_str());
 }
 

@@ -1,9 +1,7 @@
 // Configs as text. The visitor in config_visit.h lists the settings of every
 // type; writing and reading both go through it.
 
-#include <charconv>
 #include <cmath>
-#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -18,6 +16,7 @@
 #include "absl/strings/escaping.h"
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_format.h"
 #include "absl/strings/str_join.h"
 #include "absl/strings/str_split.h"
 #include "absl/strings/strip.h"
@@ -45,10 +44,7 @@ std::string ToText(double value) {
   if (std::isinf(value)) return value > 0.0 ? "inf" : "-inf";
   std::string text;
   for (int digits = 6; digits <= 17; ++digits) {
-    char buffer[32];
-    const auto [end, error] = std::to_chars(buffer, std::end(buffer), value,
-                                            std::chars_format::general, digits);
-    text.assign(buffer, end);
+    text = absl::StrFormat("%.*g", digits, value);
     double back = 0.0;
     if (absl::SimpleAtod(text, &back) && back == value) break;
   }
