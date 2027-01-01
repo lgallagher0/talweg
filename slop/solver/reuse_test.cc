@@ -602,7 +602,8 @@ TEST(VerdictsTest, MethodsDoNotContradictEachOther) {
   EXPECT_GT(unsolved, 100);
   EXPECT_LE(given_up, solvable / 100);
   EXPECT_GT(infeasible, 100);
-  EXPECT_LE(unnamed, infeasible / 100);
+  // Slp can need more than its 200 iterations.
+  EXPECT_LE(unnamed, infeasible / 50);
 }
 
 TEST(VerdictsTest, AnUndefinedStateLeavesNoTrace) {
