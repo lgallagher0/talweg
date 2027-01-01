@@ -135,7 +135,8 @@ class KktStepSolver final : public StepSolver {
         return status;
       }
     }
-    // An unfinished plan may not lead downhill. The original step does.
+    // An unfinished plan may not lead downhill. The original step does, if the
+    // model is convex.
     if (planned && !IsDescent(state, *step)) {
       state.formulation->PlanActiveSet(at.iterate, at.values, nullptr);
       return solve_again();
