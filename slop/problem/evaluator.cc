@@ -366,7 +366,7 @@ bool Evaluator::UpdateBoundKinds() {
   for (Index j = 0; j < n; ++j) {
     info_.fixed[j] = info_.lower[j] == info_.upper[j];
   }
-  if (!fix_later_states_) {
+  if (!fix_later_states_ && info_.ocp != nullptr) {
     for (size_t k = 1; k < info_.ocp->stages.size(); ++k) {
       const StageOffsets& s = info_.ocp->stages[k];
       std::fill_n(info_.fixed.begin() + s.x, s.nx, 0);

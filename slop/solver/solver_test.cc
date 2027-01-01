@@ -202,6 +202,9 @@ TEST(SolverTest, RejectsAConfigThatCannotWork) {
   const auto solver =
       Solver::Create(std::make_unique<Hs071>(), presets::Newton());
   EXPECT_EQ(solver.status().code(), absl::StatusCode::kInvalidArgument);
+  // It has no stages to roll out.
+  EXPECT_EQ(Solver::Create(Circle(), presets::Ddp()).status().code(),
+            absl::StatusCode::kInvalidArgument);
 }
 
 TEST(SolverTest, AGuessOfTheWrongSizeFails) {
