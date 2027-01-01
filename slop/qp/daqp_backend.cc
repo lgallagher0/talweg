@@ -24,8 +24,6 @@ class DaqpBackend final : public QpBackend {
     m_ = static_cast<int>(qp.a->rows());
     lower_.resize(n_ + m_);
     upper_.resize(n_ + m_);
-    x_.resize(n_);
-    multipliers_.resize(n_ + m_);
     sense_.resize(n_ + m_);
     return absl::OkStatus();
   }
@@ -35,6 +33,9 @@ class DaqpBackend final : public QpBackend {
     lower_ << qp.lower.cwiseMax(-DAQP_INF), qp.row_lower.cwiseMax(-DAQP_INF);
     upper_ << qp.upper.cwiseMin(DAQP_INF), qp.row_upper.cwiseMin(DAQP_INF);
     gradient_ = qp.gradient;
+    // DAQP does not always set them if it fails.
+    x_.setZero(n_);
+    multipliers_.setZero(n_ + m_);
     int flag = DAQP_EXIT_CYCLE;
     const bool reuse = is_set_up_ && qp.same_matrices;
     int iterations = 0;
@@ -157,8 +158,6 @@ class DaqpBackend final : public QpBackend {
     const double seconds = qp.SecondsLeft();
     if (seconds <= 0.0) return DAQP_EXIT_TIMELIMIT;
     work_.settings->time_limit = seconds < 1e9 ? seconds : 0.0;  // 0: none.
-    // DAQP sets them only if it succeeds.
-    multipliers_.setZero();
     DAQPResult result = {};
     result.x = x_.data();
     result.lam = multipliers_.data();
