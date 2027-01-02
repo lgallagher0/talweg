@@ -48,12 +48,12 @@ build/release/examples/example_g1_hurdle 10 1   # 10 ms, 1 step
 
 | Longest interval | Steps | Intervals | Iterations | Seconds | Result |
 | --- | --- | --- | --- | --- | --- |
-| 40 ms | 4 | 55 | 92 | 2.9 | Converged |
-| 10 ms | 1 | 205 | 107 | 5.6 | Acceptable |
-| 40 ms | 1 | 55 | 400 | 6.3 | Iteration limit |
+| 40 ms | 4 | 55 | 92 | 4.9 | Converged |
+| 10 ms | 1 | 205 | 107 | 9.8 | Acceptable |
+| 40 ms | 1 | 55 | 400 | 11.8 | Iteration limit |
 
-Times are medians of three solves with four threads on an Apple M4.
-With a separate `RobotPoint` for each term, the first row takes 3.8 s.
+Times are medians of three solves with four threads on an AMD EPYC 9R14.
+With a separate `RobotPoint` for each term, the first row takes 6.7 s.
 "Acceptable" means that the solver stopped short of its tolerances. In a
 simulation with 1 ms steps, the feet keep their grip in the first plan. In the
 second they lose it at the end of some intervals.
