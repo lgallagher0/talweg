@@ -134,9 +134,9 @@ We used 429 small problems and 123 larger ones from CUTEst, plus 29 power grids 
 
 The time limits were 20 seconds for small problems, 60 for large ones and 600 for power flow.
 
-#plot(2, "Objective evaluations. At 1, each curve gives the fraction of problems where the solver tied or beat every other solver. At 2, it gives the fraction solved with at most twice the fewest evaluations.")
+#plot(2, "Solve times on small and large tuning problems. Each curve shows the fraction of problems solved within a given time. Each panel has only the problems that all its solvers solved. We did not time FilterSqp and Uno on large problems.")
 
-In the profiles \[4\] for the 206 small test problems, Uno tied for first or won on 63%, FilterSqp on 62%, InteriorPoint on 30% and IPOPT on 26%.
+We also compared objective evaluations \[4\] on the 206 small test problems. Uno tied for the fewest or won on 63%, FilterSqp on 62%, InteriorPoint on 30% and IPOPT on 26%.
 
 FunnelSqp solved 200 of the 206, the most of any preset. FilterSqp struggled on larger problems, where it spent most of its time solving quadratic programs from scratch.
 
