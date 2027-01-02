@@ -35,7 +35,8 @@ of slop ran on the held-back control problems during development.
 | Contact and obstacles, runs | 183 of 256 | 166 of 256 | 62 of 94 | 64 of 94 |
 | Three recorded MPC sequences with warm starts | 152 of 152 | 152 of 152 | | |
 
-IPOPT uses strict bounds. Each column counts solutions that passed the
+IPOPT uses strict bounds. Three of the 65 control problems are infeasible, and a solver
+has to report that. Each column counts solutions that passed the
 independent checks [described below](#compare-results).
 
 The times in the graphs are from an AWS c7a.4xlarge with an AMD EPYC 9R14, compiled
@@ -46,9 +47,9 @@ power flow are from the tuning half. [results.json](pictures/results.json) has t
 [results.py](pictures/results.py) draws them.
 
 - On small CUTEst problems the ratio is mostly IPOPT's fixed cost per solve. The
-  medians are 2.5 ms and 0.25 ms.
+  medians are 2.5 ms and 0.25 ms on those that slop, IPOPT and Uno all solved.
 - The second graph uses `InteriorPoint` and acados with exact Hessians. Medians
-  cover the solved samples.
+  cover the solved samples after the first.
 - For cold starts, acados uses the best of 48 settings on the tuning problems.
   Eighteen of the 90 small and medium problems have free parameters, which it does not support.
 - For one step, acados uses exact Hessians on the arm and quadruped and projected ones

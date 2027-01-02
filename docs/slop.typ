@@ -141,7 +141,7 @@ We also compared objective evaluations \[4\] on the 206 small test problems. Uno
 FunnelSqp solved 200 of the 206, the most of any preset. FilterSqp struggled on larger problems, where it spent most of its time solving quadratic programs from scratch.
 
 == Time and memory
-On the tuning set, the median small solve took 0.25 ms with InteriorPoint and 2.5 ms with IPOPT. Fixed costs explain much of the gap and account for a smaller share of the time on large problems.
+On small tuning problems that all four solvers solved, the median was 0.25 ms with InteriorPoint and 2.5 ms with IPOPT. Fixed costs explain much of the gap and account for a smaller share of the time on large problems.
 
 On power grids, slop used up to 2.2 times as much memory as IPOPT. InteriorPoint solved all 15 timed cases. IPOPT solved 14 and reached the time limit on the largest grid (78,484 buses).
 ][
@@ -156,7 +156,7 @@ Of the 25 control problems set aside for testing, InteriorPoint solved 24, IPOPT
 
 #plot(4, "Time per iteration on a pendulum, excluding user functions. At 8,000 stages, slop took 8.7 ms, IPOPT 26 ms and FATROP 40 ms.")
 
-FATROP and acados use BLASFEO for dense linear algebra. slop uses its own dense kernels for the Riccati recursion. On dense stages with 8 to 60 states, FATROP \[3\] factored and solved the linear system 1.5 to 2 times as fast as slop. On the robot problems the two took about the same time per iteration. InteriorPoint needed fewer iterations on average.
+FATROP and acados use BLASFEO for dense linear algebra. slop uses its own dense kernels for the Riccati recursion. On dense stages with 8 to 60 states, FATROP \[3\] factored and solved the linear system 1.5 to 2 times as fast as slop. We used Clang 18 for this comparison only. On the robot problems the two took about the same time per iteration. InteriorPoint needed fewer iterations on average.
 
 == When the answers differ
 On 45 problems adapted from Aligator’s benchmarks, Aligator solved 43. On those 43, it found a lower cost than InteriorPoint 23 times and a higher cost 8 times. The remaining 12 cases give the InteriorPoint ratio in Figure 3. With ProximalAl, costs matched on 26 cases.
@@ -171,7 +171,7 @@ Changing the preset helped on the 16 throwing problems. ProximalAl matched Aliga
 = Model predictive control
 At each sample, a controller solves a slightly different problem. We recorded three sequences with disturbances and replayed the same states for every solver. For a warm start, slop can reuse the previous trajectory, multipliers and barrier parameter.
 
-#results([InteriorPoint with warm starts on AMD EPYC 9R14.],
+#results([InteriorPoint with warm starts on AMD EPYC 9R14. Times omit the first sample of each sequence.],
   [Sequence], [Samples], [Median], [Slowest], table.hline(stroke: .35pt),
   [Arm], [40], [2.44 ms], [3.55 ms],
   [Quadrotor], [60], [0.45 ms], [2.37 ms],
@@ -189,14 +189,14 @@ A trajectory can satisfy every constraint at the sampled times and still hit a s
 
 The hopper must move one meter and come to rest. Complementarity constraints model contact and friction. For example, the product of normal force and ground clearance must be zero.
 
-With progressively tighter bounds on the complementarity products, DDP and ProximalAl each reached the goal on all 15 runs. With a penalty on the same products, only IPOPT reached the goal, on 4 of 15 runs.
+With progressively tighter bounds on the complementarity products, DDP and ProximalAl each reached the goal on all 15 runs, InteriorPoint and IPOPT on 13 and FilterSqp on 11. With a penalty on the same products, only IPOPT reached the goal, on 4 of 15 runs.
 ][
 = Solver settings
 InteriorPoint was also sensitive to the curvature choice in Section 1. On the same tuning set, it solved all 65 control problems with exact curvature and 43 with Gauss–Newton. The next example compares how four presets converge when all four succeed.
 
 #plot(8, "Four presets on a 100-stage quadrotor problem. The right panel shows how long constraint violations persist after the objective settles.")
 
-All four reached a cost of 0.2079 from the same guess. FilterSqp took 15 iterations, DDP 38, ProximalAl 39 and InteriorPoint 44. In DDP and ProximalAl, violations fell in stages as multipliers and penalties changed.
+All four reached a cost of 0.2079 from the same guess. FilterSqp took 14 iterations, DDP 38, ProximalAl 39 and InteriorPoint 44. In DDP and ProximalAl, violations fell in stages as multipliers and penalties changed.
 
 #plot(7, "Speedup of InteriorPoint on AMD EPYC 9R14 (x86-64) as more threads evaluate the stages. The Riccati recursion runs on one thread.")
 
@@ -245,7 +245,7 @@ On one thread, Ceres finished first on 11 of 16 problems. Since the stopping tes
 
 #heading(level: 2, numbering: none)[Software and data]
 #text(size: 9.5pt)[
-#link("https://github.com/lgallagher0/talweg")[Source code] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/methods.md#ddp-variants")[DDP variants] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/benchmarks.md")[Protocol and summary data] · #link("https://github.com/lgallagher0/talweg/blob/c305440874148a9975d42970fbb0fa3c69d6fb87/docs/slop.pdf")[Full derivations, tables and NIST regression results].
+#link("https://github.com/lgallagher0/talweg")[Source code] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/methods.md#ddp-variants")[DDP variants] · #link("https://github.com/lgallagher0/talweg/blob/main/docs/benchmarks.md")[Protocol and summary data] · #link("https://github.com/lgallagher0/talweg/blob/c305440874148a9975d42970fbb0fa3c69d6fb87/docs/slop.pdf")[Earlier version with full derivations].
 ]
 ]
 
