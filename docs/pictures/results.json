@@ -1,38 +1,199 @@
 {
-  "measured": "One thread, AMD EPYC 9R14 (AWS c7a.4xlarge), December 31, 2026",
-  "ratios": [
-    {"solver": "IPOPT 3.14.19", "preset": "InteriorPoint", "rows": [
-      ["Small CUTEst", 203, 8.62],
-      ["Large sparse CUTEst", 56, 1.02],
-      ["AC power flow", 14, 1.10],
-      ["Small and medium control", 81, 2.41],
-      ["Robot control", 9, 3.62]]},
-    {"solver": "FATROP 1.1.8", "preset": "InteriorPoint", "rows": [
-      ["Small and medium control", 76, 1.26],
-      ["Robot control", 10, 1.11]]},
-    {"solver": "acados 0.6.2, cold start", "preset": "InteriorPoint", "rows": [
-      ["Small and medium control", 50, 6.02],
-      ["Robot control", 8, 13.2]]},
-    {"solver": "acados 0.6.2, one step per sample", "preset": "FilterSqp", "rows": [
-      ["Robot arm MPC", 39, 0.39],
-      ["Quadrotor MPC", 59, 0.48],
-      ["Quadruped MPC", 51, 0.23]]},
-    {"solver": "Aligator 0.19.1", "preset": "InteriorPoint", "rows": [
-      ["Arms and quadrupeds", 12, 2.41]]},
-    {"solver": "Aligator 0.19.1", "preset": "ProximalAl", "rows": [
-      ["Arms and quadrupeds", 26, 1.30]]},
-    {"solver": "Ceres 2.2.0", "preset": "LevenbergMarquardt", "rows": [
-      ["Bundle adjustment, street", 4, 0.99],
-      ["Bundle adjustment, ring", 4, 1.63],
-      ["Pose graphs, grid", 4, 0.97],
-      ["Pose graphs, sphere", 4, 0.67]]}
-  ],
-  "mpc": [
-    {"robot": "Robot arm", "rows": [
-      ["slop", 2.45, "40 of 40"], ["acados", 2.59, "40 of 40"], ["FATROP", 5.23, "40 of 40"]]},
-    {"robot": "Quadrotor", "rows": [
-      ["slop", 0.45, "60 of 60"], ["acados", 0.70, "59 of 60"], ["FATROP", 0.79, "60 of 60"]]},
-    {"robot": "Quadruped", "rows": [
-      ["slop", 16.5, "52 of 52"], ["acados", 26.8, "46 of 52"], ["FATROP", 53.1, "49 of 52"]]}
-  ]
+ "measured": "One thread, AMD EPYC 9R14 (AWS c7a.4xlarge), January 1, 2027",
+ "ratios": [
+  {
+   "solver": "IPOPT 3.14.19",
+   "preset": "InteriorPoint",
+   "rows": [
+    [
+     "Small CUTEst",
+     202,
+     8.39
+    ],
+    [
+     "Large sparse CUTEst",
+     55,
+     1.0
+    ],
+    [
+     "AC power flow",
+     14,
+     1.09
+    ],
+    [
+     "Small and medium control",
+     59,
+     2.42
+    ],
+    [
+     "Robot control",
+     6,
+     3.38
+    ]
+   ]
+  },
+  {
+   "solver": "FATROP 1.1.8",
+   "preset": "InteriorPoint",
+   "rows": [
+    [
+     "Small and medium control",
+     54,
+     1.27
+    ],
+    [
+     "Robot control",
+     7,
+     1.02
+    ]
+   ]
+  },
+  {
+   "solver": "acados 0.6.2, cold start",
+   "preset": "InteriorPoint",
+   "rows": [
+    [
+     "Small and medium control",
+     39,
+     5.92
+    ],
+    [
+     "Robot control",
+     5,
+     14.84
+    ]
+   ]
+  },
+  {
+   "solver": "acados 0.6.2, one step per sample",
+   "preset": "FilterSqp",
+   "rows": [
+    [
+     "Robot arm MPC",
+     39,
+     0.4
+    ],
+    [
+     "Quadrotor MPC",
+     59,
+     0.59
+    ],
+    [
+     "Quadruped MPC",
+     51,
+     0.34
+    ]
+   ]
+  },
+  {
+   "solver": "Aligator 0.19.1",
+   "preset": "InteriorPoint",
+   "rows": [
+    [
+     "Arms and quadrupeds",
+     12,
+     2.4
+    ]
+   ]
+  },
+  {
+   "solver": "Aligator 0.19.1",
+   "preset": "ProximalAl",
+   "rows": [
+    [
+     "Arms and quadrupeds",
+     26,
+     1.3
+    ]
+   ]
+  },
+  {
+   "solver": "Ceres 2.2.0",
+   "preset": "LevenbergMarquardt",
+   "rows": [
+    [
+     "Bundle adjustment, street",
+     4,
+     1.0
+    ],
+    [
+     "Bundle adjustment, ring",
+     4,
+     1.64
+    ],
+    [
+     "Pose graphs, grid",
+     4,
+     0.98
+    ],
+    [
+     "Pose graphs, sphere",
+     4,
+     0.68
+    ]
+   ]
+  }
+ ],
+ "mpc": [
+  {
+   "robot": "Robot arm",
+   "rows": [
+    [
+     "slop",
+     2.44,
+     "40 of 40"
+    ],
+    [
+     "acados",
+     2.59,
+     "40 of 40"
+    ],
+    [
+     "FATROP",
+     5.23,
+     "40 of 40"
+    ]
+   ]
+  },
+  {
+   "robot": "Quadrotor",
+   "rows": [
+    [
+     "slop",
+     0.45,
+     "60 of 60"
+    ],
+    [
+     "acados",
+     0.7,
+     "59 of 60"
+    ],
+    [
+     "FATROP",
+     0.79,
+     "60 of 60"
+    ]
+   ]
+  },
+  {
+   "robot": "Quadruped",
+   "rows": [
+    [
+     "slop",
+     16.8,
+     "52 of 52"
+    ],
+    [
+     "acados",
+     26.8,
+     "46 of 52"
+    ],
+    [
+     "FATROP",
+     53.5,
+     "49 of 52"
+    ]
+   ]
+  }
+ ]
 }

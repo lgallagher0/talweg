@@ -1,5 +1,5 @@
 // Build with Typst 0.15.2: typst compile docs/slop.typ docs/slop.pdf
-// To recover the plots or export them as SVG, see pictures/paper.py.
+// paper/figures/fill.py draws plots.pdf from the results of a measurement.
 #set document(title: "slop: Shared Library for Optimization Problems", author: "Liam Gallagher")
 #set page(paper: "us-letter", margin: (x: 55.8pt, y: 61pt), numbering: "1")
 #set text(font: "Libertinus Serif", size: 10.5pt, lang: "en")

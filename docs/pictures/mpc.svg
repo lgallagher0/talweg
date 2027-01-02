@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
 <title>Median time per warm-started MPC solve</title>
-<desc>Robot arm, slop: 2.45 ms, solved 40 of 40; Robot arm, acados: 2.59 ms, solved 40 of 40; Robot arm, FATROP: 5.23 ms, solved 40 of 40; Quadrotor, slop: 0.45 ms, solved 60 of 60; Quadrotor, acados: 0.7 ms, solved 59 of 60; Quadrotor, FATROP: 0.79 ms, solved 60 of 60; Quadruped, slop: 16.5 ms, solved 52 of 52; Quadruped, acados: 26.8 ms, solved 46 of 52; Quadruped, FATROP: 53.1 ms, solved 49 of 52</desc>
+<desc>Robot arm, slop: 2.44 ms, solved 40 of 40; Robot arm, acados: 2.59 ms, solved 40 of 40; Robot arm, FATROP: 5.23 ms, solved 40 of 40; Quadrotor, slop: 0.45 ms, solved 60 of 60; Quadrotor, acados: 0.7 ms, solved 59 of 60; Quadrotor, FATROP: 0.79 ms, solved 60 of 60; Quadruped, slop: 16.8 ms, solved 52 of 52; Quadruped, acados: 26.8 ms, solved 46 of 52; Quadruped, FATROP: 53.5 ms, solved 49 of 52</desc>
 <rect x="0.5" y="0.5" width="479" height="359" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
 <text x="16.0" y="26.0" text-anchor="start" fill="#2c2c2c" font-weight="600">Median time per warm-started MPC solve</text>
 <text x="464.0" y="26.0" text-anchor="end" fill="#5f5e5a" >solved</text>
 <text x="16.0" y="56.0" text-anchor="start" fill="#2c2c2c" font-weight="600">Robot arm</text>
 <text x="16.0" y="78.0" text-anchor="start" fill="#2c2c2c" >slop</text>
-<path d="M96 66 H201.6 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#257de0"/>
-<text x="212.6" y="78.0" text-anchor="start" fill="#2c2c2c" >2.45 ms</text>
+<path d="M96 66 H201.2 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#257de0"/>
+<text x="212.2" y="78.0" text-anchor="start" fill="#2c2c2c" >2.44 ms</text>
 <text x="464.0" y="78.0" text-anchor="end" fill="#5f5e5a" >40 of 40</text>
 <text x="16.0" y="100.0" text-anchor="start" fill="#2c2c2c" >acados</text>
 <path d="M96 88 H207.9 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#8f8e89"/>
@@ -34,17 +34,17 @@
 <path d="M96.0 159.0 L96.0 224.0" stroke="#5f5e5a" stroke-width="1"/>
 <text x="16.0" y="248.0" text-anchor="start" fill="#2c2c2c" font-weight="600">Quadruped</text>
 <text x="16.0" y="270.0" text-anchor="start" fill="#2c2c2c" >slop</text>
-<path d="M96 258 H164.7 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#257de0"/>
-<text x="175.7" y="270.0" text-anchor="start" fill="#2c2c2c" >16.5 ms</text>
+<path d="M96 258 H165.5 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#257de0"/>
+<text x="176.5" y="270.0" text-anchor="start" fill="#2c2c2c" >16.8 ms</text>
 <text x="464.0" y="270.0" text-anchor="end" fill="#5f5e5a" >52 of 52</text>
 <text x="16.0" y="292.0" text-anchor="start" fill="#2c2c2c" >acados</text>
-<path d="M96 280 H210.1 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#8f8e89"/>
-<text x="221.1" y="292.0" text-anchor="start" fill="#2c2c2c" >26.8 ms</text>
+<path d="M96 280 H209.2 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#8f8e89"/>
+<text x="220.2" y="292.0" text-anchor="start" fill="#2c2c2c" >26.8 ms</text>
 <text x="464.0" y="292.0" text-anchor="end" fill="#5f5e5a" >46 of 52</text>
 <text x="16.0" y="314.0" text-anchor="start" fill="#2c2c2c" >FATROP</text>
 <path d="M96 302 H326.0 q4 0 4 4 v7 q0 4 -4 4 H96 z" fill="#8f8e89"/>
-<text x="337.0" y="314.0" text-anchor="start" fill="#2c2c2c" >53.1 ms</text>
+<text x="337.0" y="314.0" text-anchor="start" fill="#2c2c2c" >53.5 ms</text>
 <text x="464.0" y="314.0" text-anchor="end" fill="#5f5e5a" >49 of 52</text>
 <path d="M96.0 255.0 L96.0 320.0" stroke="#5f5e5a" stroke-width="1"/>
-<text x="16.0" y="346.0" text-anchor="start" fill="#5f5e5a" font-size="12">One thread, AMD EPYC 9R14 (AWS c7a.4xlarge), December 31, 2026</text>
+<text x="16.0" y="346.0" text-anchor="start" fill="#5f5e5a" font-size="12">One thread, AMD EPYC 9R14 (AWS c7a.4xlarge), January 1, 2027</text>
 </svg>
