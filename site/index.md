@@ -16,9 +16,9 @@
 
 ## Composing an algorithm
 
-Start with the pendulum above. Keep Filter SQP selected and change the
-problem layout to see how slop solves the quadratic program. Then compare
-Filter SQP with DDP on the staged problem.
+A step is one proposed update to the variables.
+Select **DDP**, then **Gauss–Newton**. That one change gives you **iLQR**.
+Compare the C++ below the wheel with the iLQR preset.
 
 ```{raw} html
 <div id="solver-explorer">
@@ -30,25 +30,25 @@ Filter SQP with DDP on the staged problem.
         <option value="sparse">Sparse NLP</option>
       </select>
     </label>
-    <label>Objective
-      <select id="cost">
-        <option value="ls">Least squares</option>
-        <option value="f">Scalar cost</option>
-        <option value="both">Scalar + least squares</option>
-      </select>
-    </label>
-    <label>Step variables
-      <select id="size"><option>40</option><option selected>242</option><option>600</option></select>
+    <label><span id="unit">Variables across all stages</span>
+      <input id="size" type="number" min="1" max="10000000" required value="242">
     </label>
   </div>
   <div class="algorithms" role="group" aria-label="Algorithm"></div>
-  <div id="rollout-options" hidden>
-    <label><input type="checkbox" id="gradual"> Close gaps gradually (FDDP)</label>
-    <label><input type="checkbox" id="boxes"> Hard control bounds (Box-DDP)</label>
+  <div class="solver-choice" hidden>
+    <label><span id="solver-label"></span>
+      <select id="backend"></select>
+    </label>
+    <div id="note"></div>
   </div>
   <div aria-live="polite">
     <div id="route"></div>
-    <div id="note"></div>
+    <div id="availability"></div>
+  </div>
+  <div class="key" hidden><span>Selected</span> <span>Available</span> <span>Blocked by settings</span> <span>Blocked by layout</span></div>
+  <div class="feedback" hidden>
+    <div id="explanation" aria-live="polite"></div>
+    <button type="button" id="reset">Reset preset</button>
   </div>
 ```
 
@@ -57,13 +57,25 @@ Filter SQP with DDP on the staged problem.
 ```
 
 ```{raw} html
+  <div class="credit">Inspired by <a href="https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png">Uno’s algorithm wheel</a>.</div>
   <pre hidden></pre>
+  <details id="rollout-option" hidden>
+    <summary>Advanced settings</summary>
+    <div id="rollout-options">
+      <label><input type="checkbox" id="gradual"> Close gaps gradually (FDDP)</label>
+      <label><input type="checkbox" id="boxes"> Hard control bounds (Box-DDP)</label>
+    </div>
+    <div id="gap-note"></div>
+    <div id="box-note"></div>
+  </details>
   <p id="description"></p>
+  <small>Compatibility assumes equalities, inequalities and all requested derivatives.
+  Box-DDP also needs a given initial state, Euclidean states and no shared parameters.
+  Sparse examples omit Schur elimination. A valid configuration can still fail to converge.</small>
 </div>
 ```
 
-[DDP variants](guide/methods.md#ddp-variants) · [Step computation](guide/methods.md#step-computation) ·
-[Wheel inspired by Uno](https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png)
+[DDP variants](guide/methods.md#ddp-variants) · [Step computation](guide/methods.md#step-computation)
 
 ```{dropdown} How a solve works
 ![How slop computes, applies and accepts a step](guide/pictures/parts.svg)

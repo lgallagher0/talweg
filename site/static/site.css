@@ -14,17 +14,17 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
 /* Solver choices on the homepage. */
 #solver-explorer .model:not([hidden]), #solver-explorer .algorithms {
   display: grid; gap: 6px; margin: 12px 0;
-  grid-template-columns: 1.1fr 1.35fr .85fr;
+  grid-template-columns: 1fr 1fr;
 }
 #solver-explorer .algorithms { grid-template-columns: repeat(4, 1fr); }
-#solver-explorer button:last-child { grid-column: span 2; }
+#solver-explorer .algorithms button:last-child { grid-column: span 2; }
 #solver-explorer label { font-size: 13px; font-weight: 600; min-width: 0; }
-#solver-explorer select, #solver-explorer button {
+#solver-explorer #size, #solver-explorer select, #solver-explorer button {
   font: inherit; font-size: 14px; padding: 9px 3px; cursor: pointer;
   color: inherit; background: var(--color-background-primary);
   border: 1px solid #96b7ac; border-radius: 6px;
 }
-#solver-explorer select { display: block; width: 100%; margin-top: 5px; }
+#solver-explorer #size, #solver-explorer select { box-sizing: border-box; display: block; width: 100%; margin-top: 5px; }
 #solver-explorer button:disabled { opacity: .4; cursor: default; }
 #solver-explorer button[aria-pressed=true], #solver-explorer button:enabled:hover {
   background: #096955; color: white;
@@ -33,18 +33,55 @@ a.viewer:focus-visible, iframe.viewer:focus-visible {
   display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 12px;
 }
 #solver-explorer #route { font-weight: 600; text-align: center; }
-#solver-explorer #note { text-align: center; font-size: 14px; margin: 4px 0; }
-#solver-explorer pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#solver-explorer .solver-choice:not([hidden]) {
+  display: grid; grid-template-columns: 1fr 2fr; gap: 14px; align-items: center;
+  padding: 10px 0; border-block: 1px solid #96b7ac; margin-bottom: 12px;
+}
+#solver-explorer :is(#note, #gap-note, #box-note, #availability, .key) { font-size: 14px; line-height: 1.45; }
+#solver-explorer :is(#availability, .key) { text-align: center; margin: 5px 0; }
+#solver-explorer .feedback:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px;
+  background: var(--color-background-secondary); border-radius: 6px; font-size: 14px;
+}
+#solver-explorer #explanation { flex: 1 1 240px; }
+#solver-explorer .feedback button { padding: 6px 10px; }
+#solver-explorer #solver-wheel .option { cursor: pointer; }
+#solver-explorer #solver-wheel .available path { fill: white; stroke: #99bdb3; }
+#solver-explorer #solver-wheel .available text { fill: #183d34; }
+#solver-explorer #solver-wheel .blocked path { fill: #ffdfa0; }
+#solver-explorer #solver-wheel .blocked text { fill: #563909; }
+#solver-explorer #solver-wheel .unavailable path { fill: #e3e6e7; }
+#solver-explorer #solver-wheel .unavailable text { fill: #626c72; }
+#solver-explorer #solver-wheel :is(.blocked, .unavailable) { cursor: help; }
+#solver-explorer #solver-wheel .option:is(:hover, :focus-visible) path {
+  stroke: #2059aa; stroke-width: 3px;
+}
+#solver-explorer pre {
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px;
+  background: var(--color-background-secondary); border-left: 3px solid #096955;
+  font-size: 14px; line-height: 1.55;
+}
+#solver-explorer #description:empty { display: none; }
+#solver-explorer #rollout-option summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+#solver-explorer #rollout-option[open] summary { margin-bottom: 6px; }
+#solver-explorer .key span { display: inline-block; margin: 0 5px; font-size: 13px; }
+#solver-explorer .key span::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px;
+  border-radius: 2px; background: #096955;
+}
+#solver-explorer .key span:nth-child(2)::before { background: white; outline: 1px solid #99bdb3; }
+#solver-explorer .key span:nth-child(3)::before { background: #ffdfa0; }
+#solver-explorer .key span:nth-child(4)::before { background: #e3e6e7; }
+#solver-explorer #size { cursor: text; }
 #solver-wheel {
   display: block; margin: auto; width: 100%; max-width: 540px; height: auto;
   border-radius: 50%; background: white;
 }
-#solver-wheel .unavailable { opacity: .35; }
 @media (max-width: 520px) {
-  #solver-explorer .model:not([hidden]) { grid-template-columns: 1fr 1fr; }
-  #solver-explorer label:last-child {
-    display: flex; align-items: center; grid-column: span 2; gap: 10px;
-  }
-  #solver-explorer label:last-child select { width: 90px; }
-  #solver-explorer select, #solver-explorer button { font-size: 12px; }
+  #solver-explorer .solver-choice:not([hidden]) { grid-template-columns: 1fr; gap: 6px; }
+  #solver-explorer #size, #solver-explorer select, #solver-explorer button { font-size: 12px; }
 }
+#solver-explorer .solver-choice.fixed:not([hidden]) { grid-template-columns: 1fr; }
+#solver-explorer :is(#gradual, #boxes) { accent-color: #096955; vertical-align: middle; }
+#solver-explorer #rollout-option { margin-bottom: 12px; }
+#solver-explorer .credit { font-size: 13px; text-align: center; margin: 6px 0; }

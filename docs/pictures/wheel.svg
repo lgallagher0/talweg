@@ -45,8 +45,12 @@
 <text transform="translate(571.16,317.89) rotate(-18.0)" y="6">Cholesky</text>
 </g>
 <g class="option" data-choice="qp">
-<path d="M683.80,323.53 A309 309 0 0 1 688.48,397.95L471.84,385.34 A92 92 0 0 0 470.45,363.19Z"/>
-<text transform="translate(580.60,367.38) rotate(-3.6000000000000014)" y="6">QP → Riccati</text>
+<path d="M683.80,323.53 A309 309 0 0 1 688.48,397.95L585.65,391.97 A206 206 0 0 0 582.53,342.35Z"/>
+<text transform="translate(637,364) rotate(-3.6)" y="6">QP</text>
+<g id="qp-inner">
+<path d="M579.58,342.90 A203 203 0 0 1 582.66,391.79L471.84,385.34 A92 92 0 0 0 470.45,363.19Z"/>
+<text id="qp-name" transform="translate(527,371) rotate(-3.6)" y="5" style="font-size:15px">Interior</text>
+</g>
 </g>
 <g class="option" data-choice="lp">
 <path d="M688.30,400.86 A309 309 0 0 1 674.32,474.10L467.63,408.02 A92 92 0 0 0 471.79,386.21Z"/>

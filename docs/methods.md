@@ -154,6 +154,10 @@ config.step = slop::NonlinearRollout{
     .close_gaps_gradually = true, .box_controls = true};
 ```
 
+On staged problems, `ProximalAl` penalizes gaps in the dynamics, much like
+Aligator’s ProxDDP. It also works on general nonlinear programs. The FDDP
+option applies only to nonlinear rollouts.
+
 ### Hard actuator limits in DDP
 
 For componentwise limits set with `SetControlBounds`, use the
