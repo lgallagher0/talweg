@@ -211,6 +211,11 @@ steps before the next control change. Inspect `result.status` before using
 - [Run the examples](examples/README.md) or [compare solvers](docs/benchmarks.md).
 - [Trace a solve](docs/internals.md) or [work on the library](AGENTS.md).
 
+## Contributing
+
+Issues and contributions are welcome. [AGENTS.md](AGENTS.md) explains how to
+build and test a change.
+
 ## License
 
 slop is distributed under the [MIT license](LICENSE). See the
