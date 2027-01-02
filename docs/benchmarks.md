@@ -8,10 +8,9 @@ with any results you publish.
 ## How slop compares
 
 - `InteriorPoint` solves about as many general problems and power flows as IPOPT, in
-  about the same time on large ones, with up to twice the memory on power flow.
-- On control problems it is faster than FATROP and IPOPT on average. On the Mac it
-  solves 88 of 90 small and medium ones, FATROP 80 and IPOPT 90. On Linux the counts
-  are 89, 81 and 88.
+  about the same time on large ones, with up to 2.2 times the memory on power flow.
+- On control problems it is faster than FATROP and IPOPT on average. It
+  solves 89 of 90 small and medium ones, FATROP 81 and IPOPT 88.
 - acados is faster at one SQP step per control sample, Ceres on pose graphs on a sphere.
 - `FilterSqp` solves 9 of 29 power flows and 107 of 350 runs with contact and obstacles.
   Use `InteriorPoint` there. It solves 29 and 248, IPOPT 28 and 253.
@@ -22,20 +21,16 @@ with any results you publish.
 
 ## Reference results
 
-These counts are from December 30 and 31, 2026, on a Mac with Apple silicon.
-The tuning problems were used to choose the presets. The held-back problems
-were run once, afterwards. Except for one small CUTEst problem, the held-back
-nonlinear and power flow problems had not been used before. Earlier versions
-of slop ran on the held-back control problems during development. The results
-of `FilterSqp`, `FunnelSqp` and `Ddp` predate the current restoration in SQP
-and the current treatment of states with equal bounds in DDP.
+These counts are from January 1, 2027, on an AWS c7a.4xlarge.
+The tuning problems were used to choose the presets. Earlier versions
+of slop ran on the held-back control problems during development.
 
 | Suite | slop InteriorPoint, tuning | IPOPT, tuning | slop InteriorPoint, held back | IPOPT, held back |
 | --- | ---: | ---: | ---: | ---: |
-| Small CUTEst | 218 of 223 | 215 of 223 | 193 of 206 | 190 of 206 |
-| Large sparse CUTEst | 60 of 69 | 57 of 69 | 44 of 54 | 46 of 54 |
-| AC power flow | 15 of 15 | 15 of 15 | 14 of 14 | 13 of 14 |
-| Small and medium control | 65 of 65 | 65 of 65 | 23 of 25 | 25 of 25 |
+| Small CUTEst | 218 of 223 | 215 of 223 | 190 of 206 | 192 of 206 |
+| Large sparse CUTEst | 59 of 69 | 57 of 69 | 43 of 54 | 43 of 54 |
+| AC power flow | 15 of 15 | 14 of 15 | 14 of 14 | 13 of 14 |
+| Small and medium control | 65 of 65 | 65 of 65 | 24 of 25 | 23 of 25 |
 | Robot control | 7 of 7 | 7 of 7 | 3 of 3 | 3 of 3 |
 | Contact and obstacles, runs | 190 of 256 | 185 of 256 | 58 of 94 | 68 of 94 |
 | Three recorded MPC sequences with warm starts | 152 of 152 | 152 of 152 | | |
@@ -51,7 +46,7 @@ power flow are from the tuning half. [results.json](pictures/results.json) has t
 [results.py](pictures/results.py) draws them.
 
 - On small CUTEst problems the ratio is mostly IPOPT's fixed cost per solve. The
-  medians are 2.5 ms and 0.24 ms.
+  medians are 2.5 ms and 0.25 ms.
 - The second graph uses `InteriorPoint` and acados with exact Hessians. Medians
   cover the solved samples.
 - For cold starts, acados uses the best of 48 settings on the tuning problems.
