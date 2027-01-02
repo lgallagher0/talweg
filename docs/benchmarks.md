@@ -22,8 +22,7 @@ with any results you publish.
 ## Reference results
 
 These counts are from January 1, 2027, on an AWS c7a.4xlarge.
-The tuning problems were used to choose the presets. Earlier versions
-of slop ran on the held-back control problems during development.
+The tuning problems were used to choose the presets.
 
 | Suite | slop InteriorPoint, tuning | IPOPT, tuning | slop InteriorPoint, held back | IPOPT, held back |
 | --- | ---: | ---: | ---: | ---: |

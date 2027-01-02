@@ -59,7 +59,7 @@ Compare the C++ below the wheel with the iLQR preset.
 ```{raw} html
   <div class="credit">Inspired by <a href="https://github.com/cvanaret/Uno/blob/main/docs/figures/wheel.png">Uno’s algorithm wheel</a>.</div>
   <pre hidden></pre>
-  <details id="rollout-option" hidden>
+  <details id="rollout-option" open hidden>
     <summary>Advanced settings</summary>
     <div id="rollout-options">
       <label><input type="checkbox" id="gradual"> Close gaps gradually (FDDP)</label>

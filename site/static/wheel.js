@@ -38,10 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateRollout() {
     const rollout = selected[2] === 'rollout';
     find('#rollout-option').hidden = !rollout;
-    if (!rollout) {
-      gradual.checked = boxes.checked = false;
-      find('#rollout-option').open = false;
-    }
+    if (!rollout) gradual.checked = boxes.checked = false;
     choice('rollout').textContent = gradual.checked ? 'Gradual rollout' : labels.rollout;
     choice('al').textContent = boxes.checked ? 'AL + box QP' : labels.al;
     const target = boxed(selected);
@@ -292,7 +289,6 @@ document.addEventListener('DOMContentLoaded', () => {
     current = example;
     selected = presetValues = base();
     gradual.checked = boxes.checked = false;
-    find('#rollout-option').open = false;
     override = '';
     render(message);
   }
